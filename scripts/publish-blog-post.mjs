@@ -3,12 +3,12 @@
 import { readFile } from 'node:fs/promises';
 import process from 'node:process';
 
-const DEFAULT_ENDPOINT = 'https://gareev.de/api/blog-posts';
+const DEFAULT_ENDPOINT = 'https://www.gareev.work/api/blog-posts';
 const MAX_CONTENT_LENGTH = 500_000;
 
 function printUsage(exitCode = 0) {
   const message = `
-Publish a post to gareev.de.
+Publish a post to www.gareev.work.
 
 Usage:
   GAREEV_BLOG_API_KEY=sk_... npm run publish:blog -- --title "Post title" --file ./post.md [options]
@@ -29,7 +29,7 @@ Optional:
   --help                      Show this help.
 
 Environment:
-  GAREEV_BLOG_API_KEY         A gareev.de API key (required except with --dry-run).
+  GAREEV_BLOG_API_KEY         A www.gareev.work API key (required except with --dry-run).
   GAREEV_BLOG_API_URL         Optional default endpoint override.
 `;
   console.log(message.trim());
@@ -165,6 +165,7 @@ async function main() {
   try {
     response = await fetch(options.endpoint, {
       method: 'POST',
+      redirect: 'error',
       headers: {
         Authorization: `Bearer ${apiKey}`,
         'Content-Type': 'application/json',
@@ -172,7 +173,7 @@ async function main() {
       body: JSON.stringify(payload),
     });
   } catch (error) {
-    fail(`Could not reach gareev.de: ${error instanceof Error ? error.message : String(error)}`);
+    fail(`Could not reach the publishing endpoint: ${error instanceof Error ? error.message : String(error)}`);
   }
 
   const responseText = await response.text();

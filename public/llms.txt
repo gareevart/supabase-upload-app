@@ -4,9 +4,9 @@
 
 ## Semantic Descriptions
 
-- [Gareev Dmitrii Page Descriptions](https://gareev.de/llms-semantic.md)
+- [Gareev Dmitrii Page Descriptions](https://www.gareev.work/llms-semantic.md)
 
 ## Categories
 
-- [Blog](https://gareev.de/blog)
-- [Projects](https://gareev.de/projects)
+- [Blog](https://www.gareev.work/blog)
+- [Projects](https://www.gareev.work/projects)

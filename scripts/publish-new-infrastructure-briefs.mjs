@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { dirname, basename, join } from 'node:path';
 
-const endpoint = 'https://gareev.de/api/blog-posts';
+const endpoint = 'https://www.gareev.work/api/blog-posts';
 const key = process.env.GAREEV_BLOG_API_KEY;
 const before = process.env.BEFORE_SHA;
 const after = process.env.AFTER_SHA;
@@ -31,7 +31,7 @@ if (dates.length === 0) {
 }
 
 const headers = { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' };
-const existingResponse = await fetch(`${endpoint}?onlyMine=true`, { headers });
+const existingResponse = await fetch(`${endpoint}?onlyMine=true`, { headers, redirect: 'error' });
 if (!existingResponse.ok) {
   throw new Error(`Could not check existing posts (HTTP ${existingResponse.status}).`);
 }
@@ -79,7 +79,7 @@ for (const date of dates) {
     show_featured_image: true,
   };
   const response = await fetch(post ? `${endpoint}/${post.id}` : endpoint, {
-    method: post ? 'PUT' : 'POST', headers, body: JSON.stringify(payload),
+    method: post ? 'PUT' : 'POST', redirect: 'error', headers, body: JSON.stringify(payload),
   });
   const result = await response.json().catch(() => ({}));
   if (!response.ok || result.published !== true || result.slug !== slug ||
@@ -96,6 +96,6 @@ for (const date of dates) {
   if (!check.ok || !type.startsWith('image/')) {
     throw new Error(`Post saved, but cover verification failed (HTTP ${check.status}).`);
   }
-  console.log(`Published with cover: https://gareev.de/blog/${slug} (id ${result.id})`);
+  console.log(`Published with cover: https://www.gareev.work/blog/${slug} (id ${result.id})`);
   console.log(`Cover: ${coverUrl}`);
 }
