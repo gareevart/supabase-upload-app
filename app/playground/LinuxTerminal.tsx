@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 
 import { Alert, Button, Text } from '@gravity-ui/uikit';
 import type { Terminal } from '@xterm/xterm';
 import type { FitAddon } from '@xterm/addon-fit';
-import { authFetch } from '@/lib/auth-fetch';
+import { playgroundFetch } from '@/lib/playground/request';
 import { isSandboxPreviewUrl, MAX_CODE_BYTES, validRunId } from '@/lib/playground/input';
 import { bashStart, LINUX_SESSION_MS, ptyUrl, type LinuxSession, type LinuxTicket } from '@/lib/playground/linux-session';
 import { parseWorkspaceDraft, type Workspace } from '@/lib/playground/workspace';
@@ -49,13 +49,9 @@ class RequestError extends Error {
 }
 
 async function action(body: Record<string, unknown>, signal?: AbortSignal) {
-  let res: Response;
-  try {
-    res = await authFetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal });
-  } catch (err) {
-    if (err instanceof Error && err.message === 'No active session') throw new RequestError(401);
-    throw err;
-  }
+  const res = await playgroundFetch(API, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal,
+  });
   if (!res.ok) throw new RequestError(res.status);
   return res.json();
 }

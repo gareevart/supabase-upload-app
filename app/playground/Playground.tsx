@@ -1,7 +1,6 @@
 'use client';
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
-import Link from 'next/link';
 import CodeEditor from './CodeEditor';
 import GravitySetupForm from './GravitySetupForm';
 import { workspaceChanges, type LinuxChange } from '@/lib/playground/linux-workspace-sync';
@@ -16,7 +15,7 @@ import { ArrowRight, ArrowUpRightFromSquare, Code, FilePlus, FolderPlus, FolderO
 import { useI18n } from '@/app/contexts/I18nContext';
 import { PageActionBar } from '@/shared/ui/PageActionBar';
 import { translatePlayground, translateRunError, type MessageKey } from './messages';
-import { authFetch } from '@/lib/auth-fetch';
+import { playgroundFetch } from '@/lib/playground/request';
 import { isSandboxPreviewUrl, MAX_CODE_BYTES, parseRunInput, PREVIEW_MS, WORKSPACE_MS, type PlaygroundBudget } from '@/lib/playground/input';
 import {
   createWorkspaceNode, includesPath, joinPath, leafName, MAX_FILES, MAX_FOLDERS, MAX_NAME_BYTES, parentPath, parseWorkspaceDraft,
@@ -300,7 +299,7 @@ export default function Playground({ linuxPreviewEnabled = true }: { linuxPrevie
     setPreviewError(null);
     let logs = '';
     try {
-      const response = await authFetch('/api/playground', {
+      const response = await playgroundFetch('/api/playground', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(mode === 'github' ? { mode, repo, directory } : { mode, entry: workspace.entry, files: workspace.files,
           ...(workspace.folders.length ? { folders: workspace.folders } : {}) }),
@@ -308,7 +307,7 @@ export default function Playground({ linuxPreviewEnabled = true }: { linuxPrevie
       const data = await response.json();
       if (!response.ok) {
         logs = typeof data.logs === 'string' ? data.logs : '';
-        throw new Error(data.error ?? 'Run failed.');
+        throw new Error(response.status === 401 ? 'Unauthorized' : data.error ?? 'Run failed.');
       }
       if (data.kind === 'preview') {
         if (!isSandboxPreviewUrl(data.previewUrl)) throw new Error('Preview is unavailable.');
@@ -390,14 +389,14 @@ export default function Playground({ linuxPreviewEnabled = true }: { linuxPrevie
         const file = workspace.files.find((item) => item.name === joinPath(cwd, name));
         return file ? [{ name, content: file.content }] : [];
       }) : [];
-      const res = await authFetch('/api/playground', {
+      const res = await playgroundFetch('/api/playground', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ mode: 'npm', command: line, manifests, ...(setup ? { setup } : {}) }),
       });
       const data = await res.json();
       if (!res.ok) {
         logs = typeof data.logs === 'string' ? data.logs : '';
-        throw new Error(data.error ?? '');
+        throw new Error(res.status === 401 ? 'Unauthorized' : data.error ?? '');
       }
       if (data.kind !== 'terminal' || typeof data.exitCode !== 'number') throw new Error();
       logs = typeof data.output === 'string' ? data.output : '';
@@ -428,7 +427,12 @@ export default function Playground({ linuxPreviewEnabled = true }: { linuxPrevie
     setBusy(true);
     setPreviewError(null);
     try {
-      const response = await authFetch(`/api/playground?runId=${encodeURIComponent(preview.runId)}`, { method: 'DELETE' });
+      const response = await playgroundFetch(`/api/playground?runId=${encodeURIComponent(preview.runId)}`, { method: 'DELETE' });
+      if (response.status === 401) {
+        setPreviewError('signInToRun');
+        setShowTerminal(true);
+        return;
+      }
       if (!response.ok && response.status !== 404) throw new Error();
       setPreview(null);
       cache(ACTIVE, null);
@@ -499,9 +503,6 @@ export default function Playground({ linuxPreviewEnabled = true }: { linuxPrevie
             aria-controls="playground-terminal" onClick={() => setShowTerminal(!showTerminal)}>
             <Icon data={Terminal} size={14} /> {msg('terminal')}
           </Button>
-          <Button href="/auth" component={Link} view="flat" size="s" onClick={() => {
-            try { window.sessionStorage.setItem('returnUrl', '/projects/playground'); } catch { /* Optional. */ }
-          }}>{msg('signIn')}</Button>
         </div>
         <div className={styles.toolbarActions}>
           <Popover trigger="click" placement="bottom-end" offset={8} content={

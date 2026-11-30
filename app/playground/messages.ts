@@ -19,7 +19,8 @@ const stages: MessageKey[] = [
 
 export function translateRunError(t: (key: string) => string, message: string) {
   const translate = (key: MessageKey, params?: Params) => translatePlayground(t, key, params);
-  if (message === 'No active session') return translate('signInToRun');
+  if (message === 'Unauthorized') return translate('signInToRun');
+  if (message === 'Authentication service unavailable') return translate('authUnavailable');
   const key = apiErrors.find((candidate) => english[`playground.${candidate}`] === message);
   if (key) return translate(key);
   const stageError = /^(.+) failed(?: \(exit (-?\d+)\)\.|\. No cloud result was returned\.)$/.exec(message);

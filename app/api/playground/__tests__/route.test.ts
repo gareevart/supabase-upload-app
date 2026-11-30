@@ -2,13 +2,10 @@
 import { NextRequest } from 'next/server';
 import { GET, POST, DELETE } from '../route';
 import { runInSandbox, stopSandbox } from '@/lib/playground/run';
+import { createServerClient } from '@supabase/ssr';
 import { createClient } from '@supabase/supabase-js';
 
-jest.mock('@/app/auth/withApiAuth', () => ({
-  withApiAuth: (handler: Function) => (req: NextRequest) =>
-    req.headers.has('x-test-user') ? handler(req, { id: req.headers.get('x-test-user') }) :
-      Promise.resolve(new Response(null, { status: 401 })),
-}));
+jest.mock('@supabase/ssr', () => ({ createServerClient: jest.fn() }));
 jest.mock('@/lib/playground/run', () => ({
   runInSandbox: jest.fn(),
   stopSandbox: jest.fn(),
@@ -27,12 +24,18 @@ beforeEach(() => {
   process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://example.supabase.co';
   process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-only';
   (createClient as jest.Mock).mockReturnValue({ rpc });
+  (createServerClient as jest.Mock).mockImplementation((_url, _key, { cookies }) => ({
+    auth: { getUser: async () => {
+      const user = cookies.getAll().find(({ name }: { name: string }) => name === 'verified-session');
+      return { data: { user: user ? { id: user.value } : null }, error: null };
+    } },
+  }));
 });
 afterEach(() => { process.env = { ...snapshot }; });
 
 function post(user?: string, origin = 'https://example.com') {
   const headers = new Headers({ 'content-type': 'application/json', origin });
-  if (user) headers.set('x-test-user', user);
+  if (user) headers.set('cookie', `verified-session=${user}`);
   return new NextRequest('https://example.com/api/playground', {
     method: 'POST', headers, body: JSON.stringify({ mode: 'files', entry: 'example.ts', files: [{ name: 'example.ts', content: 'console.log(2+2)' }] }),
   });
@@ -79,7 +82,7 @@ it('starts a signed-in run without an allowlist and releases only on confirmed r
 it('never stops a sandbox without ownership', async () => {
   rpc.mockReturnValue(ok(false));
   const request = new NextRequest(`https://example.com/api/playground?runId=${runId}`, {
-    method: 'DELETE', headers: { 'x-test-user': 'other' },
+    method: 'DELETE', headers: { cookie: 'verified-session=other' },
   });
   expect((await DELETE(request)).status).toBe(404);
   expect(stopSandbox).not.toHaveBeenCalled();
@@ -87,7 +90,7 @@ it('never stops a sandbox without ownership', async () => {
 
 it('does not consume quota for a signed-in npm workspace missing its lockfile', async () => {
   const request = new NextRequest('https://example.com/api/playground', {
-    method: 'POST', headers: { 'content-type': 'application/json', 'x-test-user': 'any-account' },
+    method: 'POST', headers: { 'content-type': 'application/json', cookie: 'verified-session=any-account' },
     body: JSON.stringify({ mode: 'files', entry: 'main.ts', files: [
       { name: 'main.ts', content: 'import isNumber from "is-number";' },
       { name: 'package.json', content: '{"dependencies":{"is-number":"7.0.0"}}' },
@@ -103,7 +106,7 @@ it('does not consume quota for a signed-in npm workspace missing its lockfile', 
 it('accepts a typed npm command only after authentication and reserves the existing quota tier', async () => {
   const makeRequest = (authenticated: boolean, command: string) => new NextRequest('https://example.com/api/playground', {
     method: 'POST',
-    headers: { 'content-type': 'application/json', ...(authenticated ? { 'x-test-user': 'any-account' } : {}) },
+    headers: { 'content-type': 'application/json', ...(authenticated ? { cookie: 'verified-session=any-account' } : {}) },
     body: JSON.stringify({ mode: 'npm', command, manifests: [] }),
   });
   expect((await POST(makeRequest(false, 'npm create @gravity-ui'))).status).toBe(401);

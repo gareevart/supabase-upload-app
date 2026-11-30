@@ -4,7 +4,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { ThemeProvider } from '@gravity-ui/uikit';
 import { TextEncoder } from 'node:util';
 import Playground from '../Playground';
-import { authFetch } from '@/lib/auth-fetch';
+import { playgroundFetch } from '@/lib/playground/request';
 
 jest.mock('@gravity-ui/navigation', () => {
   const ActionBar = ({ children, ...props }: React.ComponentProps<'div'>) => <div {...props}>{children}</div>;
@@ -12,7 +12,7 @@ jest.mock('@gravity-ui/navigation', () => {
   return { ActionBar: Object.assign(ActionBar, { Section: Slot, Group: Slot, Item: Slot }) };
 });
 jest.mock('@/features/favorites/ui/FavoriteToggleButton', () => ({ FavoriteToggleButton: () => null }));
-jest.mock('@/lib/auth-fetch', () => ({ authFetch: jest.fn() }));
+jest.mock('@/lib/playground/request', () => ({ playgroundFetch: jest.fn() }));
 jest.mock('../CodeEditor', () => ({
   __esModule: true,
   default: ({ name, value, onChange }: { name: string; value: string; onChange: (value: string) => void }) =>
@@ -52,7 +52,7 @@ it.each([
   ['script.ts', 'const value: number = 4; console.log(value)'],
   ['script.py', 'print(4)'],
 ])('creates and runs the selected %s file, then restores the draft after reload', async (name, content) => {
-  (authFetch as jest.Mock).mockResolvedValue({
+  (playgroundFetch as jest.Mock).mockResolvedValue({
     ok: true, json: async () => ({ kind: 'output', output: '4', exitCode: 0 }),
   });
   const view = render(<Playground />, { wrapper: Providers });
@@ -62,8 +62,8 @@ it.each([
   fireEvent.click(screen.getByRole('button', { name: 'Run ' + name }));
   expect(await screen.findByText(name + ' · Exit code: 0')).toBeInTheDocument();
   expect(screen.getByText('4')).toBeInTheDocument();
-  expect(authFetch).toHaveBeenCalledTimes(1);
-  const [, request] = (authFetch as jest.Mock).mock.calls[0];
+  expect(playgroundFetch).toHaveBeenCalledTimes(1);
+  const [, request] = (playgroundFetch as jest.Mock).mock.calls[0];
   expect(JSON.parse(request.body)).toEqual({
     mode: 'files', entry: name,
     files: [{ name: 'main.js', content: expect.any(String) }, { name, content }],
@@ -102,7 +102,7 @@ it('opens files from the Explorer by mouse and keyboard and stays in sync with t
 });
 
 it('does not switch files while a run is in progress', () => {
-  (authFetch as jest.Mock).mockImplementation(() => new Promise(() => {}));
+  (playgroundFetch as jest.Mock).mockImplementation(() => new Promise(() => {}));
   render(<Playground />, { wrapper: Providers });
   addFile('helper.ts');
   const list = screen.getByRole('tree', { name: 'Workspace files' });
@@ -209,7 +209,7 @@ it.each([
 
 it('does not block Run or Terminal on a legacy zero count when runtime is available', async () => {
   (fetch as jest.Mock).mockResolvedValue(mockBudget({ ...demoBudget, remainingStarts: 0, dailyStarts: 10 }));
-  (authFetch as jest.Mock).mockResolvedValue({
+  (playgroundFetch as jest.Mock).mockResolvedValue({
     ok: true, json: async () => ({ kind: 'terminal', output: 'added a package', exitCode: 0, changes: {
       folders: [], files: [{ name: 'package.json', content: '{"dependencies":{"react":"18"}}' }],
     } }),
@@ -223,12 +223,12 @@ it('does not block Run or Terminal on a legacy zero count when runtime is availa
   fireEvent.change(terminal.getByRole('textbox', { name: 'Terminal command' }), { target: { value: 'npm install react' } });
   fireEvent.click(terminal.getByRole('button', { name: 'Run' }));
   expect(await terminal.findByText('added a package')).toBeInTheDocument();
-  expect(authFetch).toHaveBeenCalledTimes(1);
+  expect(playgroundFetch).toHaveBeenCalledTimes(1);
 });
 
 it('uses the post action bar and translates the workspace, dialogs and existing errors with the current site language', async () => {
   localStorage.setItem('app-language', 'ru');
-  (authFetch as jest.Mock).mockResolvedValue({
+  (playgroundFetch as jest.Mock).mockResolvedValue({
     ok: false, json: async () => ({ error: 'Dependency install failed (exit 1).', logs: 'npm error' }),
   });
   function LanguageSwitch() {
@@ -258,7 +258,7 @@ it('runs an HTML file, keeps the editor open, restores the preview on reload, an
     kind: 'preview', source: 'html', previewUrl: 'https://example.vercel.run/pages/index.html',
     runId: 'f02fe46c-a3d5-4bee-8f64-0ab151028a10', expiresAt: new Date(Date.now() + 30_000).toISOString(),
   };
-  (authFetch as jest.Mock)
+  (playgroundFetch as jest.Mock)
     .mockResolvedValueOnce({ ok: true, json: async () => preview })
     .mockResolvedValueOnce({ ok: true });
   const view = render(<Playground />, { wrapper: Providers });
@@ -273,7 +273,7 @@ it('runs an HTML file, keeps the editor open, restores the preview on reload, an
   expect(screen.getByRole('link', { name: 'Open HTML in a new tab' })).toHaveAttribute('href', preview.previewUrl);
   expect(screen.getByText(/Sandbox shuts down in/)).toBeInTheDocument();
   expect(screen.getByRole('textbox', { name: 'pages/index.html' })).toHaveValue('<h1>Hello</h1>');
-  expect(JSON.parse((authFetch as jest.Mock).mock.calls[0][1].body)).toMatchObject({
+  expect(JSON.parse((playgroundFetch as jest.Mock).mock.calls[0][1].body)).toMatchObject({
     mode: 'files', entry: 'pages/index.html', folders: ['pages'],
   });
   view.unmount();
@@ -283,7 +283,7 @@ it('runs an HTML file, keeps the editor open, restores the preview on reload, an
   fireEvent.click(screen.getByRole('button', { name: 'Stop preview' }));
   expect(await screen.findByRole('button', { name: 'Run pages/index.html' })).toBeInTheDocument();
   expect(screen.queryByTitle('HTML preview')).not.toBeInTheDocument();
-  expect(authFetch).toHaveBeenLastCalledWith('/api/playground?runId=' + preview.runId, { method: 'DELETE' });
+  expect(playgroundFetch).toHaveBeenLastCalledWith('/api/playground?runId=' + preview.runId, { method: 'DELETE' });
 });
 
 it('blocks an HTML preview when shared runtime is enough only for a script', async () => {
@@ -300,7 +300,7 @@ it('blocks an HTML preview when shared runtime is enough only for a script', asy
 
 it('sends both npm manifests with the selected entry and separates dependency logs from script output', async () => {
   let finish!: (response: unknown) => void;
-  (authFetch as jest.Mock).mockReturnValue(new Promise((resolve) => { finish = resolve; }));
+  (playgroundFetch as jest.Mock).mockReturnValue(new Promise((resolve) => { finish = resolve; }));
   const files = [
     { name: 'main.ts', content: 'import isNumber from "is-number"; console.log(isNumber("42"));' },
     { name: 'package.json', content: '{"type":"module","dependencies":{"is-number":"7.0.0"}}' },
@@ -312,7 +312,7 @@ it('sends both npm manifests with the selected entry and separates dependency lo
   render(<Playground />, { wrapper: Providers });
   fireEvent.click(screen.getByRole('button', { name: 'Run main.ts' }));
   expect(screen.getByRole('status')).toHaveTextContent('Preparing npm dependencies and running the file');
-  expect(JSON.parse((authFetch as jest.Mock).mock.calls[0][1].body)).toEqual({ mode: 'files', entry: 'main.ts', files });
+  expect(JSON.parse((playgroundFetch as jest.Mock).mock.calls[0][1].body)).toEqual({ mode: 'files', entry: 'main.ts', files });
   finish({ ok: true, json: async () => ({ kind: 'output', installLogs: 'added 1 package', output: 'true', exitCode: 0 }) });
   expect(await screen.findByText('npm dependencies installed')).toBeInTheDocument();
   expect(screen.getByText('added 1 package')).toBeInTheDocument();
@@ -427,7 +427,7 @@ it('runs npm create from the terminal and opens imported Gravity UI files in the
     { name: 'gravity-app/package-lock.json', content: '{}' },
     { name: 'gravity-app/entries/app.tsx', content: 'export default function App() { return null }' },
   ] };
-  (authFetch as jest.Mock).mockResolvedValue({
+  (playgroundFetch as jest.Mock).mockResolvedValue({
     ok: true, json: async () => ({ kind: 'terminal', output: 'added packages', exitCode: 0, changes }),
   });
   render(<Playground />, { wrapper: Providers });
@@ -435,13 +435,13 @@ it('runs npm create from the terminal and opens imported Gravity UI files in the
   fireEvent.change(panel.getByRole('textbox', { name: 'Terminal command' }), { target: { value: 'npm create @gravity-ui' } });
   fireEvent.click(panel.getByRole('button', { name: 'Run' }));
   const setup = within(panel.getByRole('form', { name: 'Set up a Gravity UI project' }));
-  expect(authFetch).not.toHaveBeenCalled();
+  expect(playgroundFetch).not.toHaveBeenCalled();
   expect(setup.getByRole('textbox', { name: 'Project folder' })).toHaveValue('gravity-app');
   fireEvent.change(setup.getByRole('combobox', { name: 'Language' }), { target: { value: 'js' } });
   fireEvent.change(setup.getByRole('textbox', { name: 'Project folder' }), { target: { value: '../oops' } });
   fireEvent.click(setup.getByRole('button', { name: 'Create and install' }));
   expect(setup.getByText(/Use up to 64 lowercase/)).toBeInTheDocument();
-  expect(authFetch).not.toHaveBeenCalled();
+  expect(playgroundFetch).not.toHaveBeenCalled();
   fireEvent.change(setup.getByRole('textbox', { name: 'Project folder' }), { target: { value: 'gravity-app' } });
   fireEvent.click(setup.getByRole('checkbox', { name: 'Backend' }));
   fireEvent.click(setup.getByRole('checkbox', { name: 'Frontend' }));
@@ -449,7 +449,7 @@ it('runs npm create from the terminal and opens imported Gravity UI files in the
   fireEvent.click(setup.getByRole('button', { name: 'Create and install' }));
   expect(await screen.findByRole('textbox', { name: 'gravity-app/entries/app.tsx' })).toHaveValue(changes.files[2].content);
   expect(panel.getByText(/added packages/)).toBeInTheDocument();
-  expect(JSON.parse((authFetch as jest.Mock).mock.calls[0][1].body)).toEqual({
+  expect(JSON.parse((playgroundFetch as jest.Mock).mock.calls[0][1].body)).toEqual({
     mode: 'npm', command: 'npm create @gravity-ui', manifests: [],
     setup: { folder: 'gravity-app', language: 'js', frontend: false, styles: false, react: false, backend: true },
   });
@@ -459,7 +459,7 @@ it('runs npm create from the terminal and opens imported Gravity UI files in the
 });
 
 it('keeps Run output and npm commands in the same Terminal history and clears both together', async () => {
-  (authFetch as jest.Mock)
+  (playgroundFetch as jest.Mock)
     .mockResolvedValueOnce({ ok: true, json: async () => ({ kind: 'output', output: 'script ran', exitCode: 0 }) })
     .mockResolvedValueOnce({ ok: true, json: async () => ({
       kind: 'terminal', exitCode: 0, output: 'added package',
@@ -497,5 +497,19 @@ it('cancels the Gravity UI setup without starting npm', () => {
   fireEvent.click(terminal.getByRole('button', { name: 'Cancel' }));
   expect(terminal.queryByRole('form', { name: 'Set up a Gravity UI project' })).not.toBeInTheDocument();
   expect(terminal.getByRole('textbox', { name: 'Terminal command' })).toHaveValue('npm create @gravity-ui -- --out demo');
-  expect(authFetch).not.toHaveBeenCalled();
+  expect(playgroundFetch).not.toHaveBeenCalled();
+});
+
+it.each([
+  [401, 'Unauthorized', 'Sign in to your account on this site to run code.'],
+  [503, 'Authentication service unavailable', 'Could not check your session. Try again in a moment.'],
+])('shows an inline message for response %i rather than a second sign-in button', async (status, error, notice) => {
+  (playgroundFetch as jest.Mock).mockResolvedValue({
+    ok: false, status, json: async () => ({ error }),
+  });
+  render(<Playground />, { wrapper: Providers });
+  expect(screen.queryByRole('link', { name: 'Sign in' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Sign in' })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Run main.js' }));
+  expect(await screen.findByText(notice)).toBeInTheDocument();
 });

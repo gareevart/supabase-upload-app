@@ -6,22 +6,20 @@ import type { Database } from '@/lib/types';
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL as string;
 const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY as string;
 
-function createRequestSupabaseClient(req: NextRequest) {
+type SessionCookie = { name: string; value: string; options: CookieOptions };
+
+function createRequestSupabaseClient(req: NextRequest, pending: Map<string, SessionCookie>) {
   return createServerClient<Database>(
     supabaseUrl,
     supabaseAnonKey,
     {
       cookies: {
-        get: (name: string) => req.cookies.get(name)?.value,
-        set: (name: string, value: string, options: CookieOptions) => {
-          req.cookies.set({
-            name,
-            value,
-            ...options,
-          });
-        },
-        remove: (name: string, options: CookieOptions) => {
-          req.cookies.delete(name);
+        getAll: () => req.cookies.getAll(),
+        setAll: (cookies) => {
+          for (const cookie of cookies) {
+            req.cookies.set(cookie.name, cookie.value);
+            pending.set(cookie.name, cookie);
+          }
         },
       },
     }
@@ -35,9 +33,16 @@ const corsHeaders = {
 
 export const withApiAuth = (handler: (req: NextRequest, user: { id: string }) => Promise<NextResponse>) => {
   return async (req: NextRequest) => {
-    const client = createRequestSupabaseClient(req);
+    const pending = new Map<string, SessionCookie>();
+    const finalize = (response: NextResponse) => {
+      for (const [name, value] of Object.entries(corsHeaders)) response.headers.set(name, value);
+      for (const { name, value, options } of pending.values()) response.cookies.set(name, value, options);
+      if (pending.size) response.headers.set('Cache-Control', 'private, no-store');
+      return response;
+    };
     let userId: string;
     try {
+      const client = createRequestSupabaseClient(req, pending);
       // Preserve cookie precedence for callers that send both credentials.
       let result = await client.auth.getUser();
       const authorization = req.headers.get('authorization');
@@ -46,23 +51,21 @@ export const withApiAuth = (handler: (req: NextRequest, user: { id: string }) =>
       }
       if (result.error || !result.data.user) {
         const unavailable = result.error && (result.error.status === 0 || (result.error.status ?? 0) >= 500);
-        return NextResponse.json(
+        return finalize(NextResponse.json(
           { error: unavailable ? 'Authentication service unavailable' : 'Unauthorized' },
-          { status: unavailable ? 503 : 401, headers: corsHeaders },
-        );
+          { status: unavailable ? 503 : 401, headers: { 'Cache-Control': 'private, no-store' } },
+        ));
       }
       userId = result.data.user.id;
     } catch {
-      return NextResponse.json({ error: 'Authentication service unavailable' }, { status: 503, headers: corsHeaders });
+      return finalize(NextResponse.json({ error: 'Authentication service unavailable' }, { status: 503, headers: { 'Cache-Control': 'private, no-store' } }));
     }
 
     try {
-      const response = await handler(req, { id: userId });
-      for (const [name, value] of Object.entries(corsHeaders)) response.headers.set(name, value);
-      return response;
+      return finalize(await handler(req, { id: userId }));
     } catch (error) {
       console.error('API handler failed:', error);
-      return NextResponse.json({ error: 'Internal server error' }, { status: 500, headers: corsHeaders });
+      return finalize(NextResponse.json({ error: 'Internal server error' }, { status: 500, headers: { 'Cache-Control': 'private, no-store' } }));
     }
   };
 };
