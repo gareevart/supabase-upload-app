@@ -129,17 +129,6 @@
   --g-progress-filled-background-color: var(--g-color-private-red-200);
 }
 .budgetStatuses { display: flex; flex-wrap: wrap; gap: 8px; }
-@media (max-width: 767px) {
-  .shell { min-height: 29rem; }
-  .canvas[data-html-preview='true'] { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 2fr) minmax(0, 3fr); }
-  .htmlPreview { border-inline-start: 0; border-top: 1px solid var(--line); }
-  .htmlNotice { max-width: 17em; }
-  .editArea[data-terminal="true"] { grid-template-rows: auto minmax(0, 1fr) clamp(145px, 28%, 180px); }
-  .activity { padding: 3px 6px; }
-  .workbench[data-explorer='true'] { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(56px, max-content) minmax(0, 1fr); }
-  .explorer { max-height: min(210px, 30dvh); border-right: 0; border-bottom: 1px solid var(--line); }
-  .statusbar > div { gap: 4px; }
-}
 .terminalPanel { min-height: 0; display: grid; grid-template-rows: 35px minmax(0, 1fr) auto; border-top: 1px solid var(--line); }
 .terminalEntry { min-width: 0; width: 100%; }
 .terminalEntry + .terminalEntry { border-top: 1px solid var(--line); padding-top: 6px; }
@@ -165,3 +154,73 @@
 .linuxViewport { flex: 1 0 86px; min-width: 0; overflow: hidden; background: #151719; padding: 4px 6px; }
 .linuxViewport[data-active="false"] { position: absolute; pointer-events: none; width: 1px; height: 1px; visibility: hidden; }
 .linuxViewport :global(.xterm) { width: 100%; height: 100%; }
+
+.mobilePanels, .mobileMore, .mobileFile, .mobileHtmlNotice, .mobileActionText { display: none; }
+
+@media (min-width: 768px) {
+  .workbench[data-explorer='false'] > .explorer,
+  .editArea[data-terminal='false'] > .terminalPanel { display: none; }
+}
+
+@media (max-width: 767px) {
+  .shell { grid-template-rows: auto minmax(0, 1fr) auto; min-height: 16rem; }
+  .shell .pageBar, .activityTools, .desktopBudget, .htmlNotice, .editArea > .tabs, .desktopActionText { display: none; }
+  .activity { flex-wrap: nowrap; gap: 4px; padding: 4px 8px; }
+  .mobilePanels, .toolbarActions { display: flex; flex-wrap: nowrap; align-items: center; gap: 2px; }
+  .mobileMore, .mobileActionText { display: inline-flex; }
+  .mobilePanels button, .mobileMore, .primaryAction { min-height: 44px; min-width: 44px; }
+  .mobilePanels button { --g-button-padding: 6px; --g-button-font-size: 13px; }
+  .mobilePanels .mobilePanelIcon { display: none; }
+  .mobileMenu { width: min(296px, calc(100vw - 24px)); }
+  .mobileMenu .budgetPopover { width: auto; }
+  .mobileSource { padding: 12px 16px; display: grid; gap: 8px; border-bottom: 1px solid var(--g-color-line-generic); }
+  .mobileSource h2 { margin: 0; }
+
+  .workbench[data-explorer] { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+  .explorer { display: none; border-right: 0; }
+  .shell[data-mobile-pane='files'] .explorer { display: block; }
+  .shell[data-mobile-pane='files'] .editArea { display: none; }
+  .sideHeading { min-height: 46px; padding-inline: 8px; }
+  .files [role='treeitem'], .fileActions button, .createFile button, .treeLocation button { min-height: 44px; }
+  .fileActions button { min-width: 44px; }
+
+  .editArea[data-terminal] { grid-template-rows: auto auto minmax(0, 1fr); }
+  .mobileFile {
+    grid-row: 1; display: flex; align-items: center; gap: 8px; padding: 6px 12px;
+    min-width: 0; min-height: 31px; box-sizing: border-box; border-bottom: 1px solid var(--line);
+  }
+  .mobileFile > :last-child { min-width: 0; }
+  .shell .mobileHtmlNotice { grid-row: 2; display: block; padding: 4px 12px; }
+  .canvas { grid-row: 3; }
+  .canvas[data-html-preview='true'] { display: block; }
+  .htmlPreview { display: none; border: 0; height: 100%; }
+  .shell[data-mobile-pane='preview'] .mobileFile,
+  .shell[data-mobile-pane='preview'] .mobileHtmlNotice,
+  .shell[data-mobile-pane='preview'][data-mode='files'] .editorPane,
+  .shell[data-mobile-pane='preview'] .blank { display: none; }
+  .shell[data-mobile-pane='preview'] .htmlPreview { display: grid; }
+  .canvas :global(.cm-editor), .terminalForm :global(input), .createFile :global(input), .repoForm :global(input),
+  .gravitySetup :global(input), .gravitySetup :global(select) { font-size: 16px; }
+
+  .terminalPanel { display: none; }
+  .shell[data-mobile-pane='terminal'] .editArea { grid-template-rows: minmax(0, 1fr); }
+  .shell[data-mobile-pane='terminal'] .editArea > :not(.terminalPanel) { display: none; }
+  .shell[data-mobile-pane='terminal'] .terminalPanel { display: grid; border-top: 0; }
+  .terminalForm button { min-height: 44px; }
+
+  .statusbar { display: none; }
+  .statusbar[data-size-limit='true'] { display: flex; }
+  .statusbar[data-size-limit='true'] > div:last-child,
+  .statusbar[data-size-limit='true'] > div:first-child > :not([role='alert']) { display: none; }
+}
+
+@media (max-width: 370px) {
+  .mobilePanels .mobilePanelLabel { display: none; }
+  .mobilePanels .mobilePanelIcon { display: inline-block; }
+}
+
+/* The preview adds another button; keep Stop visible even on narrow phones. */
+@media (max-width: 460px) {
+  .shell[data-has-preview='true'] .mobilePanels .mobilePanelLabel { display: none; }
+  .shell[data-has-preview='true'] .mobilePanels .mobilePanelIcon { display: inline-block; }
+}
