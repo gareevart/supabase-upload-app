@@ -11,7 +11,7 @@ import {
   ActionTooltip, Alert, Button, Dialog, Icon, Label, PlaceholderContainer, Popover, Progress,
   SegmentedRadioGroup, Select, Spin, Tab, TabList, TabPanel, TabProvider, Text, TextInput,
 } from '@gravity-ui/uikit';
-import { ArrowRight, ArrowUpRightFromSquare, Code, FilePlus, FolderPlus, FolderOpen, Pencil, PlayFill, Square, Terminal, TrashBin } from '@gravity-ui/icons';
+import { ArrowRight, ArrowUpRightFromSquare, Code, Ellipsis, Eye, FilePlus, FolderPlus, FolderOpen, Pencil, PlayFill, Square, Terminal, TrashBin } from '@gravity-ui/icons';
 import { useI18n } from '@/app/contexts/I18nContext';
 import { PageActionBar } from '@/shared/ui/PageActionBar';
 import { translatePlayground, translateRunError, type MessageKey } from './messages';
@@ -34,6 +34,7 @@ const ACTIVE = 'gareev-playground-run-v1';
 const DRAFT_TTL = 60 * 60 * 1000;
 const GRAVITY_EXAMPLE = 'https://github.com/gravity-ui/gravity-ui-vite-example';
 const STARTER = "const ideas = ['design', 'build', 'try'];\nconsole.log(ideas.map((idea) => idea.toUpperCase()));";
+type MobilePane = 'editor' | 'files' | 'terminal' | 'preview';
 type Preview = { kind: 'preview'; source?: 'html'; previewUrl: string; expiresAt: string; runId: string };
 type ScriptOutput = { output: string; installLogs?: string; exitCode: number; entry: string };
 type TerminalError = { key: MessageKey; params?: Record<string, string | number> } | { runError: string };
@@ -58,7 +59,10 @@ function cache(key: string, value: unknown) {
 export default function Playground({ linuxPreviewEnabled = true }: { linuxPreviewEnabled?: boolean }) {
   const { t } = useI18n();
   const budgetTitleId = useId();
+  const mobileBudgetTitleId = useId();
   const msg = (key: MessageKey, params?: Record<string, string | number>) => translatePlayground(t, key, params);
+  const [mobilePane, setMobilePane] = useState<MobilePane>('editor');
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [mode, setMode] = useState<'files' | 'github'>('files');
   const [workspace, setWorkspace] = useState<Workspace>(DEFAULT_WORKSPACE);
   const [newFileName, setNewFileName] = useState('');
@@ -136,6 +140,7 @@ export default function Playground({ linuxPreviewEnabled = true }: { linuxPrevie
     const active = cached<Preview>(ACTIVE);
     if (active?.kind === 'preview' && isSandboxPreviewUrl(active.previewUrl) && Date.parse(active.expiresAt) > Date.now()) {
       setPreview(active);
+      setMobilePane('preview');
       setMode(active.source === 'html' ? 'files' : 'github');
       if (active.source === 'html') setShowTerminal(false);
     } else cache(ACTIVE, null);
@@ -150,6 +155,7 @@ export default function Playground({ linuxPreviewEnabled = true }: { linuxPrevie
         setPreview(null);
         cache(ACTIVE, null);
         setPreviewError('previewExpired');
+        setMobilePane('terminal');
         setShowTerminal(true);
       }
     };
@@ -243,6 +249,7 @@ export default function Playground({ linuxPreviewEnabled = true }: { linuxPrevie
     if ('error' in result) return setFileError(result.error);
 
     const kind = nameAction.kind === 'rename' ? nameAction.node.kind : nameAction.kind;
+    if (nameAction.kind === 'file') setMobilePane('editor');
     updateWorkspace(result.workspace);
     setSelectedFolder(kind === 'folder' ? result.path : null);
     if (nameAction.kind === 'rename' && nameAction.node.kind === 'folder') {
@@ -295,6 +302,7 @@ export default function Playground({ linuxPreviewEnabled = true }: { linuxPrevie
     event?.preventDefault();
     if (workspaceLocked || linuxActive || preview || gravitySetup || budgetBlocked || (mode === 'files' && (!canRun || tooLarge))) return;
     setBusy(true);
+    if (canRun !== 'html' || mode === 'github') setMobilePane('terminal');
     setShowTerminal(canRun !== 'html' || mode === 'github');
     setPreviewError(null);
     let logs = '';
@@ -313,12 +321,14 @@ export default function Playground({ linuxPreviewEnabled = true }: { linuxPrevie
         if (!isSandboxPreviewUrl(data.previewUrl)) throw new Error('Preview is unavailable.');
         cache(ACTIVE, data);
         setPreview(data);
+        setMobilePane('preview');
       } else {
         appendTerminal({ script: { ...data, entry: workspace.entry } });
       }
     } catch (issue) {
       const message = issue instanceof Error ? issue.message : '';
       appendTerminal({ logs, error: { runError: message } });
+      setMobilePane('terminal');
       setShowTerminal(true);
     } finally {
       setBusy(false);
@@ -430,14 +440,17 @@ export default function Playground({ linuxPreviewEnabled = true }: { linuxPrevie
       const response = await playgroundFetch(`/api/playground?runId=${encodeURIComponent(preview.runId)}`, { method: 'DELETE' });
       if (response.status === 401) {
         setPreviewError('signInToRun');
+        setMobilePane('terminal');
         setShowTerminal(true);
         return;
       }
       if (!response.ok && response.status !== 404) throw new Error();
       setPreview(null);
       cache(ACTIVE, null);
+      setMobilePane(mode === 'github' ? 'files' : 'editor');
     } catch {
       setPreviewError('stopFailed');
+      setMobilePane('terminal');
       setShowTerminal(true);
     } finally {
       setBusy(false);
@@ -457,6 +470,9 @@ export default function Playground({ linuxPreviewEnabled = true }: { linuxPrevie
   const budgetTone = !budget || budget.remainingSeconds >= 2 * 3600 ? 'success'
     : budget.remainingSeconds >= 3600 ? 'warning' : 'danger';
   const previewExpired = preview ? `${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, '0')}` : null;
+  const canViewPreview = !!(preview || linuxPort);
+  const visibleMobilePane = mobilePane === 'preview' && !canViewPreview
+    ? mode === 'github' ? 'files' : 'editor' : mobilePane;
   const language = !activeFile ? msg('noFile') : !canRun ? msg('plainText') : canRun === 'python' ? 'Python' : canRun === 'html' ? 'HTML'
     : /\.[cm]?ts$/i.test(activeFile.name) ? 'TypeScript' : 'JavaScript';
 
@@ -466,6 +482,7 @@ export default function Playground({ linuxPreviewEnabled = true }: { linuxPrevie
     setSelectedFolder(null);
     reveal(name);
     updateWorkspace({ ...workspace, entry: name });
+    setMobilePane('editor');
   }
 
   function updateFile(content: string) {
@@ -483,8 +500,49 @@ export default function Playground({ linuxPreviewEnabled = true }: { linuxPrevie
     return saved;
   }
 
+  function renderSource() {
+    return <SegmentedRadioGroup size="m" value={mode} disabled={workspaceLocked || linuxActive || !!preview || !!gravitySetup}
+      onUpdate={(value) => {
+        setMode(value);
+        if (value === 'github') setLinuxMode(false);
+        setMobilePane(value === 'github' ? 'files' : 'editor');
+        setMobileMenuOpen(false);
+      }} aria-label={msg('source')}
+      options={[{ value: 'files', content: msg('workspace') }, { value: 'github', content: 'GitHub / Vite' }]} />;
+  }
+
+  function renderBudget(titleId: string) {
+    return (
+      <div className={styles.budgetPopover} role="group" aria-labelledby={titleId}>
+        <Text as="h2" id={titleId} className={styles.budgetText} variant="subheader-2">{msg('sharedRuntime')}</Text>
+        {budgetStatus !== 'ready' && (
+          <Text as="p" className={styles.budgetText} color="secondary">
+            {msg(budgetStatus === 'loading' ? 'loadingBudget' : 'unavailableBudget')}
+          </Text>
+        )}
+        {budget && <>
+          <div className={styles.budgetMeter}>
+            <div role="progressbar" aria-labelledby={titleId} aria-valuenow={Math.round(runtimePercent)}
+              aria-valuetext={runtime} data-budget-tone={budgetTone} className={styles.budgetProgress}>
+              <Progress size="m" value={runtimePercent} theme={budgetTone} text={runtime} />
+            </div>
+            <Text as="p" className={styles.budgetText} variant="caption-2" color="secondary">
+              {msg('window', { hours: Math.round(budget.totalSeconds / 3600) })}
+            </Text>
+          </div>
+          {(budget.active || !budget.enabled) && (
+            <div className={styles.budgetStatuses}>
+              {budget.active && <Label theme="info" size="xs">{msg('sandboxBusy')}</Label>}
+              {!budget.enabled && <Label theme="warning" size="xs">{msg('cloudDisabled')}</Label>}
+            </div>
+          )}
+        </>}
+      </div>
+    );
+  }
+
   return (
-    <div className={styles.shell}>
+    <div className={styles.shell} data-mobile-pane={visibleMobilePane} data-mode={mode} data-has-preview={canViewPreview}>
       <h1 className={styles.a11yHeading}>{msg('title')}</h1>
       <PageActionBar
         ariaLabel={msg('actions')}
@@ -494,9 +552,7 @@ export default function Playground({ linuxPreviewEnabled = true }: { linuxPrevie
       />
       <div className={styles.activity}>
         <div className={styles.activityTools}>
-          <SegmentedRadioGroup size="m" value={mode} disabled={workspaceLocked || linuxActive || !!preview || !!gravitySetup}
-            onUpdate={(value) => { setMode(value); if (value === 'github') setLinuxMode(false); }} aria-label={msg('source')}
-            options={[{ value: 'files', content: msg('workspace') }, { value: 'github', content: 'GitHub / Vite' }]} />
+          {renderSource()}
           <Button view="flat" size="s" selected={showExplorer} aria-expanded={showExplorer}
             onClick={() => setShowExplorer(!showExplorer)}><Icon data={FolderOpen} size={14} /> {msg('explorer')}</Button>
           <Button view="flat" size="s" selected={showTerminal} aria-expanded={showTerminal}
@@ -504,49 +560,58 @@ export default function Playground({ linuxPreviewEnabled = true }: { linuxPrevie
             <Icon data={Terminal} size={14} /> {msg('terminal')}
           </Button>
         </div>
+        <div className={styles.mobilePanels} role="group" aria-label={msg('mobilePanels')}>
+          {mode === 'files' && (
+            <Button view="flat" size="l" selected={visibleMobilePane === 'editor'} aria-pressed={visibleMobilePane === 'editor'}
+              aria-label={msg('mobileCode')} onClick={() => setMobilePane('editor')}>
+              <Button.Icon className={styles.mobilePanelIcon}><Icon data={Code} size={17} /></Button.Icon><span className={styles.mobilePanelLabel}>{msg('mobileCode')}</span>
+            </Button>
+          )}
+          <Button view="flat" size="l" selected={visibleMobilePane === 'files'} aria-pressed={visibleMobilePane === 'files'}
+            aria-label={msg(mode === 'files' ? 'mobileFiles' : 'repo')} onClick={() => setMobilePane('files')}>
+            <Button.Icon className={styles.mobilePanelIcon}><Icon data={FolderOpen} size={17} /></Button.Icon><span className={styles.mobilePanelLabel}>{msg(mode === 'files' ? 'mobileFiles' : 'repo')}</span>
+          </Button>
+          <Button view="flat" size="l" selected={visibleMobilePane === 'terminal'} aria-pressed={visibleMobilePane === 'terminal'}
+            aria-label={msg('mobileTerminal')} onClick={() => { setMobilePane('terminal'); setShowTerminal(true); }}>
+            <Button.Icon className={styles.mobilePanelIcon}><Icon data={Terminal} size={17} /></Button.Icon><span className={styles.mobilePanelLabel}>{msg('terminal')}</span>
+          </Button>
+          {canViewPreview && (
+            <Button view="flat" size="l" selected={visibleMobilePane === 'preview'} aria-pressed={visibleMobilePane === 'preview'}
+              aria-label={msg('preview')} onClick={() => setMobilePane('preview')}><Icon data={Eye} size={17} /></Button>
+          )}
+        </div>
         <div className={styles.toolbarActions}>
-          <Popover trigger="click" placement="bottom-end" offset={8} content={
-            <div className={styles.budgetPopover} role="group" aria-labelledby={budgetTitleId}>
-              <Text as="h2" id={budgetTitleId} className={styles.budgetText} variant="subheader-2">{msg('sharedRuntime')}</Text>
-              {budgetStatus !== 'ready' && (
-                <Text as="p" className={styles.budgetText} color="secondary">
-                  {msg(budgetStatus === 'loading' ? 'loadingBudget' : 'unavailableBudget')}
-                </Text>
-              )}
-              {budget && <>
-                <div className={styles.budgetMeter}>
-                  <div role="progressbar" aria-labelledby={budgetTitleId} aria-valuenow={Math.round(runtimePercent)}
-                    aria-valuetext={runtime} data-budget-tone={budgetTone} className={styles.budgetProgress}>
-                    <Progress size="m" value={runtimePercent} theme={budgetTone} text={runtime} />
-                  </div>
-                  <Text as="p" className={styles.budgetText} variant="caption-2" color="secondary">
-                    {msg('window', { hours: Math.round(budget.totalSeconds / 3600) })}
-                  </Text>
-                </div>
-                {(budget.active || !budget.enabled) && (
-                  <div className={styles.budgetStatuses}>
-                    {budget.active && <Label theme="info" size="xs">{msg('sandboxBusy')}</Label>}
-                    {!budget.enabled && <Label theme="warning" size="xs">{msg('cloudDisabled')}</Label>}
-                  </div>
-                )}
-              </>}
-            </div>
-          }>
-            <Button view="outlined" size="m" aria-label={msg('sharedRuntime')}>
+          <Popover trigger="click" placement="bottom-end" offset={8} content={renderBudget(budgetTitleId)}>
+            <Button className={styles.desktopBudget} view="outlined" size="m" aria-label={msg('sharedRuntime')}>
               {msg('sharedRuntimeShort')}
+            </Button>
+          </Popover>
+          <Popover trigger="click" placement="bottom-end" offset={8} open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}
+            content={<div className={styles.mobileMenu}>
+              <div className={styles.mobileSource}>
+                <Text as="h2" variant="subheader-2">{msg('source')}</Text>
+                {renderSource()}
+              </div>
+              {renderBudget(mobileBudgetTitleId)}
+            </div>}>
+            <Button className={styles.mobileMore} size="l" view="flat" aria-label={msg('moreOptions')}>
+              <Icon data={Ellipsis} size={19} />
             </Button>
           </Popover>
           {mode === 'files' && canRun === 'html' && !preview && (
             <Text variant="caption-1" color="secondary" className={styles.htmlNotice}>{msg('htmlPublicNotice')}</Text>
           )}
           {preview ? (
-            <Button view="outlined" size="m" loading={busy} onClick={() => void stop()}>
-              <Icon data={Square} size={14} /> {msg('stopPreview')}
+            <Button className={styles.primaryAction} view="outlined" size="m" loading={busy} aria-label={msg('stopPreview')} onClick={() => void stop()}>
+              <Icon data={Square} size={14} /> <span className={styles.desktopActionText}>{msg('stopPreview')}</span>
+              <span className={styles.mobileActionText}>{msg('mobileStop')}</span>
             </Button>
           ) : (
             <ActionTooltip title={runLabel} hotkey="mod+enter">
-              <Button view="action" size="m" aria-label={runLabel} disabled={runDisabled} loading={busy} onClick={() => void run()}>
-                <Icon data={PlayFill} size={14} /> {msg(mode === 'github' ? 'importAndRunShort' : 'run')}
+              <Button className={styles.primaryAction} view="action" size="m" aria-label={runLabel} disabled={runDisabled} loading={busy} onClick={() => void run()}>
+                <Icon data={PlayFill} size={14} />
+                <span className={styles.desktopActionText}>{msg(mode === 'github' ? 'importAndRunShort' : 'run')}</span>
+                <span className={styles.mobileActionText}>{msg('run')}</span>
               </Button>
             </ActionTooltip>
           )}
@@ -554,7 +619,7 @@ export default function Playground({ linuxPreviewEnabled = true }: { linuxPrevie
       </div>
 
       <div className={styles.workbench} data-explorer={showExplorer}>
-        {showExplorer && <aside className={styles.explorer} aria-label={msg('explorer')}>
+        {(showExplorer || mobilePane === 'files') && <aside className={styles.explorer} aria-label={msg('explorer')}>
           <div className={styles.sideHeading}>
             <Text as="h2" variant="caption-2">{msg(mode === 'files' ? 'explorer' : 'repo')}</Text>
             {mode === 'files' && <div className={styles.fileActions}>
@@ -621,6 +686,13 @@ export default function Playground({ linuxPreviewEnabled = true }: { linuxPrevie
 
         <TabProvider value={mode === 'files' ? workspace.entry : 'preview'} onUpdate={(name) => { if (mode === 'files') pickFile(name); }}>
           <section className={styles.editArea} aria-label={msg(mode === 'files' ? 'editor' : 'preview')} data-terminal={showTerminal} data-terminal-setup={showTerminal && !!gravitySetup} data-linux={showTerminal && linuxMode}>
+            {mode === 'files' && activeFile && <div className={styles.mobileFile}>
+              <FileBadge name={activeFile.name} />
+              <Text variant="body-1" ellipsis title={activeFile.name}>{activeFile.name}</Text>
+            </div>}
+            {mode === 'files' && canRun === 'html' && !preview && <Text as="p" variant="caption-1" color="secondary" className={styles.mobileHtmlNotice}>
+              {msg('htmlPublicNotice')}
+            </Text>}
             <TabList className={styles.tabs} aria-label={msg(mode === 'files' ? 'editorTabs' : 'previewTabs')} contentOverflow="scroll" size="m">
               {mode === 'files' && workspace.files.map((file) => (
                 <Tab key={file.name} value={file.name} disabled={busy} aria-label={file.name} title={file.name}
@@ -637,7 +709,7 @@ export default function Playground({ linuxPreviewEnabled = true }: { linuxPrevie
                 <div className={styles.blank}>
                   <PlaceholderContainer size="s" align="center" image={<Icon data={Code} size={24} />}
                     title={msg('noFileOpen')} description={msg('noFileHint')}
-                    actions={[{ text: msg('newFile'), onClick: () => { setShowExplorer(true); startNameAction({ kind: 'file', parent: currentFolder }); } }]} />
+                    actions={[{ text: msg('newFile'), onClick: () => { setShowExplorer(true); setMobilePane('files'); startNameAction({ kind: 'file', parent: currentFolder }); } }]} />
                 </div>
               ))}
               {htmlPreview && (
@@ -681,9 +753,9 @@ export default function Playground({ linuxPreviewEnabled = true }: { linuxPrevie
                 </TabPanel>
               )}
             </div>
-            {(showTerminal || linuxMode) && (
+            {(showTerminal || linuxMode || mobilePane === 'terminal') && (
               <section id="playground-terminal" className={styles.terminalPanel} aria-label={msg('terminal')}
-                aria-busy={busy} hidden={!showTerminal}>
+                aria-busy={busy} hidden={!showTerminal && mobilePane !== 'terminal'}>
                 <div className={styles.terminalHead}>
                   <Text as="h2" variant="caption-2">{msg('terminal')}</Text>
                   <div className={styles.terminalActions}>
@@ -749,7 +821,7 @@ export default function Playground({ linuxPreviewEnabled = true }: { linuxPrevie
         </TabProvider>
       </div>
 
-      <footer className={styles.statusbar} aria-label={msg('workspaceStatus')}>
+      <footer className={styles.statusbar} data-size-limit={tooLarge && mode === 'files'} aria-label={msg('workspaceStatus')}>
         <div>
           <Label theme="utility" size="xxs">{mode === 'files' ? msg('draft') : 'Vercel Sandbox'}</Label>
           {tooLarge && mode === 'files' && <span role="alert"><Text color="danger">{msg('sizeLimit')}</Text></span>}

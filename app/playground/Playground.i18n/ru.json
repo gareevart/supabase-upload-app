@@ -1,4 +1,10 @@
 {
+  "playground.mobilePanels": "Панели",
+  "playground.mobileCode": "Код",
+  "playground.mobileFiles": "Файлы",
+  "playground.mobileTerminal": "Показать терминал",
+  "playground.moreOptions": "Ещё",
+  "playground.mobileStop": "Стоп",
   "playground.actions": "Действия Playground",
   "playground.projects": "Проекты",
   "playground.title": "Playground",

@@ -1,4 +1,10 @@
 {
+  "playground.mobilePanels": "Panels",
+  "playground.mobileCode": "Code",
+  "playground.mobileFiles": "Files",
+  "playground.mobileTerminal": "Show terminal",
+  "playground.moreOptions": "More options",
+  "playground.mobileStop": "Stop",
   "playground.actions": "Playground actions",
   "playground.projects": "Projects",
   "playground.title": "Playground",

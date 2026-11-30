@@ -37,6 +37,7 @@ export default function CodeEditor(props: Props) {
   const callbacks = useRef(props);
   const readonly = useRef(new Compartment()).current;
   const theme = useRef(new Compartment()).current;
+  const wrapping = useRef(new Compartment()).current;
   const phrases = useRef(new Compartment()).current;
 
   useEffect(() => { callbacks.current = props; }, [props]);
@@ -51,9 +52,9 @@ export default function CodeEditor(props: Props) {
       state: EditorState.create({
         doc: callbacks.current.value,
         extensions: [
-          basicSetup, skin, language, theme.of([]), phrases.of([]),
+          basicSetup, skin, language, theme.of([]), phrases.of([]), wrapping.of([]),
           readonly.of(EditorState.readOnly.of(callbacks.current.disabled)),
-          EditorView.contentAttributes.of({ 'aria-label': name }),
+          EditorView.contentAttributes.of({ 'aria-label': name, autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false' }),
           Prec.highest(keymap.of([{ key: 'Mod-Enter', run: () => { callbacks.current.onRun(); return true; } }])),
           EditorView.updateListener.of((update) => {
             if (update.docChanged && !update.transactions.some((tx) => tx.annotation(externalChange))) {
@@ -68,7 +69,15 @@ export default function CodeEditor(props: Props) {
       view.current = null;
       editor.destroy();
     };
-  }, [props.name, readonly, theme, phrases]);
+  }, [props.name, readonly, theme, phrases, wrapping]);
+
+  useEffect(() => {
+    const media = window.matchMedia('(max-width: 767px)');
+    const sync = () => view.current?.dispatch({ effects: wrapping.reconfigure(media.matches ? EditorView.lineWrapping : []) });
+    sync();
+    media.addEventListener('change', sync);
+    return () => media.removeEventListener('change', sync);
+  }, [props.name, wrapping]);
 
   useEffect(() => {
     view.current?.dispatch({ effects: theme.reconfigure(dark ? oneDark : []) });

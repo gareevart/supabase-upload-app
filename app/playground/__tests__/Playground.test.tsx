@@ -28,6 +28,7 @@ beforeEach(() => {
   sessionStorage.clear();
   localStorage.clear();
   jest.clearAllMocks();
+  (playgroundFetch as jest.Mock).mockReset();
   Object.assign(globalThis, { fetch: jest.fn(() => new Promise(() => {})) });
 });
 
@@ -265,10 +266,11 @@ it('runs an HTML file, keeps the editor open, restores the preview on reload, an
   addFolder('pages');
   addFile('index.html');
   fireEvent.change(screen.getByRole('textbox', { name: 'pages/index.html' }), { target: { value: '<h1>Hello</h1>' } });
-  expect(screen.getByText(/Preview files are public/)).toBeInTheDocument();
+  expect(screen.getAllByText(/Preview files are public/)).not.toHaveLength(0);
   fireEvent.click(screen.getByRole('button', { name: 'Run pages/index.html' }));
   const iframe = await screen.findByTitle('HTML preview');
   expect(iframe).toHaveAttribute('src', preview.previewUrl);
+  expect(iframe.closest('[data-mobile-pane]')).toHaveAttribute('data-mobile-pane', 'preview');
   expect(iframe).toHaveAttribute('sandbox', 'allow-scripts allow-same-origin');
   expect(screen.getByRole('link', { name: 'Open HTML in a new tab' })).toHaveAttribute('href', preview.previewUrl);
   expect(screen.getByText(/Sandbox shuts down in/)).toBeInTheDocument();
@@ -512,4 +514,23 @@ it.each([
   expect(screen.queryByRole('button', { name: 'Sign in' })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Run main.js' }));
   expect(await screen.findByText(notice)).toBeInTheDocument();
+});
+
+it('opens the mobile editor first, returns to code from Files, and brings run output into view', async () => {
+  (playgroundFetch as jest.Mock).mockResolvedValue({
+    ok: true, json: async () => ({ kind: 'output', output: '42', exitCode: 0 }),
+  });
+  render(<Playground />, { wrapper: Providers });
+  const shell = screen.getByRole('heading', { name: 'Playground' }).closest('[data-mobile-pane]');
+  const panels = within(screen.getByRole('group', { name: 'Panels' }));
+  expect(shell).toHaveAttribute('data-mobile-pane', 'editor');
+  fireEvent.click(panels.getByRole('button', { name: 'Files' }));
+  expect(shell).toHaveAttribute('data-mobile-pane', 'files');
+  fireEvent.click(screen.getByRole('treeitem', { name: 'main.js' }));
+  expect(shell).toHaveAttribute('data-mobile-pane', 'editor');
+  fireEvent.click(screen.getByRole('button', { name: 'Run main.js' }));
+  expect(shell).toHaveAttribute('data-mobile-pane', 'terminal');
+  expect(await screen.findByText('42')).toBeInTheDocument();
+  fireEvent.click(panels.getByRole('button', { name: 'Code' }));
+  expect(shell).toHaveAttribute('data-mobile-pane', 'editor');
 });
