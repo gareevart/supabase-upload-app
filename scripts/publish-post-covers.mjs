@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 
-const endpoint = 'https://gareev.de/api/blog-posts';
+const endpoint = 'https://www.gareev.work/api/blog-posts';
 const key = process.env.GAREEV_BLOG_API_KEY;
 const before = process.env.BEFORE_SHA;
 const after = process.env.AFTER_SHA;
@@ -31,7 +31,7 @@ if (slugs.length === 0) {
 }
 
 const headers = { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' };
-const listResponse = await fetch(`${endpoint}?publishedOnly=true`, { headers });
+const listResponse = await fetch(`${endpoint}?publishedOnly=true`, { headers, redirect: 'error' });
 if (!listResponse.ok) throw new Error(`Could not check existing posts (HTTP ${listResponse.status}).`);
 const posts = await listResponse.json();
 if (!Array.isArray(posts)) throw new Error('The blog API did not return a post list.');
@@ -67,7 +67,7 @@ for (const slug of slugs) {
   const post = posts.find((item) => item.slug === slug);
   if (!post?.published) throw new Error(`Published post not found for slug: ${slug}`);
 
-  const detailResponse = await fetch(`${endpoint}/${post.id}`, { headers });
+  const detailResponse = await fetch(`${endpoint}/${post.id}`, { headers, redirect: 'error' });
   if (!detailResponse.ok) {
     throw new Error(`Could not read post ${slug} (HTTP ${detailResponse.status}).`);
   }
@@ -88,6 +88,7 @@ for (const slug of slugs) {
 
   const response = await fetch(`${endpoint}/${post.id}`, {
     method: 'PUT',
+    redirect: 'error',
     headers,
     body: JSON.stringify(payload),
   });
@@ -110,6 +111,6 @@ for (const slug of slugs) {
     throw new Error(`Post updated, but cover verification failed (HTTP ${check.status}).`);
   }
 
-  console.log(`Updated published post cover: https://gareev.de/blog/${slug} (id ${result.id})`);
+  console.log(`Updated published post cover: https://www.gareev.work/blog/${slug} (id ${result.id})`);
   console.log(`Cover: ${coverUrl}`);
 }

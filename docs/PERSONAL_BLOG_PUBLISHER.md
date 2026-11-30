@@ -1,6 +1,6 @@
 # Personal Blog Publisher
 
-This small command-line client publishes posts to `gareev.de` through the already verified `POST /api/blog-posts` endpoint. It is intended for **your personal use**: it reads the API key from your local terminal environment and never writes the key into the repository, post files, or command output.
+This small command-line client publishes posts to `www.gareev.work` through the already verified `POST /api/blog-posts` endpoint. It is intended for **your personal use**: it reads the API key from your local terminal environment and never writes the key into the repository, post files, or command output.
 
 > **Security rule:** Keep `GAREEV_BLOG_API_KEY` only in local secret storage. Do not add it to `package.json`, Markdown post files, GitHub Actions variables visible in logs, or any `NEXT_PUBLIC_*` environment variable.
 
@@ -16,7 +16,7 @@ Write your post content here.
 
 ## Check a request before sending it
 
-The dry-run command validates the title, slug, file, and payload while redacting the API key. It does not contact gareev.de or create a post.
+The dry-run command validates the title, slug, file, and payload while redacting the API key. It does not contact www.gareev.work or create a post.
 
 ```bash
 npm run publish:blog -- \
@@ -41,7 +41,7 @@ npm run publish:blog -- \
   --draft
 ```
 
-The command returns a compact JSON response with the post ID, slug, and `published: false` status. Review the draft in the gareev.de blog interface before making it public.
+The command returns a compact JSON response with the post ID, slug, and `published: false` status. Review the draft in the www.gareev.work blog interface before making it public.
 
 ## Publish immediately
 
@@ -69,4 +69,4 @@ npm run publish:blog -- \
 
 ## Rotate the previous test key
 
-The API key shared earlier in this session was used for a controlled live test. Revoke it in the gareev.de profile and create a replacement before using this publishing client.
+The API key shared earlier in this session was used for a controlled live test. Revoke it in the www.gareev.work profile and create a replacement before using this publishing client.

@@ -21,7 +21,7 @@ function getSiteOrigin(): string {
   const deploymentHost =
     process.env.VERCEL_PROJECT_PRODUCTION_URL || process.env.VERCEL_URL
 
-  return deploymentHost ? `https://${deploymentHost}` : 'https://gareev.de'
+  return deploymentHost ? `https://${deploymentHost}` : 'https://www.gareev.work'
 }
 
 function getCoverUrl(value: string | null): string | null {
@@ -32,8 +32,7 @@ function getCoverUrl(value: string | null): string | null {
     const coverUrl = new URL(value, siteOrigin)
     const allowedOrigins = new Set([
       siteOrigin,
-      'https://gareev.de',
-      'https://www.gareev.de',
+      'https://www.gareev.work',
     ])
     const isVercelBlob = coverUrl.hostname.endsWith('.blob.vercel-storage.com')
 

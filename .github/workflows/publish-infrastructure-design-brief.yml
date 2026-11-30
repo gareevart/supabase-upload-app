@@ -23,13 +23,13 @@ jobs:
           fetch-depth: 0
       - name: Test cover publishing
         run: node --test scripts/publish-new-infrastructure-briefs.test.mjs
-      - name: Publish briefs with generated covers to gareev.de
+      - name: Publish briefs with generated covers to www.gareev.work
         env:
           GAREEV_BLOG_API_KEY: ${{ secrets.GAREEV_BLOG_API_KEY }}
           BEFORE_SHA: ${{ github.event.before }}
           AFTER_SHA: ${{ github.sha }}
         run: node scripts/publish-new-infrastructure-briefs.mjs
-      - name: Update existing post covers on gareev.de
+      - name: Update existing post covers on www.gareev.work
         env:
           GAREEV_BLOG_API_KEY: ${{ secrets.GAREEV_BLOG_API_KEY }}
           BEFORE_SHA: ${{ github.event.before }}

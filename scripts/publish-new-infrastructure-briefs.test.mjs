@@ -28,10 +28,12 @@ async function run(scenario) {
       const scenario = process.env.TEST_SCENARIO;
       let writes = 0;
       globalThis.fetch = async (url, options = {}) => {
+        assert.equal(new URL(url).origin, 'https://www.gareev.work');
         const method = options.method || 'GET';
         if (String(url).includes('api/storage/file')) {
           return new Response(new Uint8Array([1]), { headers: { 'content-type': 'image/png' } });
         }
+        assert.equal(options.redirect, 'error');
         if (method === 'GET') {
           return Response.json(scenario === 'update' || scenario === 'existing' ? [{
             id: 'existing-id', slug: 'infrastructure-design-brief-2026-11-27', published: true,
@@ -64,6 +66,7 @@ for (const scenario of ['create', 'update', 'existing']) {
   test(scenario + ': publishes or refreshes a cover', async () => {
     const result = await run(scenario);
     assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /https:\/\/www\.gareev\.work\/blog\//);
     assert.ok(!result.stdout.includes('sk_' + 'a'.repeat(64)));
   });
 }
