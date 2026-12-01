@@ -329,11 +329,5 @@
   .blog-post-body-shell.blog-post-container_padded {
     padding-top: calc(40px + var(--g-spacing-8));
   }
-
-  body.blog-post-scrolling-down .navigation {
-    transform: translate(-50%, calc(100% + 32px));
-    pointer-events: none;
-    transition: transform 0.28s ease-in;
-  }
 }
 

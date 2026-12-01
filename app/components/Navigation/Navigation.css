@@ -313,6 +313,13 @@ body.command-menu-open .navigation {
     border-radius: var(--g-border-radius-2xl);
   }
 
+  body.blog-post-scrolling-down .navigation,
+  body.playground-nav-hidden:not(.command-menu-open) .navigation:not(:focus-within) {
+    transform: translate(-50%, calc(100% + 32px));
+    pointer-events: none;
+    transition: transform 0.28s ease-in;
+  }
+
   .navigation--editor .nav-items {
     gap: var(--g-spacing-3);
     justify-content: center;
@@ -408,6 +415,12 @@ body.command-menu-open .navigation {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .navigation,
+  body.blog-post-scrolling-down .navigation,
+  body.playground-nav-hidden:not(.command-menu-open) .navigation:not(:focus-within) {
+    transition: none;
+  }
+
   .mobile-page-transition--left,
   .mobile-page-transition--right {
     animation: none;
