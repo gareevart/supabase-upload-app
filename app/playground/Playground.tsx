@@ -7,6 +7,7 @@ import { workspaceChanges, type LinuxChange } from '@/lib/playground/linux-works
 import LinuxTerminal, { lastLinuxSession } from './LinuxTerminal';
 import WorkspaceTree, { FileBadge } from './WorkspaceTree';
 import { useWorkspaceDrag } from './useWorkspaceDrag';
+import { useTypingNavigation } from './useTypingNavigation';
 import {
   ActionTooltip, Alert, Button, Dialog, Icon, Label, PlaceholderContainer, Popover, Progress,
   SegmentedRadioGroup, Select, Spin, Tab, TabList, TabPanel, TabProvider, Text, TextInput,
@@ -473,6 +474,7 @@ export default function Playground({ linuxPreviewEnabled = true }: { linuxPrevie
   const canViewPreview = !!(preview || linuxPort);
   const visibleMobilePane = mobilePane === 'preview' && !canViewPreview
     ? mode === 'github' ? 'files' : 'editor' : mobilePane;
+  const recordCodeEdit = useTypingNavigation(mode === 'files' && visibleMobilePane === 'editor' && !!activeFile);
   const language = !activeFile ? msg('noFile') : !canRun ? msg('plainText') : canRun === 'python' ? 'Python' : canRun === 'html' ? 'HTML'
     : /\.[cm]?ts$/i.test(activeFile.name) ? 'TypeScript' : 'JavaScript';
 
@@ -487,6 +489,7 @@ export default function Playground({ linuxPreviewEnabled = true }: { linuxPrevie
 
   function updateFile(content: string) {
     if (!activeFile || workspaceLocked) return;
+    recordCodeEdit();
     updateWorkspace({ ...workspace, files: workspace.files.map((file) =>
       file.name === activeFile.name ? { ...file, content } : file) });
   }

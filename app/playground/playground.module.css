@@ -163,12 +163,19 @@
 }
 
 @media (max-width: 767px) {
-  .shell { grid-template-rows: auto minmax(0, 1fr) auto; min-height: 16rem; }
-  .shell .pageBar, .activityTools, .desktopBudget, .htmlNotice, .editArea > .tabs, .desktopActionText { display: none; }
-  .activity { flex-wrap: nowrap; gap: 4px; padding: 4px 8px; }
+  .shell { min-height: 16rem; }
+  .activityTools, .desktopBudget, .htmlNotice, .editArea > .tabs, .desktopActionText { display: none; }
+  .activity { flex-wrap: nowrap; gap: 4px; padding: 3px 8px; }
   .mobilePanels, .toolbarActions { display: flex; flex-wrap: nowrap; align-items: center; gap: 2px; }
   .mobileMore, .mobileActionText { display: inline-flex; }
-  .mobilePanels button, .mobileMore, .primaryAction { min-height: 44px; min-width: 44px; }
+  /* Let Gravity size the button internals and the outer box together. */
+  .mobilePanels button, .toolbarActions .mobileMore, .toolbarActions .primaryAction {
+    --g-button-height: 36px;
+    min-width: 44px;
+  }
+  .mobilePanels button::after, .toolbarActions .mobileMore::after, .toolbarActions .primaryAction::after {
+    inset-block: -4px;
+  }
   .mobilePanels button { --g-button-padding: 6px; --g-button-font-size: 13px; }
   .mobilePanels .mobilePanelIcon { display: none; }
   .mobileMenu { width: min(296px, calc(100vw - 24px)); }

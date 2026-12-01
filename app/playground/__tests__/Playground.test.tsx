@@ -534,3 +534,80 @@ it('opens the mobile editor first, returns to code from Files, and brings run ou
   fireEvent.click(panels.getByRole('button', { name: 'Code' }));
   expect(shell).toHaveAttribute('data-mobile-pane', 'editor');
 });
+
+describe('mobile navigation while editing code', () => {
+  const hidden = 'playground-nav-hidden';
+  const query = '(max-width: 767px)';
+  let viewport: { matches: boolean };
+  let changeViewport: ((event: Event) => void) | undefined;
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+    viewport = { matches: true };
+    changeViewport = undefined;
+    const original = window.matchMedia;
+    Object.defineProperty(window, 'matchMedia', { configurable: true, value: (media: string) => {
+      const result = original(media);
+      if (media !== query) return result;
+      Object.defineProperty(result, 'matches', { get: () => viewport.matches });
+      Object.defineProperty(result, 'addEventListener', { value: (_: string, fn: typeof changeViewport) => { changeViewport = fn; } });
+      return result;
+    } });
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  const advance = (ms: number) => act(() => jest.advanceTimersByTime(ms));
+  const edit = (value: string) => fireEvent.change(screen.getByRole('textbox', { name: 'main.js' }), { target: { value } });
+
+  it('restores the page action bar, hides navigation five seconds after the first edit and returns it ten seconds after the last edit', () => {
+    render(<Playground />, { wrapper: Providers });
+    expect(screen.getByLabelText('Playground actions')).toContainElement(screen.getByRole('link', { name: 'Projects' }));
+    advance(5_000);
+    expect(document.body).not.toHaveClass(hidden);
+    edit('1');
+    advance(4_999);
+    expect(document.body).not.toHaveClass(hidden);
+    edit('12');
+    advance(1);
+    expect(document.body).toHaveClass(hidden);
+    advance(4_000);
+    edit('123');
+    advance(9_999);
+    expect(document.body).toHaveClass(hidden);
+    advance(1);
+    expect(document.body).not.toHaveClass(hidden);
+    edit('1234');
+    advance(5_000);
+    expect(document.body).toHaveClass(hidden);
+  });
+
+  it('clears navigation timers when leaving code or the page', () => {
+    const view = render(<Playground />, { wrapper: Providers });
+    edit('1');
+    fireEvent.click(screen.getByRole('button', { name: 'Show terminal' }));
+    advance(5_000);
+    expect(document.body).not.toHaveClass(hidden);
+    fireEvent.click(screen.getByRole('button', { name: 'Code' }));
+    edit('12');
+    advance(5_000);
+    expect(document.body).toHaveClass(hidden);
+    view.unmount();
+    expect(document.body).not.toHaveClass(hidden);
+  });
+
+  it('restores navigation on switching to desktop and ignores desktop typing', () => {
+    render(<Playground />, { wrapper: Providers });
+    edit('1');
+    advance(5_000);
+    expect(document.body).toHaveClass(hidden);
+    viewport.matches = false;
+    act(() => changeViewport?.(new Event('change')));
+    expect(document.body).not.toHaveClass(hidden);
+    edit('12');
+    advance(5_000);
+    expect(document.body).not.toHaveClass(hidden);
+  });
+});
