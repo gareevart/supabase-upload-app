@@ -3,7 +3,6 @@ import type { NextRequest } from 'next/server';
 import { createServerClient, type CookieOptions } from '@supabase/ssr';
 import type { Database } from '@/lib/types';
 import { withApiAuth } from '@/app/auth/withApiAuth';
-import { resend } from '@/lib/resend';
 import { markdownToHtml } from '@/app/utils/markdownToHtml';
 
 // Force dynamic rendering for this API route

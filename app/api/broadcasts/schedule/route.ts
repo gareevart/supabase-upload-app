@@ -100,6 +100,8 @@ export const POST = withApiAuth(async (request: NextRequest, user: { id: string 
         scheduled_for: scheduledDate.toISOString()
       })
       .eq('id', id)
+      .in('status', ['draft', 'scheduled'])
+      .is('newsletter_delivery_claimed_at', null)
       .select()
       .single();
     
@@ -207,7 +209,11 @@ export const DELETE = withApiAuth(async (request: NextRequest, user: { id: strin
         status: 'draft',
         scheduled_for: null
       })
-      .eq('id', id);
+      .eq('id', id)
+      .eq('status', 'scheduled')
+      .is('newsletter_delivery_claimed_at', null)
+      .select('id')
+      .single();
     
     if (updateError) {
       return NextResponse.json(

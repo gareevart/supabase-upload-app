@@ -1,3 +1,4 @@
+import { normalizeNewsletterEmail } from '@/lib/newsletter';
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { createServerClient } from '@supabase/ssr';
@@ -137,7 +138,9 @@ export async function POST(
 
     // If emails are provided, find or create subscribers
     if (emails && Array.isArray(emails) && emails.length > 0) {
-      for (const email of emails) {
+      for (const input of emails) {
+        const email = normalizeNewsletterEmail(input);
+        if (!email) continue;
         // Check if subscriber exists
         let { data: existingSubscriber, error: findError } = await supabaseServer
           .from('subscribe')
@@ -158,7 +161,9 @@ export async function POST(
             .from('subscribe')
             .insert({
               email,
-              is_active: true
+              mail: email,
+              is_active: false,
+              subscribe_status: false
             })
             .select('id')
             .single();

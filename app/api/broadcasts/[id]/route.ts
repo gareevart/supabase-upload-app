@@ -159,6 +159,8 @@ export const PUT = withApiAuth(async (request: NextRequest, user: { id: string }
         updated_at: new Date().toISOString()
       })
       .eq('id', id)
+      .in('status', ['draft', 'scheduled'])
+      .is('newsletter_delivery_claimed_at', null)
       .eq('user_id', user.id)  // Only allow updates to user's own broadcasts
       .select()
       .single();

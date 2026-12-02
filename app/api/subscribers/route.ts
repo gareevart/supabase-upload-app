@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createServerClient } from '@supabase/ssr';
 import { cookies } from 'next/headers';
+import { normalizeNewsletterEmail } from '@/lib/newsletter';
 import { createClient } from '@supabase/supabase-js';
 
 // Create a server-side Supabase client with service role
@@ -56,7 +57,7 @@ export async function GET(request: NextRequest) {
     let query = supabaseServer.from('subscribe').select('*');
 
     if (active_only) {
-      query = query.eq('is_active', true);
+      query = query.eq('is_active', true).eq('subscribe_status', true).not('newsletter_consent_id', 'is', null);
     }
 
     if (group_id) {
@@ -70,7 +71,7 @@ export async function GET(request: NextRequest) {
         .eq('group_subscribers.group_id', group_id);
       
       if (active_only) {
-        query = query.eq('is_active', true);
+        query = query.eq('is_active', true).eq('subscribe_status', true).not('newsletter_consent_id', 'is', null);
       }
     }
 
@@ -131,25 +132,19 @@ export async function POST(request: NextRequest) {
     }
 
     const body = await request.json();
-    const { email, name } = body;
-
-    if (!email) {
-      return NextResponse.json({ error: 'Email is required' }, { status: 400 });
-    }
-
-    // Validate email format
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(email)) {
-      return NextResponse.json({ error: 'Invalid email format' }, { status: 400 });
-    }
+    const email = normalizeNewsletterEmail(body?.email);
+    const name = typeof body?.name === 'string' ? body.name.trim().slice(0, 200) : null;
+    if (!email) return NextResponse.json({ error: 'Invalid email format' }, { status: 400 });
 
     // Create the subscriber
     const { data: subscriber, error: subscriberError } = await supabaseServer
       .from('subscribe')
       .insert({
         email,
+        mail: email,
         name,
-        is_active: true
+        is_active: false,
+        subscribe_status: false
       })
       .select()
       .single();

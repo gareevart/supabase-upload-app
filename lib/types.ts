@@ -22,6 +22,7 @@ export interface Database {
           updated_at: string
           user_id: string | null
           sent_at: string | null
+          newsletter_delivery_claimed_at?: string | null
           broadcast_id: string | null
           total_recipients: number
           opened_count: number | null
@@ -39,6 +40,7 @@ export interface Database {
           updated_at?: string
           user_id?: string | null
           sent_at?: string | null
+          newsletter_delivery_claimed_at?: string | null
           broadcast_id?: string | null
           total_recipients?: number
           opened_count?: number | null
@@ -56,6 +58,7 @@ export interface Database {
           updated_at?: string
           user_id?: string | null
           sent_at?: string | null
+          newsletter_delivery_claimed_at?: string | null
           broadcast_id?: string | null
           total_recipients?: number
           opened_count?: number | null
@@ -210,6 +213,7 @@ export interface Database {
           user_id: string | null
           subscribed_at: string
           unsubscribed_at: string | null
+          newsletter_consent_id?: string | null
           created_at: string
           updated_at: string
         }
@@ -632,6 +636,17 @@ export interface Database {
       [_ in never]: never
     }
     Functions: {
+      newsletter_request: {
+        Args: { p_email: string; p_ip_hash: string; p_token_hash: string }
+        Returns: boolean
+      }
+      newsletter_confirm: { Args: { p_token_hash: string }; Returns: boolean }
+      newsletter_optout: { Args: { p_email: string; p_consent_id: string | null }; Returns: boolean }
+      newsletter_unsubscribe: { Args: { p_consent_id: string }; Returns: boolean }
+      newsletter_recipients: {
+        Args: { p_emails: string[] }
+        Returns: { email: string; consent_id: string }[]
+      }
       playground_budget: {
         Args: { p_environment: string }
         Returns: Json
