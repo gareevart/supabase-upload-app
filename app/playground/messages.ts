@@ -19,6 +19,8 @@ const stages: MessageKey[] = [
 
 export function translateRunError(t: (key: string) => string, message: string) {
   const translate = (key: MessageKey, params?: Params) => translatePlayground(t, key, params);
+  // The API still sends the original error string.
+  if (message === 'Playground quota unavailable. No run was started.') return translate('quotaUnavailable');
   if (message === 'Unauthorized') return translate('signInToRun');
   if (message === 'Authentication service unavailable') return translate('authUnavailable');
   const key = apiErrors.find((candidate) => english[`playground.${candidate}`] === message);
