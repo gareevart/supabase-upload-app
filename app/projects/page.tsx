@@ -11,7 +11,7 @@ export default function ProjectsPage() {
         <header className="hub-page__header">
           <Text as="h1" variant="display-1" className="hub-page__title">{t('playground.projects')}</Text>
         </header>
-        <MyProjects showPlayground />
+        <MyProjects />
       </main>
     </div>
   );
