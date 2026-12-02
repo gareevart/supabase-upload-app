@@ -5,6 +5,11 @@ import en from '@/app/playground/Playground.i18n/en.json';
 import ru from '@/app/playground/Playground.i18n/ru.json';
 import ProjectsPage from '../page';
 
+// Keep the home layout real without loading unrelated blog renderers from the UI barrel.
+jest.mock('@/shared/ui', () => ({
+  BrandLockup: jest.requireActual('@/shared/ui/BrandLockup').BrandLockup,
+}));
+
 jest.mock('@/app/contexts/I18nContext', () => ({
   useI18n: () => ({
     t: (key: string) => {
