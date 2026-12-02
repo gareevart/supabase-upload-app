@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { useId } from 'react';
 import { useI18n } from '@/app/contexts/I18nContext';
 
-const MyProjects = ({ showPlayground = false }: { showPlayground?: boolean }) => {
+const MyProjects = () => {
   const { t } = useI18n();
   const playgroundId = useId();
 
@@ -24,18 +24,16 @@ const MyProjects = ({ showPlayground = false }: { showPlayground?: boolean }) =>
           </div>
         </Card>
       </Link>
-      {showPlayground && (
-        <Link href="/projects/playground" aria-labelledby={`${playgroundId}-title`} aria-describedby={`${playgroundId}-description`}>
-          <Card type="container" size="l" className="project-card">
-            <Flex direction="column" gap="1">
-              <Text id={`${playgroundId}-title`} color="primary" variant="header-1">{t('playground.title')}</Text>
-              <Text id={`${playgroundId}-description`} color="secondary" variant="body-1">
-                {t('playground.cardDescription')}
-              </Text>
-            </Flex>
-          </Card>
-        </Link>
-      )}
+      <Link href="/projects/playground" aria-labelledby={`${playgroundId}-title`} aria-describedby={`${playgroundId}-description`}>
+        <Card type="container" size="l" className="project-card">
+          <Flex direction="column" gap="1">
+            <Text id={`${playgroundId}-title`} color="primary" variant="header-1">{t('playground.title')}</Text>
+            <Text id={`${playgroundId}-description`} color="secondary" variant="body-1">
+              {t('playground.cardDescription')}
+            </Text>
+          </Flex>
+        </Card>
+      </Link>
     </div>
   );
 };
