@@ -2,8 +2,9 @@ import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import { createServerClient, type CookieOptions } from '@supabase/ssr';
 import type { Database } from '@/lib/types';
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { withApiAuth } from '@/app/auth/withApiAuth';
-import { getResend } from '@/lib/resend';
+import { claimNewsletterBroadcast, NoNewsletterRecipients, sendNewsletterBroadcast } from '@/lib/newsletter-broadcast';
 import { markdownToHtml } from '@/app/utils/markdownToHtml';
 import { processBase64Images } from '@/app/utils/imageProcessor';
 
@@ -21,7 +22,7 @@ export const POST = withApiAuth(async (request: NextRequest, user: { id: string 
     const { id } = body;
 
     // Validate required fields
-    if (!id) {
+    if (typeof id !== 'string' || !/^[0-9a-f-]{36}$/i.test(id)) {
       return NextResponse.json(
         { error: 'Missing required field: id' },
         { status: 400 }
@@ -47,7 +48,7 @@ export const POST = withApiAuth(async (request: NextRequest, user: { id: string 
           },
         },
       }
-    );
+    ) as unknown as SupabaseClient<Database>;
 
     // Get user profile to check role
     const { data: profile } = await supabase
@@ -66,79 +67,33 @@ export const POST = withApiAuth(async (request: NextRequest, user: { id: string 
       );
     }
 
-    // Get the broadcast
-    const { data: broadcast, error: fetchError } = await supabase
-      .from('sent_mails')
-      .select('*')
-      .eq('id', id)
-      .single();
-
-    if (fetchError || !broadcast) {
-      return NextResponse.json(
-        { error: 'Broadcast not found' },
-        { status: 404 }
-      );
-    }
-
-    // Check if broadcast is already sent
-    if (broadcast.status === 'sent') {
-      return NextResponse.json(
-        { error: 'Broadcast already sent' },
-        { status: 400 }
-      );
-    }
-
-    // Update broadcast status to sending
-    const { error: updateError } = await supabase
-      .from('sent_mails')
-      .update({ status: 'sending' })
-      .eq('id', id);
-
-    if (updateError) {
-      return NextResponse.json(
-        { error: 'Failed to update broadcast status' },
-        { status: 500 }
-      );
-    }
+    const broadcast = await claimNewsletterBroadcast(supabase, id);
+    if (!broadcast) return NextResponse.json({ error: 'Broadcast is not ready to send' }, { status: 409 });
 
     try {
       // Process base64 images in HTML content before sending
-      let emailHtml = broadcast.content_html || markdownToHtml(broadcast.content);
+      let emailHtml = broadcast.content_html || markdownToHtml(typeof broadcast.content === 'string' ? broadcast.content : '');
 
       // Process base64 images and upload them to storage
-      const { html: processedHtml, uploadedImages } = await processBase64Images(emailHtml, broadcast.user_id);
+      const { html: processedHtml, uploadedImages } = await processBase64Images(emailHtml, broadcast.user_id ?? user.id);
 
       console.log('Email sending - base64 images processed:', {
         originalImageCount: uploadedImages.length,
         processedHtmlLength: processedHtml.length
       });
 
-      // Send the broadcast using Resend API
-      const resendClient = getResend();
-      const { data: resendData, error: resendError } = await resendClient.emails.send({
-        from: process.env.RESEND_FROM_EMAIL || 'onboarding@resend.dev',
-        to: broadcast.recipients,
-        subject: broadcast.subject,
-        html: processedHtml,
-        // Add tags for tracking
-        tags: [
-          { name: 'broadcast_id', value: broadcast.id }
-        ]
-      });
-
-      if (resendError) {
-        throw new Error(`Resend API error: ${resendError.message}`);
-      }
+      const delivery = await sendNewsletterBroadcast(broadcast, processedHtml);
 
       // Update broadcast with success status
       const { error: successUpdateError } = await supabase
         .from('sent_mails')
         .update({
           status: 'sent',
-          broadcast_id: resendData.id,
-          sent_at: new Date().toISOString()
+          broadcast_id: delivery.id,
+          sent_at: new Date().toISOString(),
+          total_recipients: delivery.sentCount
         })
-        .eq('id', id);
+        .eq('id', id).eq('status', 'sending');
 
       if (successUpdateError) {
         console.error('Error updating broadcast after sending:', successUpdateError);
@@ -147,13 +102,14 @@ export const POST = withApiAuth(async (request: NextRequest, user: { id: string 
       return NextResponse.json({
         success: true,
         data: {
-          broadcast_id: resendData.id,
-          recipients: broadcast.recipients.length
+          broadcast_id: delivery.id,
+          recipients: delivery.sentCount
         }
       });
 
     } catch (sendError) {
-      console.error('Error sending broadcast:', sendError);
+      const noRecipients = sendError instanceof NoNewsletterRecipients;
+      if (!noRecipients) console.error('Broadcast delivery failed:', id);
 
       // Update broadcast with error status
       const { error: errorUpdateError } = await supabase
@@ -161,15 +117,15 @@ export const POST = withApiAuth(async (request: NextRequest, user: { id: string 
         .update({
           status: 'failed'
         })
-        .eq('id', id);
+        .eq('id', id).eq('status', 'sending');
 
       if (errorUpdateError) {
         console.error('Error updating broadcast after failure:', errorUpdateError);
       }
 
       return NextResponse.json(
-        { error: 'Failed to send broadcast', details: sendError instanceof Error ? sendError.message : undefined },
-        { status: 500 }
+        { error: noRecipients ? 'No confirmed newsletter recipients remain' : 'Failed to send broadcast' },
+        { status: noRecipients ? 422 : 500 }
       );
     }
 

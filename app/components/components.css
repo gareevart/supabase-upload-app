@@ -602,8 +602,23 @@
 }
 
 .subscribe-container {
-  padding: var(--g-spacing-4, 16px);
-  border-radius: var(--g-radius-xl, 16px);
+  display: grid;
+  gap: var(--g-spacing-2, 8px);
+  margin-top: var(--g-spacing-4, 16px);
+  max-width: 32rem;
+}
+
+.subscribe__controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--g-spacing-2, 8px);
+}
+
+@media (max-width: 480px) {
+  .subscribe__controls {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .show-app__title {

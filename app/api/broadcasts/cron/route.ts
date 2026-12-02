@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import type { Database } from '@/lib/types';
-import { getResend } from '@/lib/resend';
+import { claimNewsletterBroadcast, NoNewsletterRecipients, sendNewsletterBroadcast } from '@/lib/newsletter-broadcast';
 import { markdownToHtml } from '@/app/utils/markdownToHtml';
 import { processBase64Images } from '@/app/utils/imageProcessor';
 
@@ -40,7 +40,7 @@ export async function GET(request: NextRequest) {
     // Find all scheduled broadcasts that are due to be sent
     const { data: scheduledBroadcasts, error: fetchError } = await supabaseAdmin
       .from('sent_mails')
-      .select('*')
+      .select('id')
       .eq('status', 'scheduled')
       .lte('scheduled_for', now.toISOString());
 
@@ -62,26 +62,16 @@ export async function GET(request: NextRequest) {
 
     // Process each scheduled broadcast
     const results = await Promise.allSettled(
-      scheduledBroadcasts.map(async (broadcast) => {
+      scheduledBroadcasts.map(async ({ id }) => {
+        const broadcast = await claimNewsletterBroadcast(supabaseAdmin, id, now.toISOString());
+        if (!broadcast) return { id, status: 'skipped' };
         try {
-          // Update status to sending
-          await supabaseAdmin
-            .from('sent_mails')
-            .update({ status: 'sending' })
-            .eq('id', broadcast.id);
 
           // Prepare email HTML content
-          let emailHtml: string;
-          if (broadcast.content_html) {
-            emailHtml = broadcast.content_html;
-          } else {
-            emailHtml = typeof broadcast.content === 'string'
-              ? broadcast.content
-              : markdownToHtml(broadcast.content);
-          }
+          const emailHtml = broadcast.content_html || markdownToHtml(typeof broadcast.content === 'string' ? broadcast.content : '');
 
           // Process base64 images in HTML content before sending
-          const { html: processedHtml, uploadedImages } = await processBase64Images(emailHtml, broadcast.user_id);
+          const { html: processedHtml, uploadedImages } = await processBase64Images(emailHtml, broadcast.user_id ?? broadcast.id);
 
           console.log('Cron email sending - base64 images processed:', {
             broadcastId: broadcast.id,
@@ -89,41 +79,28 @@ export async function GET(request: NextRequest) {
             processedHtmlLength: processedHtml.length
           });
 
-          // Send the broadcast using Resend API
-          const resendClient = getResend();
-          const { data: resendData, error: resendError } = await resendClient.emails.send({
-            from: process.env.RESEND_FROM_EMAIL || 'onboarding@resend.dev',
-            to: broadcast.recipients,
-            subject: broadcast.subject,
-            html: processedHtml,
-            // Add tags for tracking
-            tags: [
-              { name: 'broadcast_id', value: broadcast.id }
-            ]
-          });
-
-          if (resendError) {
-            throw new Error(`Resend API error: ${resendError.message}`);
-          }
+          const delivery = await sendNewsletterBroadcast(broadcast, processedHtml);
 
           // Update broadcast with success status
           await supabaseAdmin
             .from('sent_mails')
             .update({
               status: 'sent',
-              broadcast_id: resendData.id,
-              sent_at: new Date().toISOString()
+              broadcast_id: delivery.id,
+              sent_at: new Date().toISOString(),
+              total_recipients: delivery.sentCount
             })
-            .eq('id', broadcast.id);
+            .eq('id', broadcast.id).eq('status', 'sending');
 
           return {
             id: broadcast.id,
             status: 'sent',
-            broadcast_id: resendData.id
+            broadcast_id: delivery.id
           };
 
         } catch (error) {
-          console.error(`Error sending scheduled broadcast ${broadcast.id}:`, error);
+          const noRecipients = error instanceof NoNewsletterRecipients;
+          if (!noRecipients) console.error('Scheduled broadcast delivery failed:', broadcast.id);
 
           // Update broadcast with error status
           await supabaseAdmin
@@ -131,12 +108,12 @@ export async function GET(request: NextRequest) {
             .update({
               status: 'failed'
             })
-            .eq('id', broadcast.id);
+            .eq('id', broadcast.id).eq('status', 'sending');
 
           return {
             id: broadcast.id,
             status: 'failed',
-            error: error instanceof Error ? error.message : 'Unknown error'
+            error: noRecipients ? 'No confirmed newsletter recipients remain' : 'Delivery failed'
           };
         }
       })

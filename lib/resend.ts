@@ -31,9 +31,6 @@ export const getResend = () => {
   } as unknown as Resend;
 };
 
-// For backward compatibility
-export const resend = getResend();
-
 // Helper function to validate email addresses
 export const validateEmail = (email: string): boolean => {
   const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;

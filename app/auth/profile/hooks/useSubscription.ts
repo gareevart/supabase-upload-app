@@ -1,137 +1,86 @@
-import { useState, useEffect } from 'react';
-import { supabase } from '@/lib/supabase';
+import { useEffect, useRef, useState } from 'react';
 import { useToaster } from '@gravity-ui/uikit';
-import { Subscription } from '../types';
+import { useI18n } from '@/app/contexts/I18nContext';
+import type { Subscription } from '../types';
 
 export const useSubscription = (userId: string | undefined, userEmail: string | undefined, mounted: boolean) => {
     const [subscription, setSubscription] = useState<Subscription | null>(null);
-    const [isSubscriptionLoading, setIsSubscriptionLoading] = useState(false);
+    const [isSubscriptionLoading, setIsSubscriptionLoading] = useState(true);
     const { add } = useToaster();
+    const { language } = useI18n();
+    const account = userId && userEmail ? userId + ':' + userEmail : null;
+    const current = useRef(account);
+    current.current = account;
+    const operation = useRef<string | null>(null);
 
     useEffect(() => {
-        const fetchSubscription = async () => {
-            if (!mounted || !userId || !userEmail) return;
-            
+        const controller = new AbortController();
+        setSubscription(null);
+        if (!mounted || !userId || !userEmail) {
+            setIsSubscriptionLoading(false);
+            return;
+        }
+
+        const load = async () => {
+            setIsSubscriptionLoading(true);
             try {
-                // First look by user_id
-                let { data, error } = await supabase
-                    .from('subscribe')
-                    .select('*')
-                    .eq('user_id', userId)
-                    .maybeSingle();
-
-                // If not found by user_id, look by email
-                if (!data && userEmail) {
-                    const { data: emailData } = await supabase
-                        .from('subscribe')
-                        .select('*')
-                        .eq('mail', userEmail)
-                        .maybeSingle();
-                    data = emailData;
+                const response = await fetch('/api/newsletter/profile', { signal: controller.signal });
+                if (!response.ok) throw new Error('Could not load newsletter status');
+                const data = await response.json();
+                if (!controller.signal.aborted && !operation.current) {
+                    setSubscription({ mail: userEmail, subscribe_status: data.subscribed === true });
                 }
-
-                if (error) throw error;
-
-                if (data) {
-                    setSubscription(data);
-                } else {
-                    // If no subscription exists, create an object with default values
-                    setSubscription({
-                        mail: userEmail,
-                        subscribe_status: false,
-                        user_id: userId,
-                    });
-                }
-            } catch (err) {
-                console.error('Error fetching subscription:', err);
-                add({
-                    name: 'subscription-error',
-                    title: 'Ошибка',
-                    content: 'Не удалось получить статус подписки',
-                    theme: 'danger',
-                    autoHiding: 5000,
-                });
+            } catch {
+                // Keep the control unavailable when the status could not be loaded.
+            } finally {
+                if (!controller.signal.aborted && !operation.current) setIsSubscriptionLoading(false);
             }
         };
-        
-        fetchSubscription();
-        // eslint-disable-next-line react-hooks/exhaustive-deps
+        void load();
+        const refresh = () => {
+            if (document.visibilityState === 'visible' && !operation.current) void load();
+        };
+        document.addEventListener('visibilitychange', refresh);
+        return () => {
+            controller.abort();
+            document.removeEventListener('visibilitychange', refresh);
+            operation.current = null;
+        };
     }, [mounted, userId, userEmail]);
 
     const setEmailNewsletterEnabled = async (enabled: boolean) => {
-        if (!userId || !userEmail || !subscription) return;
-        if (subscription.subscribe_status === enabled) return;
-
+        if (!account || !userEmail || !subscription || operation.current || subscription.subscribe_status === enabled) return;
+        operation.current = account;
         setIsSubscriptionLoading(true);
+        const ru = language === 'ru';
         try {
-            let error: any = null;
-            let updatedSubscription = null;
-
-            if (subscription.id) {
-                const { data, error: updateError } = await supabase
-                    .from('subscribe')
-                    .update({
-                        subscribe_status: enabled,
-                        subscribe_started_date:
-                            subscription.subscribe_started_date || new Date().toISOString(),
-                    })
-                    .eq('id', subscription.id)
-                    .select()
-                    .single();
-
-                error = updateError;
-                updatedSubscription = data;
-            } else {
-                const { data, error: insertError } = await supabase
-                    .from('subscribe')
-                    .insert([
-                        {
-                            mail: userEmail,
-                            user_id: userId,
-                            subscribe_status: enabled,
-                            subscribe_started_date: new Date().toISOString(),
-                        },
-                    ])
-                    .select()
-                    .single();
-
-                error = insertError;
-                updatedSubscription = data;
-            }
-
-            if (error) {
-                console.error('Supabase error details:', error);
-                throw error;
-            }
-
-            if (!updatedSubscription) {
-                throw new Error('No data returned from update/insert');
-            }
-
-            setSubscription(updatedSubscription);
-
+            const response = await fetch('/api/newsletter/profile', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({enabled, language}),
+            });
+            if (!response.ok) throw new Error('Could not update newsletter status');
+            if (current.current !== account) return;
+            if (!enabled) setSubscription({mail: userEmail, subscribe_status: false});
             add({
-                name: 'subscription-success',
-                title: 'Успех',
-                content: enabled
-                    ? 'Вы успешно подписались на рассылку'
-                    : 'Вы успешно отписались от рассылки',
+                name: 'newsletter-updated',
+                title: enabled ? (ru ? 'Проверьте почту' : 'Check your inbox') : (ru ? 'Вы отписались' : 'Unsubscribed'),
+                content: enabled ? (ru ? 'Подтвердите подписку по ссылке в письме.' : 'Confirm your subscription using the link in the email.') : undefined,
                 theme: 'success',
+                autoHiding: 8000,
+            });
+        } catch {
+            if (current.current === account) add({
+                name: 'newsletter-error',
+                title: ru ? 'Не удалось обновить подписку' : 'Could not update subscription',
+                theme: 'danger',
                 autoHiding: 5000,
             });
-        } catch (err) {
-            console.error('Full error updating subscription:', err);
-            add({
-                name: 'subscription-error',
-                title: 'Ошибка',
-                content: 'Не удалось обновить статус подписки. Пожалуйста, попробуйте позже.',
-                theme: 'danger',
-                autoHiding: 10000,
-            });
         } finally {
-            setIsSubscriptionLoading(false);
+            if (operation.current === account) operation.current = null;
+            if (current.current === account) setIsSubscriptionLoading(false);
         }
     };
 
-    return { subscription, isSubscriptionLoading, setEmailNewsletterEnabled };
+    return { subscription, isSubscriptionLoading: isSubscriptionLoading || (Boolean(account) && !subscription), setEmailNewsletterEnabled };
 };

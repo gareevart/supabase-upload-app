@@ -1,129 +1,98 @@
 'use client';
-import { useState } from 'react';
-import { Button, Breadcrumbs, Card, Text, Label, TextInput, Skeleton, useToaster} from '@gravity-ui/uikit';
-import { supabase } from '../../../lib/supabase';
-import '../../components/components.css';
+
+import { type FormEvent, useId, useRef, useState } from 'react';
+import { Button, Text, TextInput } from '@gravity-ui/uikit';
+import { useI18n } from '@/app/contexts/I18nContext';
+import '../components.css';
+
+const copy = {
+    en: {
+        title: 'Subscribe',
+        description: 'Get newsletter-only content by email about once a month. Unsubscribe at any time.',
+        email: 'Email',
+        empty: 'Enter your email address.',
+        invalid: 'Enter a valid email address.',
+        unavailable: 'Could not submit your request. Try again later.',
+        checkInbox: 'Check your inbox. If confirmation is needed, we’ll send you a link.',
+    },
+    ru: {
+        title: 'Подписаться',
+        description: 'Примерно раз в месяц присылаю материалы, которых нет в блоге. Отписаться можно в любой момент.',
+        email: 'Email',
+        empty: 'Введите email.',
+        invalid: 'Проверьте формат email.',
+        unavailable: 'Не удалось отправить запрос. Попробуйте позже.',
+        checkInbox: 'Проверьте почту. Если нужно подтвердить подписку, мы пришлём ссылку.',
+    },
+};
 
 export const Subscribe = () => {
-    const { add } = useToaster();
+    const { language } = useI18n();
+    const labels = copy[language];
+    const id = useId();
+    const field = useRef<HTMLInputElement>(null);
+    const pending = useRef(false);
     const [email, setEmail] = useState('');
-    const [error, setError] = useState('');
-    const [isLoading, setIsLoading] = useState(false);
+    const [error, setError] = useState<'empty' | 'invalid' | 'unavailable' | null>(null);
+    const [loading, setLoading] = useState(false);
+    const [accepted, setAccepted] = useState(false);
 
-    const validateEmail = (email: string) => {
-        const regex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-        return regex.test(email);
-    };
-
-    const handleSubscribe = async () => {
-        if (!validateEmail(email)) {
-            setError('Bro, this is not an email address');
+    const submit = async (event: FormEvent<HTMLFormElement>) => {
+        event.preventDefault();
+        if (pending.current) return;
+        const address = email.trim();
+        setAccepted(false);
+        if (!address) {
+            setError('empty');
+            field.current?.focus();
             return;
         }
 
-        setIsLoading(true);
-        setError('');
-
+        pending.current = true;
+        setLoading(true);
+        setError(null);
         try {
-            // Проверяем, существует ли уже подписка с таким email (проверяем оба поля)
-            const { data: existingSubscription, error: checkError } = await supabase
-                .from('subscribe')
-                .select('id')
-                .or(`mail.eq.${email},email.eq.${email}`)
-                .single();
-
-            // Если ошибка не связана с отсутствием записи, выбрасываем её
-            if (checkError && checkError.code !== 'PGRST116') {
-                throw checkError;
-            }
-
-            if (existingSubscription) {
-                // Если подписка уже существует, показываем сообщение
-                add({
-                    name: 'subscribe-already-exists',
-                    title: 'Already Subscribed',
-                    content: 'This email is already subscribed to our newsletter',
-                    theme: 'info',
-                    autoHiding: 5000,
-                });
-                setEmail('');
+            const response = await fetch('/api/newsletter', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({email: address, language}),
+            });
+            if (response.status === 400) {
+                setError('invalid');
                 return;
             }
-
-            // Добавляем новую подписку, используя существующую структуру таблицы
-            const { error: insertError } = await supabase.from('subscribe').insert([
-                {
-                    mail: email, // Используем поле mail (основное)
-                    email: email, // Также заполняем поле email для совместимости
-                    subscribe_started_date: new Date().toISOString(),
-                    subscribe_status: true,
-                    name: null, // Можно добавить поле для имени в форму позже
-                    is_active: true,
-                    subscribed_at: new Date().toISOString(),
-                },
-            ]);
-
-            if (insertError) throw insertError;
-
+            if (response.status !== 202) throw new Error('Newsletter unavailable');
             setEmail('');
-            add({
-                name: 'subscribe-success',
-                title: 'Success',
-                content: 'Check your inbox to confirm',
-                theme: 'success',
-                autoHiding: 5000,
-            });
-        } catch (err: any) {
-            // Обработка ошибки дублирования почты
-            if (err?.code === '23505' && err?.message?.includes('subscribe_email_unique')) {
-                add({
-                    name: 'subscribe-already-exists',
-                    title: 'Already Subscribed',
-                    content: 'This email is already subscribed to our newsletter',
-                    theme: 'info',
-                    autoHiding: 5000,
-                });
-                setEmail('');
-                return;
-            }
-
-            setError('Sorry bro, please try again.');
-            console.error('Subscribe Error Details:', {
-                error: err,
-                code: err?.code,
-                message: err?.message,
-                details: err?.details,
-                hint: err?.hint
-            });
+            setAccepted(true);
+        } catch {
+            setError('unavailable');
         } finally {
-            setIsLoading(false);
+            pending.current = false;
+            setLoading(false);
         }
     };
 
-  return (
-    <div className="group-container">
-        <div className="subscribe__header">
-            <Text className="subscribe__title" variant="header-1">Subscribe</Text>
-            <Text variant="body-1">Exclusive, newsletter-only content once a month. No spam, no nonsense</Text>
-        </div>
-        <div className="subscribe-container">
-             <TextInput 
-                size="xl"
-                view="clear"
-                placeholder="mail@gareev.de"
-                hasClear
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                error={error}
-                onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                        handleSubscribe();
-                    }
-                        }}
-                endContent={<Button size="l" view="action" onClick={handleSubscribe} loading={isLoading}>Subscribe</Button>}/>                
-        </div>
-       
-    </div>
-  );
-}
+    return (
+        <section className="group-container" aria-labelledby={id + '-title'}>
+            <div className="subscribe__header">
+                <Text as="h2" id={id + '-title'} className="subscribe__title" variant="header-1">{labels.title}</Text>
+                <Text variant="body-1">{labels.description}</Text>
+            </div>
+            <form className="subscribe-container" onSubmit={submit} noValidate>
+                <label htmlFor={id}>{labels.email}</label>
+                <div className="subscribe__controls">
+                    <TextInput id={id} controlRef={field} size="l" type="email" autoComplete="email"
+                        placeholder="you@example.com" value={email} disabled={loading}
+                        controlProps={{name: 'email', inputMode: 'email', required: true}}
+                        onUpdate={(value) => {setEmail(value); setError(null); setAccepted(false);}}
+                        error={error === 'invalid' || error === 'empty' ? labels[error] : undefined} />
+                    <Button size="l" view="action" type="submit" loading={loading}>{labels.title}</Button>
+                </div>
+                {error === 'unavailable' && <Text color="danger" role="alert">{labels.unavailable}</Text>}
+                <div role="status">{accepted ? labels.checkInbox : null}</div>
+            </form>
+        </section>
+    );
+};
+
 export default Subscribe;
