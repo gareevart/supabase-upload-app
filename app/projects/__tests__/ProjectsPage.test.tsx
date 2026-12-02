@@ -21,26 +21,26 @@ jest.mock('@/app/contexts/I18nContext', () => ({
 
 afterEach(() => localStorage.clear());
 
-test('shows Playground as a regular Gravity UI project card with a plain description', () => {
+test('shows Workspace as a regular Gravity UI project card with a plain description', () => {
   render(<ProjectsPage />);
 
   const uploader = screen.getByRole('link', { name: 'Uploader' });
-  const playground = screen.getByRole('link', { name: 'Playground' });
+  const playground = screen.getByRole('link', { name: 'Workspace' });
 
   expect(playground.parentElement).toBe(uploader.parentElement);
   expect(playground.parentElement).toHaveClass('group-container');
   expect(playground.firstElementChild).toHaveClass('g-card', 'g-card_size_l', 'project-card');
   expect(playground.firstElementChild?.className).toBe(uploader.firstElementChild?.className);
-  expect(playground).toHaveAttribute('href', '/projects/playground');
-  expect(playground).toHaveAccessibleDescription('Cloud IDE for JavaScript, TypeScript, Python and Vite projects.');
-  expect(screen.getByText('Playground', { exact: true })).toBeInTheDocument();
+  expect(playground).toHaveAttribute('href', '/projects/workspace');
+  expect(playground).toHaveAccessibleDescription('Cloud IDE with a terminal and live preview.');
+  expect(screen.getByText('Workspace', { exact: true })).toBeInTheDocument();
 });
 
 test('renders the same project links on the homepage and Projects page', () => {
   const home = render(<HomeClient />);
   const homeProjects = screen.getByRole('region', { name: 'Projects' });
-  const card = within(homeProjects).getByRole('link', { name: 'Playground' });
-  expect(card).toHaveAttribute('href', '/projects/playground');
+  const card = within(homeProjects).getByRole('link', { name: 'Workspace' });
+  expect(card).toHaveAttribute('href', '/projects/workspace');
   expect(card).toHaveAccessibleDescription(en['playground.cardDescription']);
   const projectLinks = (element: HTMLElement) =>
     within(element).getAllByRole('link').map((link) => link.getAttribute('href'));
@@ -51,9 +51,9 @@ test('renders the same project links on the homepage and Projects page', () => {
   expect(projectLinks(screen.getByRole('main'))).toEqual(homeLinks);
 });
 
-test('translates the Projects heading and Playground card together', () => {
+test('translates the Projects heading and Workspace card together', () => {
   localStorage.setItem('app-language', 'ru');
   render(<ProjectsPage />);
   expect(screen.getByRole('heading', { name: 'Проекты' })).toBeInTheDocument();
-  expect(screen.getByRole('link', { name: 'Playground' })).toHaveAccessibleDescription(ru['playground.cardDescription']);
+  expect(screen.getByRole('link', { name: 'Workspace' })).toHaveAccessibleDescription(ru['playground.cardDescription']);
 });

@@ -4,6 +4,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { ThemeProvider } from '@gravity-ui/uikit';
 import { TextEncoder } from 'node:util';
 import Playground from '../Playground';
+import { translateRunError } from '../messages';
 import { playgroundFetch } from '@/lib/playground/request';
 
 jest.mock('@gravity-ui/navigation', () => {
@@ -181,8 +182,8 @@ it('keeps unsent files when switching to the independent GitHub import mode', ()
 it('displays the shared quota and disables Run when it runs out', async () => {
   (fetch as jest.Mock).mockResolvedValue(mockBudget({ ...demoBudget, remainingSeconds: 0 }));
   render(<Playground />, { wrapper: Providers });
-  fireEvent.click(screen.getByRole('button', { name: 'Shared Playground runtime' }));
-  const budget = within(await screen.findByRole('group', { name: 'Shared Playground runtime' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Shared Workspace runtime' }));
+  const budget = within(await screen.findByRole('group', { name: 'Shared Workspace runtime' }));
   expect(await budget.findByText('5h every 30 days')).toBeInTheDocument();
   expect(budget.getByRole('progressbar')).toHaveAttribute('aria-valuetext', '0h 00m 00s');
   expect(screen.queryByText(/starts left today/i)).not.toBeInTheDocument();
@@ -199,7 +200,7 @@ it.each([
 ])('shows %i seconds inside the progress bar with %s tone', async (remainingSeconds, tone, time) => {
   (fetch as jest.Mock).mockResolvedValue(mockBudget({ ...demoBudget, remainingSeconds }));
   render(<Playground />, { wrapper: Providers });
-  const trigger = screen.getByRole('button', { name: 'Shared Playground runtime' });
+  const trigger = screen.getByRole('button', { name: 'Shared Workspace runtime' });
   expect(trigger).toHaveTextContent('Budget');
   fireEvent.click(trigger);
   const bar = await screen.findByRole('progressbar');
@@ -216,9 +217,9 @@ it('does not block Run or Terminal on a legacy zero count when runtime is availa
     } }),
   });
   render(<Playground />, { wrapper: Providers });
-  fireEvent.click(screen.getByRole('button', { name: 'Shared Playground runtime' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Shared Workspace runtime' }));
   expect(await screen.findByRole('progressbar')).toHaveAttribute('aria-valuetext', '4h 56m 40s');
-  fireEvent.click(screen.getByRole('button', { name: 'Shared Playground runtime' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Shared Workspace runtime' }));
   expect(screen.getByRole('button', { name: 'Run main.js' })).toBeEnabled();
   const terminal = within(screen.getByRole('region', { name: 'Terminal' }));
   fireEvent.change(terminal.getByRole('textbox', { name: 'Terminal command' }), { target: { value: 'npm install react' } });
@@ -240,7 +241,7 @@ it('uses the post action bar and translates the workspace, dialogs and existing 
   const crumb = screen.getByRole('link', { name: 'Проекты' });
   expect(crumb).toHaveAttribute('href', '/projects');
   expect(crumb.closest('.page-action-bar')).toBeInTheDocument();
-  expect(screen.getByRole('heading', { level: 1, name: 'Playground' })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { level: 1, name: 'Workspace' })).toBeInTheDocument();
   expect(screen.getByRole('radio', { name: 'Рабочая область' })).toBeInTheDocument();
   expect(screen.getByRole('tree', { name: 'Файлы рабочей области' })).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Удалить открытый файл' }));
@@ -291,7 +292,7 @@ it('runs an HTML file, keeps the editor open, restores the preview on reload, an
 it('blocks an HTML preview when shared runtime is enough only for a script', async () => {
   (fetch as jest.Mock).mockResolvedValue(mockBudget({ ...demoBudget, remainingSeconds: 60 }));
   render(<Playground />, { wrapper: Providers });
-  const trigger = screen.getByRole('button', { name: 'Shared Playground runtime' });
+  const trigger = screen.getByRole('button', { name: 'Shared Workspace runtime' });
   fireEvent.click(trigger);
   expect(await screen.findByRole('progressbar')).toHaveAttribute('aria-valuetext', '0h 01m 00s');
   fireEvent.click(trigger);
@@ -521,7 +522,7 @@ it('opens the mobile editor first, returns to code from Files, and brings run ou
     ok: true, json: async () => ({ kind: 'output', output: '42', exitCode: 0 }),
   });
   render(<Playground />, { wrapper: Providers });
-  const shell = screen.getByRole('heading', { name: 'Playground' }).closest('[data-mobile-pane]');
+  const shell = screen.getByRole('heading', { name: 'Workspace' }).closest('[data-mobile-pane]');
   const panels = within(screen.getByRole('group', { name: 'Panels' }));
   expect(shell).toHaveAttribute('data-mobile-pane', 'editor');
   fireEvent.click(panels.getByRole('button', { name: 'Files' }));
@@ -564,7 +565,7 @@ describe('mobile navigation while editing code', () => {
 
   it('restores the page action bar, hides navigation five seconds after the first edit and returns it ten seconds after the last edit', () => {
     render(<Playground />, { wrapper: Providers });
-    expect(screen.getByLabelText('Playground actions')).toContainElement(screen.getByRole('link', { name: 'Projects' }));
+    expect(screen.getByLabelText('Workspace actions')).toContainElement(screen.getByRole('link', { name: 'Projects' }));
     advance(5_000);
     expect(document.body).not.toHaveClass(hidden);
     edit('1');
@@ -610,4 +611,10 @@ describe('mobile navigation while editing code', () => {
     advance(5_000);
     expect(document.body).not.toHaveClass(hidden);
   });
+});
+
+
+it('recognizes the existing API quota error after the Workspace rename', () => {
+  expect(translateRunError((key) => key, 'Playground quota unavailable. No run was started.'))
+    .toBe('playground.quotaUnavailable');
 });
