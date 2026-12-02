@@ -24,7 +24,7 @@ const MyProjects = () => {
           </div>
         </Card>
       </Link>
-      <Link href="/projects/playground" aria-labelledby={`${playgroundId}-title`} aria-describedby={`${playgroundId}-description`}>
+      <Link href="/projects/workspace" aria-labelledby={`${playgroundId}-title`} aria-describedby={`${playgroundId}-description`}>
         <Card type="container" size="l" className="project-card">
           <Flex direction="column" gap="1">
             <Text id={`${playgroundId}-title`} color="primary" variant="header-1">{t('playground.title')}</Text>

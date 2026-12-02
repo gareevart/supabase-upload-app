@@ -31,7 +31,7 @@ test('shows Workspace as a regular Gravity UI project card with a plain descript
   expect(playground.parentElement).toHaveClass('group-container');
   expect(playground.firstElementChild).toHaveClass('g-card', 'g-card_size_l', 'project-card');
   expect(playground.firstElementChild?.className).toBe(uploader.firstElementChild?.className);
-  expect(playground).toHaveAttribute('href', '/projects/playground');
+  expect(playground).toHaveAttribute('href', '/projects/workspace');
   expect(playground).toHaveAccessibleDescription('Cloud IDE with a terminal and live preview.');
   expect(screen.getByText('Workspace', { exact: true })).toBeInTheDocument();
 });
@@ -40,7 +40,7 @@ test('renders the same project links on the homepage and Projects page', () => {
   const home = render(<HomeClient />);
   const homeProjects = screen.getByRole('region', { name: 'Projects' });
   const card = within(homeProjects).getByRole('link', { name: 'Workspace' });
-  expect(card).toHaveAttribute('href', '/projects/playground');
+  expect(card).toHaveAttribute('href', '/projects/workspace');
   expect(card).toHaveAccessibleDescription(en['playground.cardDescription']);
   const projectLinks = (element: HTMLElement) =>
     within(element).getAllByRole('link').map((link) => link.getAttribute('href'));

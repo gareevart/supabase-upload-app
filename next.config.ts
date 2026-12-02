@@ -6,7 +6,10 @@ const projectRoot = path.dirname(fileURLToPath(import.meta.url));
 
 const nextConfig: NextConfig = {
   async redirects() {
-    return [{ source: '/playground', destination: '/projects/playground', permanent: true }];
+    return [
+      { source: '/playground', destination: '/projects/workspace', permanent: true },
+      { source: '/projects/playground', destination: '/projects/workspace', permanent: true },
+    ];
   },
   // The hand-written Supabase `Database` type is accurate (verified in isolation),
   // but @supabase/supabase-js's select-string conditional types exhaust TypeScript's

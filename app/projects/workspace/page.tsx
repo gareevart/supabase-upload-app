@@ -7,6 +7,6 @@ export const metadata: Metadata = {
   description: english['playground.cardDescription'],
 };
 
-export default function PlaygroundPage() {
+export default function WorkspacePage() {
   return <Playground linuxPreviewEnabled={process.env.VERCEL_ENV !== 'production'} />;
 }
