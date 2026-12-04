@@ -3,7 +3,7 @@ import { createClient } from '@supabase/supabase-js';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import type { Database } from '../types';
-import { MCP_KEY_NAME } from './http';
+import { MCP_KEY_NAME, type Identity } from './http';
 
 function database() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -42,7 +42,8 @@ const failure = (text = 'The requested data is unavailable.') => ({
 const result = ({ data, error }: { data: unknown; error: unknown }) =>
   error ? failure() : json(data);
 
-export function buildGareevMcp({ userId }: { userId: string }) {
+export function buildGareevMcp({ userId, access }: Identity) {
+  const isOAuth = access === 'oauth-read';
   const db = database();
   const server = new McpServer({ name: 'gareev-app-mcp', version: '2.1.0' });
 
@@ -58,7 +59,7 @@ export function buildGareevMcp({ userId }: { userId: string }) {
     return result(await q);
   });
 
-  server.registerTool('create_blog_post', {
+  if (!isOAuth) server.registerTool('create_blog_post', {
     description: 'Create an unpublished draft owned by the authenticated administrator. This tool cannot publish.',
     inputSchema: {
       title: z.string().trim().min(1).max(100),
@@ -92,7 +93,7 @@ export function buildGareevMcp({ userId }: { userId: string }) {
     return result(await q);
   });
 
-  server.registerTool('get_subscribers', {
+  if (!isOAuth) server.registerTool('get_subscribers', {
     description: 'List newsletter consent statuses and dates for administrative review; omits email addresses and tokens.',
     inputSchema: { active_only: z.boolean().default(true), limit },
     annotations: readonly,
@@ -115,7 +116,7 @@ export function buildGareevMcp({ userId }: { userId: string }) {
     return result(await q);
   });
 
-  server.registerTool('get_user_profiles', {
+  if (!isOAuth) server.registerTool('get_user_profiles', {
     description: 'List public profile names and avatars with roles for administrative review. Omits emails.',
     inputSchema: { role: z.enum(['admin', 'editor', 'moderator', 'user']).optional(), limit },
     annotations: readonly,
@@ -139,7 +140,7 @@ export function buildGareevMcp({ userId }: { userId: string }) {
     return result(await q);
   });
 
-  server.registerTool('get_app_stats', {
+  if (!isOAuth) server.registerTool('get_app_stats', {
     description: 'Get administrative aggregate counts; posts, broadcasts, images and groups are scoped to you.',
     annotations: readonly,
   }, async () => {

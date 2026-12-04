@@ -1,31 +1,41 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
 
+import { discovery, opaque, origin as oauthOrigin, scope } from './oauth-protocol';
+
 const origins = new Set(['https://gareev.work', 'https://www.gareev.work']);
 const MAX_REQUEST_BYTES = 512_000;
 export const MCP_KEY_NAME = 'Gareev MCP';
 
-export type Identity = { userId: string };
+export type Identity = { userId: string; access?: 'oauth-read' };
 type Authorization = { status: 401 | 403 | 503 } | { identity: Identity };
 
 export function mcpHandler(
   authorize: (key: string) => Promise<Authorization>,
   build: (identity: Identity) => McpServer,
+  authorizeOAuth?: (token: string) => Promise<Authorization>,
 ) {
   return async (request: Request): Promise<Response> => {
     const fail = (status: number, error: string, headers: HeadersInit = {}) =>
       Response.json({ error }, { status, headers: { 'cache-control': 'no-store', ...headers } });
     const origin = request.headers.get('origin');
     if (origin !== null && !origins.has(origin)) return fail(403, 'Origin not allowed.');
-    const challenge = { 'www-authenticate': 'Bearer realm="gareev-mcp"' };
+    const oauth = authorizeOAuth && new URL(request.url).origin === oauthOrigin;
+    const challenge = (invalid = false) => ({ 'www-authenticate': oauth
+      ? `Bearer realm="gareev-mcp", resource_metadata="${discovery}", scope="${scope}"${invalid ? ', error="invalid_token"' : ''}`
+      : 'Bearer realm="gareev-mcp"' });
     const authorization = request.headers.get('authorization');
     const apiKey = request.headers.get('x-api-key');
     if (authorization !== null && apiKey !== null) {
       return fail(400, 'Send either Authorization or x-api-key, not both.');
     }
-    const key = authorization?.match(/^Bearer (sk_[a-f0-9]{64})$/i)?.[1] ?? apiKey;
-    if (!key || !/^sk_[a-f0-9]{64}$/i.test(key)) {
-      return fail(401, 'A Gareev MCP API key is required.', challenge);
+    const bearer = authorization?.match(/^Bearer ([A-Za-z0-9_-]+)$/i)?.[1];
+    const key = apiKey ?? bearer;
+    const isKey = key && /^sk_[a-f0-9]{64}$/i.test(key);
+    const isOAuth = oauth && bearer && opaque.test(bearer);
+    if (!isKey && !isOAuth) {
+      return fail(401, oauth ? 'A Gareev MCP credential is required.' : 'A Gareev MCP API key is required.',
+        challenge(authorization !== null));
     }
     if (request.method !== 'POST') return fail(405, 'Use POST for Streamable HTTP.', { allow: 'POST' });
     if (request.headers.get('content-type')?.split(';')[0].trim().toLowerCase() !== 'application/json') {
@@ -36,10 +46,11 @@ export function mcpHandler(
     }
 
     let auth: Authorization;
-    try { auth = await authorize(key); } catch { return fail(503, 'Authentication unavailable.'); }
+    try { auth = isOAuth ? await authorizeOAuth!(bearer!) : await authorize(key!); }
+    catch { return fail(503, 'Authentication unavailable.'); }
     if ('status' in auth) {
-      if (auth.status === 401) return fail(401, 'API key is invalid, revoked or expired.', challenge);
-      if (auth.status === 403) return fail(403, 'An administrator key named Gareev MCP is required.');
+      if (auth.status === 401) return fail(401, isOAuth ? 'OAuth token is invalid, revoked or expired.' : 'API key is invalid, revoked or expired.', challenge(true));
+      if (auth.status === 403) return fail(403, isOAuth ? 'An administrator account is required.' : 'An administrator key named Gareev MCP is required.');
       return fail(503, 'Authentication unavailable.');
     }
 
