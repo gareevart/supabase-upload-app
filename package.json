@@ -32,6 +32,7 @@
     "@gravity-ui/navigation": "^4.0.3",
     "@gravity-ui/normalized-list": "0.1.1",
     "@gravity-ui/uikit": "^7.29.0",
+    "@modelcontextprotocol/sdk": "1.32.2",
     "@mozilla/readability": "^0.6.0",
     "@supabase/ssr": "^0.6.1",
     "@supabase/supabase-js": "^2.49.4",
@@ -55,7 +56,8 @@
     "rehype-highlight": "^7.0.2",
     "remark-gfm": "^4.0.1",
     "resend": "^4.7.0",
-    "swr": "^2.3.6"
+    "swr": "^2.3.6",
+    "zod": "4.1.11"
   },
   "devDependencies": {
     "@storybook/addon-docs": "^10.4.6",
