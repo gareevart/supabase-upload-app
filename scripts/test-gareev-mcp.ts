@@ -100,3 +100,15 @@ test('database role and dedicated key name must be checked before granting acces
     assert.equal(responses.length, 9);
   } finally { globalThis.fetch = oldFetch; }
 });
+
+test('Claude x-api-key uses the same credential validation and can list tools', async () => {
+  const good = await handle(request({ jsonrpc: '2.0', id: 4, method: 'tools/list' }, { 'x-api-key': VALID }));
+  assert.equal(good.status, 200);
+  assert.equal((await good.json()).result.tools.length, 8);
+  for (const key of [FAKE, 'Bearer ' + VALID, VALID + ', ' + FAKE]) {
+    const bad = await handle(request({}, { 'x-api-key': key }));
+    assert.equal(bad.status, 401);
+  }
+  const both = await handle(request({}, { ...authHeader, 'x-api-key': VALID }));
+  assert.equal(both.status, 400);
+});

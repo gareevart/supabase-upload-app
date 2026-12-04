@@ -18,8 +18,15 @@ export function mcpHandler(
     const origin = request.headers.get('origin');
     if (origin !== null && !origins.has(origin)) return fail(403, 'Origin not allowed.');
     const challenge = { 'www-authenticate': 'Bearer realm="gareev-mcp"' };
-    const match = request.headers.get('authorization')?.match(/^Bearer (sk_[a-f0-9]{64})$/i);
-    if (!match) return fail(401, 'A Gareev MCP API key is required.', challenge);
+    const authorization = request.headers.get('authorization');
+    const apiKey = request.headers.get('x-api-key');
+    if (authorization !== null && apiKey !== null) {
+      return fail(400, 'Send either Authorization or x-api-key, not both.');
+    }
+    const key = authorization?.match(/^Bearer (sk_[a-f0-9]{64})$/i)?.[1] ?? apiKey;
+    if (!key || !/^sk_[a-f0-9]{64}$/i.test(key)) {
+      return fail(401, 'A Gareev MCP API key is required.', challenge);
+    }
     if (request.method !== 'POST') return fail(405, 'Use POST for Streamable HTTP.', { allow: 'POST' });
     if (request.headers.get('content-type')?.split(';')[0].trim().toLowerCase() !== 'application/json') {
       return fail(415, 'Use application/json.');
@@ -29,7 +36,7 @@ export function mcpHandler(
     }
 
     let auth: Authorization;
-    try { auth = await authorize(match[1]); } catch { return fail(503, 'Authentication unavailable.'); }
+    try { auth = await authorize(key); } catch { return fail(503, 'Authentication unavailable.'); }
     if ('status' in auth) {
       if (auth.status === 401) return fail(401, 'API key is invalid, revoked or expired.', challenge);
       if (auth.status === 403) return fail(403, 'An administrator key named Gareev MCP is required.');
