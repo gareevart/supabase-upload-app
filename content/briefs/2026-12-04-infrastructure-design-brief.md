@@ -6,6 +6,10 @@ This week we look at five ways to make complex tools easier to use. The examples
 
 ## 1. Vercel — A page that changes with the resource
 
+![Two domain states: setup actions for a new domain and a requests chart for an active domain](https://raw.githubusercontent.com/gareevart/supabase-upload-app/be5ba37d506c5f25b2a15c45a09ddf69ac84b05c/content/briefs/ui/2026-12-04/vercel.webp)
+
+*Conceptual illustration with sample data, recreated from the brief's chat example.*
+
 **December 1 · Resource management**
 
 A new domain opens on an Overview page with a setup card. The user can connect a project or set up DNS (the settings that connect a domain name to a website). When setup is complete, the page shows traffic, error rate, response time and connected projects. DNS records, certificates and nameservers have their own tabs.
@@ -20,6 +24,10 @@ A new domain opens on an Overview page with a setup card. The user can connect a
 
 ## 2. GitHub — Separate discussion from detailed history
 
+![A discussion with two comments beside a separate full activity history](https://raw.githubusercontent.com/gareevart/supabase-upload-app/be5ba37d506c5f25b2a15c45a09ddf69ac84b05c/content/briefs/ui/2026-12-04/github.webp)
+
+*Conceptual illustration with sample data, recreated from the brief's chat example.*
+
 **December 3 · Opt-in public preview**
 
 The old issue timeline could require a lot of scrolling and repeated loading. The new view puts more comments and important changes together, groups related events and lets users expand long comments. A separate Activity panel contains the full history with filters and sorting. Users can also choose their reading order.
@@ -33,6 +41,10 @@ The old issue timeline could require a lot of scrolling and repeated loading. Th
 [Official release and product visuals, December 3](https://blog.github.com/changelog/2026-12-03-focused-issue-timeline-in-public-preview/)
 
 ## 3. Grafana — Put actions next to the object
+
+![A CPU usage panel in edit mode with Settings, Duplicate, and Remove beside it](https://raw.githubusercontent.com/gareevart/supabase-upload-app/be5ba37d506c5f25b2a15c45a09ddf69ac84b05c/content/briefs/ui/2026-12-04/grafana.webp)
+
+*Conceptual illustration with sample data, recreated from the brief's chat example.*
 
 **December 4 · Dashboard editing · Grafana 13.4; gradual cloud rollout**
 
@@ -54,6 +66,10 @@ Grafana also made Undo and Redo generally available this week, with up to 100 ch
 
 ## 4. Cloudflare — Select exactly what a person can access
 
+![A nested permission picker with the Tables filter and one selected table](https://raw.githubusercontent.com/gareevart/supabase-upload-app/be5ba37d506c5f25b2a15c45a09ddf69ac84b05c/content/briefs/ui/2026-12-04/cloudflare.webp)
+
+*Conceptual illustration with sample data, recreated from the brief's chat example.*
+
 **December 3 · Permission management**
 
 Previously, Basin Catalog permissions covered all catalogs in an account. Now users can select specific catalogs, namespaces, tables and views. The release shows an object picker in a permission form with a filter for tables.
@@ -69,6 +85,10 @@ Previously, Basin Catalog permissions covered all catalogs in an account. Now us
 [Official permission documentation](https://developers.cloudflare.com/basin-catalog/platform/role-based-access-control/)
 
 ## 5. AWS — Connect monitoring with action
+
+![An AI spending summary beside a daily budget that has crossed its notification threshold](https://raw.githubusercontent.com/gareevart/supabase-upload-app/be5ba37d506c5f25b2a15c45a09ddf69ac84b05c/content/briefs/ui/2026-12-04/aws.webp)
+
+*Conceptual illustration with sample data, recreated from the brief's chat example.*
 
 **December 1 · AI cost management**
 
