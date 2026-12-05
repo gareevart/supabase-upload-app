@@ -140,7 +140,8 @@ test('OAuth only lists four read-only tools; no CLI key downgrade, other host, o
 
 test('consent preserves browser POST Origin without exposing referrers to Claude', () => {
   assert.equal(consentDocumentHeaders['referrer-policy'], 'same-origin');
-  assert.match(consentDocumentHeaders['content-security-policy'], /form-action 'self'/);
+  const directives=consentDocumentHeaders['content-security-policy'].split('; ');
+  assert.deepEqual(directives.filter((v)=>v.startsWith('form-action ')), [`form-action 'self' ${callback}`]);
   assert.equal(consentDocumentHeaders['cache-control'], 'no-store');
   assert.equal(redirect(callback).headers.get('referrer-policy'), 'no-referrer');
 });

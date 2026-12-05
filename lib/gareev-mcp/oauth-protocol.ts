@@ -20,7 +20,7 @@ export const consentDocumentHeaders = {
   ...noStore,
   'content-type': 'text/html; charset=utf-8',
   'referrer-policy': 'same-origin',
-  'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+  'content-security-policy': `default-src 'none'; style-src 'unsafe-inline'; form-action 'self' ${callback}; frame-ancestors 'none'; base-uri 'none'`,
 };
 export const json = (data: object, status = 200) => Response.json(data, {status, headers: noStore});
 export const error = (name: string, status = 400) => json({error: name}, status);
