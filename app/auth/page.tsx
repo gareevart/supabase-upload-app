@@ -118,6 +118,15 @@ export default function Login() {
   function start(action: NonNullable<typeof pending>) {
     if (inFlight.current) return false;
     inFlight.current = true;
+    // Only resume the fixed local consent route; never accept an arbitrary return URL.
+    const request = new URLSearchParams(window.location.search).get('mcp_request');
+    if (request && request.length <= 4096) {
+      try {
+        window.sessionStorage.setItem('returnUrl', '/mcp/oauth/authorize?' + new URLSearchParams(request).toString());
+      } catch {
+        // A browser that disables session storage can still use stand-alone sign-in.
+      }
+    }
     setPending(action);
     setError(null);
     return true;
