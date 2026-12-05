@@ -15,6 +15,13 @@ export const verifierPattern = /^[A-Za-z0-9._~-]{43,128}$/;
 export const opaque = /^gmcp_[A-Za-z0-9_-]{43}$/;
 export const compact = /^[A-Za-z0-9_-]{43}$/;
 export const noStore = {'cache-control': 'no-store', 'referrer-policy': 'no-referrer', 'x-content-type-options': 'nosniff'};
+// HTML form navigations with no-referrer send Origin: null even to the same site.
+export const consentDocumentHeaders = {
+  ...noStore,
+  'content-type': 'text/html; charset=utf-8',
+  'referrer-policy': 'same-origin',
+  'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+};
 export const json = (data: object, status = 200) => Response.json(data, {status, headers: noStore});
 export const error = (name: string, status = 400) => json({error: name}, status);
 export const redirect = (location: string) => new Response(null, {status: 303, headers: {...noStore, location}});

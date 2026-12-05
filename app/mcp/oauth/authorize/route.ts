@@ -1,6 +1,6 @@
 import {createServerClient, type CookieOptions} from '@supabase/ssr';
 import {cookies} from 'next/headers';
-import {callback, consentMac, consentNonce, cookie, error, form, noStore, origin, parseAuthorization, redirect, validConsent} from '@/lib/gareev-mcp/oauth-protocol';
+import {callback, consentDocumentHeaders, consentMac, consentNonce, cookie, error, form, origin, parseAuthorization, redirect, validConsent} from '@/lib/gareev-mcp/oauth-protocol';
 import {createCode, isMcpAdmin} from '@/lib/gareev-mcp/oauth-store';
 
 export const dynamic = 'force-dynamic';
@@ -57,8 +57,7 @@ export async function GET(request: Request) {
       <body><main><h1>${copy.title}</h1><p>${copy.access}</p><p>${copy.account}: <strong>${escape(user.email ?? '')}</strong></p>
       <form method="post" action="/mcp/oauth/authorize"><input type="hidden" name="request" value="${escape(query)}"><input type="hidden" name="nonce" value="${nonce}">
       <button type="submit" name="decision" value="deny">${copy.deny}</button><button type="submit" name="decision" value="approve">${copy.approve}</button></form></main></body></html>`,{
-      headers:{...noStore,'content-type':'text/html; charset=utf-8',
-        'content-security-policy':"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"},
+      headers:consentDocumentHeaders,
     });
   } catch { return error('server_error',503); }
 }

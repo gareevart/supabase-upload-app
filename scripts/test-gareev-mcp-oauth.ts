@@ -1,6 +1,6 @@
 import {before, test} from 'node:test';
 import assert from 'node:assert/strict';
-import {callback, consentMac, consentNonce, discovery, newClient, parseAuthorization, pkce, resource, resourceMetadata, scope, serverMetadata, validConsent} from '../lib/gareev-mcp/oauth-protocol';
+import {callback, consentDocumentHeaders, consentMac, consentNonce, discovery, newClient, parseAuthorization, pkce, redirect, resource, resourceMetadata, scope, serverMetadata, validConsent} from '../lib/gareev-mcp/oauth-protocol';
 import {authorizeMcpOAuth} from '../lib/gareev-mcp/oauth-store';
 import {mcpHandler} from '../lib/gareev-mcp/http';
 import {buildGareevMcp} from '../lib/gareev-mcp/db';
@@ -135,4 +135,12 @@ test('OAuth only lists four read-only tools; no CLI key downgrade, other host, o
     active=false;
     assert.equal((await h(mcpRequest(resource,headers))).status,401);
   } finally { globalThis.fetch=oldFetch; }
+});
+
+
+test('consent preserves browser POST Origin without exposing referrers to Claude', () => {
+  assert.equal(consentDocumentHeaders['referrer-policy'], 'same-origin');
+  assert.match(consentDocumentHeaders['content-security-policy'], /form-action 'self'/);
+  assert.equal(consentDocumentHeaders['cache-control'], 'no-store');
+  assert.equal(redirect(callback).headers.get('referrer-policy'), 'no-referrer');
 });
