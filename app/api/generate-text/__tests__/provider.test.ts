@@ -1,0 +1,101 @@
+/** @jest-environment node */
+import {createClient} from '@supabase/supabase-js';
+import {encryptOpenAiKey, openAiKeyConfig} from '@/lib/openai-key-encryption';
+import {POST} from '../route';
+
+jest.mock('@supabase/supabase-js', () => ({createClient: jest.fn()}));
+
+const secretA = 'sk-proj-credential-alice-only';
+const secretB = 'sk-proj-credential-bob-only';
+const select = jest.fn(), eq = jest.fn(), from = jest.fn();
+const env = {...process.env};
+let network: jest.SpyInstance;
+function call(owner: string, extra = {}) {
+  return POST(new Request('https://gareev.work/api/generate-text', {
+    method: 'POST', headers: {authorization: 'Bearer ' + owner, 'content-type': 'application/json'},
+    body: JSON.stringify({prompt:'Hello', model:'deepseek-flash', ...extra}),
+  }));
+}
+
+beforeEach(() => {
+  jest.resetAllMocks();
+  process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://example.supabase.co';
+  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = 'anon';
+  process.env.SUPABASE_SERVICE_ROLE_KEY = 'db-service-key';
+  process.env.OPENAI_KEY_ENCRYPTION_SECRET = 'a2'.repeat(32);
+  process.env.OPENAI_BYOK_MODEL = 'gpt-5-mini-2025-08-07';
+  process.env.DEEPSEEK_API_KEY = 'deepseek-test-key';
+  const records: Record<string, string> = {
+    alice: encryptOpenAiKey(secretA, 'alice', openAiKeyConfig()!),
+    bob: encryptOpenAiKey(secretB, 'bob', openAiKeyConfig()!),
+  };
+  eq.mockImplementation((_field, uid) => ({maybeSingle: async () => ({
+    data: records[uid] ? {encrypted_key: records[uid]} : null, error: null,
+  })}));
+  select.mockReturnValue({eq});
+  from.mockReturnValue({select});
+  (createClient as jest.Mock).mockImplementation((_url, token, opts) => {
+    if (token === 'db-service-key') return {from};
+    return {auth: {getUser: async () => {
+      const owner = opts.global.headers.Authorization.slice(7);
+      return {data: {user: owner === 'invalid' ? null : {id: owner}}, error:null};
+    }}};
+  });
+  network = jest.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json({
+    choices: [{message:{content:'Fixture answer'}}],
+    usage: {prompt_tokens:22, completion_tokens:8, total_tokens:30},
+  }));
+});
+
+afterEach(() => {
+  network.mockRestore();
+  process.env = {...env};
+});
+
+it('uses only the signed-in user key and the server-configured OpenAI model for ordinary chat', async () => {
+  const response = await call('alice', {user_id:'bob', apiKey:secretB});
+  expect(await response.json()).toMatchObject({text:'Fixture answer', metadata:{provider:'openai', model:'gpt-5-mini-2025-08-07'}, usage:{totalTokens:30}});
+  expect(from).toHaveBeenCalledWith('user_openai_keys');
+  expect(eq).toHaveBeenCalledWith('user_id', 'alice');
+  expect(network).toHaveBeenCalledTimes(1);
+  const [url, options] = network.mock.calls[0];
+  expect(url).toBe('https://api.openai.com/v1/chat/completions');
+  expect(options).toMatchObject({redirect:'error', headers:{Authorization:'Bearer ' + secretA}});
+  expect(JSON.parse(options.body)).toMatchObject({model:'gpt-5-mini-2025-08-07', store:false});
+  expect(options.body).not.toContain(secretB);
+});
+
+it('uses DeepSeek for a user without a personal key and keeps widgets on the existing path', async () => {
+  const response = await call('no-key');
+  expect((await response.json()).metadata.provider).toBe('deepseek');
+  await call('alice', {widgetMode:true});
+  expect(eq).toHaveBeenCalledTimes(1);
+  for (const [url, options] of network.mock.calls) {
+    expect(url).toBe('https://api.deepseek.com/chat/completions');
+    expect(options.headers.Authorization).toBe('Bearer deepseek-test-key');
+  }
+});
+
+it('does not silently switch providers or expose upstream errors when the user key is rejected', async () => {
+  network.mockResolvedValue(Response.json({error:secretA}, {status:401}));
+  const response = await call('alice');
+  expect(response.status).toBe(422);
+  expect(await response.json()).toEqual({errorCode:'openaiInvalidKey'});
+  expect(network).toHaveBeenCalledTimes(1);
+});
+
+it('does not forward another user key if a ciphertext is attached to the wrong account', async () => {
+  eq.mockReturnValue({maybeSingle: async () => ({
+    data: {encrypted_key: encryptOpenAiKey(secretB, 'bob', openAiKeyConfig()!)}, error:null,
+  })});
+  const response = await call('alice');
+  expect(response.status).toBe(503);
+  expect(await response.json()).toEqual({errorCode:'openaiCredentialUnavailable'});
+  expect(network).not.toHaveBeenCalled();
+});
+
+it('never reads a provider key for an unauthenticated request', async () => {
+  expect((await call('invalid')).status).toBe(401);
+  expect(eq).not.toHaveBeenCalled();
+  expect(network).not.toHaveBeenCalled();
+});

@@ -12,6 +12,7 @@ import { parseWorkspaceDraft, type Workspace } from '@/lib/playground/workspace'
 import { mergeChanges, parseLinuxChanges, type LinuxChange } from '@/lib/playground/linux-workspace-sync';
 import { DEV_PORTS } from '@/lib/playground/dev-port-options';
 import type { MessageKey } from './messages';
+import TerminalClipboard from './TerminalClipboard';
 import styles from './playground.module.css';
 
 const STORAGE = 'gareev-playground-linux-v1';
@@ -396,6 +397,7 @@ export default function LinuxTerminal({ workspace, blocked, published, msg, onAc
         <Button view="action" size="s" loading={op === 'start'} disabled={blocked || !screenReady} onClick={start}>{msg('linuxStart')}</Button>
       </div>}
       {session && <div className={styles.linuxControls}>
+        {connected && <TerminalClipboard getTerminal={() => terminal.current} enabled={connected && screenReady} msg={msg} />}
         <Text variant="caption-2" color="secondary">{msg('sandboxExpires', { time: `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}` })}</Text>
         {!connected && <Button size="s" disabled={!!op || !screenReady} onClick={() =>
           perform('connect', async () => { connect(await action({ action: 'connect', runId: session.runId })); })}>{msg('linuxReconnect')}</Button>}

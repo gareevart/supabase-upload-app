@@ -8,5 +8,6 @@ export const metadata: Metadata = {
 };
 
 export default function WorkspacePage() {
-  return <Playground linuxPreviewEnabled={process.env.VERCEL_ENV !== 'production'} />;
+  return <Playground linuxPreviewEnabled={process.env.VERCEL_ENV !== 'production'}
+    browserLinuxEnabled={process.env.VERCEL_ENV !== 'production' || process.env.WORKSPACE_BROWSER_LINUX === '1'} />;
 }

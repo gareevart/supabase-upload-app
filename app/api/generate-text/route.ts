@@ -3,6 +3,9 @@ import { createClient } from '@supabase/supabase-js';
 import { WIDGET_GENERATION_SYSTEM_PROMPT, WIDGET_GENERATION_REMINDER } from '@/lib/widgetPrompt';
 import { getProviderModel } from '@/lib/chatModels';
 import { createDeepSeekCompletion, DeepSeekError, toDeepSeekMessages } from '@/lib/deepseek';
+import { createPersonalOpenAiCompletion, OpenAiChatError, readPersonalOpenAiKey } from '@/lib/openai-chat';
+
+export const runtime = 'nodejs';
 
 export async function OPTIONS() {
   return new NextResponse(null, { status: 204 });
@@ -112,16 +115,30 @@ export async function POST(request: Request) {
 
     let generatedText: string;
     let usage;
+    let provider: 'openai' | 'deepseek' = 'deepseek';
+    let actualModel = chatModel;
     try {
-      const completion = await createDeepSeekCompletion({
-        model: chatModel,
-        messages: toDeepSeekMessages(messages),
-        temperature: effectiveWidgetMode ? 0.3 : 0.6,
-        maxTokens: effectiveWidgetMode ? 16384 : 4096,
-      });
+      const payload = toDeepSeekMessages(messages);
+      const personalKey = effectiveWidgetMode ? null : await readPersonalOpenAiKey(user.id);
+      const completion = personalKey
+        ? await createPersonalOpenAiCompletion(personalKey, payload, request.signal)
+        : await createDeepSeekCompletion({
+          model: chatModel,
+          messages: payload,
+          temperature: effectiveWidgetMode ? 0.3 : 0.6,
+          maxTokens: effectiveWidgetMode ? 16384 : 4096,
+        });
+      if (personalKey) {
+        provider = 'openai';
+        if ('model' in completion && typeof completion.model === 'string') actualModel = completion.model;
+      }
       generatedText = completion.text;
       usage = completion.usage;
     } catch (error) {
+      if (error instanceof OpenAiChatError) {
+        return NextResponse.json({errorCode: error.code}, {status: error.status,
+          headers: {'Cache-Control': 'private, no-store'}});
+      }
       if (error instanceof DeepSeekError) {
         return NextResponse.json({ error: error.message }, { status: error.status });
       }
@@ -130,6 +147,7 @@ export async function POST(request: Request) {
 
     return NextResponse.json({
       text: generatedText,
+      metadata: {provider, model: actualModel},
       usage: usage
         ? { ...usage, reasoningTokens: 0 }
         : undefined,

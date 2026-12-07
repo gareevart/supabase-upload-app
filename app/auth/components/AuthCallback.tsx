@@ -1,13 +1,24 @@
 "use client";
 
 import { useEffect, useState } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 import { Spin, Text } from '@gravity-ui/uikit';
 
+function safeReturnPath(value: string | null) {
+  if (value?.startsWith('/')) {
+    try {
+      const url = new URL(value, window.location.origin);
+      if (url.origin === window.location.origin && !url.pathname.startsWith('//')) {
+        return url.pathname + url.search + url.hash;
+      }
+    } catch { /* fall back to the profile */ }
+  }
+  return '/auth/profile';
+}
+
 const AuthCallback = () => {
   const router = useRouter();
-  const searchParams = useSearchParams();
   const [status, setStatus] = useState<'loading' | 'success' | 'error'>('loading');
   const [message, setMessage] = useState('Processing authorization...');
 
@@ -22,8 +33,6 @@ const AuthCallback = () => {
         const allParams = new URLSearchParams();
         urlParams.forEach((value, key) => allParams.set(key, value));
         hashParams.forEach((value, key) => allParams.set(key, value));
-
-        console.log('Auth callback params:', Object.fromEntries(allParams));
 
         // Проверяем наличие токенов
         const accessToken = allParams.get('access_token');
@@ -63,7 +72,7 @@ const AuthCallback = () => {
             
             // Проверяем сохраненный return URL или используем профиль по умолчанию
             const returnUrl = typeof window !== 'undefined' ? sessionStorage.getItem('returnUrl') : null;
-            const redirectPath = returnUrl || '/auth/profile';
+            const redirectPath = safeReturnPath(returnUrl);
             if (returnUrl) {
               sessionStorage.removeItem('returnUrl');
             }
@@ -98,7 +107,7 @@ const AuthCallback = () => {
             
             // Check saved return URL or use default profile
             const returnUrl = typeof window !== 'undefined' ? sessionStorage.getItem('returnUrl') : null;
-            const redirectPath = returnUrl || '/auth/profile';
+            const redirectPath = safeReturnPath(returnUrl);
             if (returnUrl) {
               sessionStorage.removeItem('returnUrl');
             }
