@@ -27,11 +27,34 @@ function packageFetch(request, kind) {
     referrerPolicy: 'no-referrer', signal: AbortSignal.any([request.signal, AbortSignal.timeout(30_000)]),
     headers: kind === 'npm' ? {Accept: request.headers.get('accept')?.includes('application/vnd.npm.install-v1+json')
       ? 'application/vnd.npm.install-v1+json' : '*/*'} : undefined,
-  }).then(response => {
+  }).then(async response => {
     // fetch decodes compressed responses. Never forward the wire encoding or length.
     const headers = new Headers();
     const type = response.headers.get('content-type');
     if (type) headers.set('Content-Type', type);
+    if (kind === 'npm' && request.method === 'GET' && response.body && !path.endsWith('.tgz')) {
+      // Return npm metadata with an exact decoded Content-Length. Limit the
+      // packument in memory, and stream package archives without buffering.
+      const reader = response.body.getReader();
+      const chunks = [];
+      let size = 0;
+      try {
+        for (;;) {
+          const {done, value} = await reader.read();
+          if (done) break;
+          size += value.byteLength;
+          if (size > 8 * 1024 ** 2) {
+            await reader.cancel();
+            return new Response(null, {status: 413});
+          }
+          chunks.push(value);
+        }
+      } finally {
+        reader.releaseLock();
+      }
+      headers.set('Content-Length', String(size));
+      return new Response(new Blob(chunks), {status: response.status, headers});
+    }
     return new Response(response.body, {status: response.status, headers});
   }).catch(() => new Response(null, {status: 502}));
 }
