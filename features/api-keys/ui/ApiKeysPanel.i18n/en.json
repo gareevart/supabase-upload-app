@@ -1,7 +1,7 @@
 {
   "apiKeysPanel.title": "API Keys",
-  "apiKeysPanel.help": "Also use these keys for working with MCP",
-  "apiKeysPanel.description": "Manage API keys for site access",
+  "apiKeysPanel.help": "Gareev keys can also be used with MCP. Your OpenAI key is separate.",
+  "apiKeysPanel.description": "Manage Gareev access keys and your OpenAI connection",
   "apiKeysPanel.docs": "Docs",
   "apiKeysPanel.empty": "You don't have any API keys yet",
   "apiKeysPanel.createKey": "Create key",
@@ -51,5 +51,19 @@
   "apiKeysPanel.toast.deleted": "API key deleted",
   "apiKeysPanel.toast.deleteFailed": "Failed to delete API key",
   "apiKeysPanel.toast.copied": "API key copied to clipboard",
-  "apiKeysPanel.toast.copyFailed": "Failed to copy to clipboard"
+  "apiKeysPanel.toast.copyFailed": "Failed to copy to clipboard",
+  "apiKeysPanel.addKey": "Add key",
+  "apiKeysPanel.openai.createMode": "Create new key",
+  "apiKeysPanel.openai.importMode": "Import OpenAI key",
+  "apiKeysPanel.openai.keyLabel": "OpenAI API key",
+  "apiKeysPanel.openai.save": "Import key",
+  "apiKeysPanel.openai.hint": "Your key is encrypted and not shown again. Chat requests will be sent to OpenAI and charged to your OpenAI project. Importing another key replaces the saved one.",
+  "apiKeysPanel.openai.invalid": "Enter a valid OpenAI key that starts with sk-.",
+  "apiKeysPanel.openai.rejected": "OpenAI did not accept this key. Check that it is still active.",
+  "apiKeysPanel.openai.unavailable": "Could not save the OpenAI key. Try again later.",
+  "apiKeysPanel.openai.verified": "OpenAI accepted the key for listing models.",
+  "apiKeysPanel.openai.unverified": "Saved. OpenAI access could not be verified; restricted keys may not be allowed to list models.",
+  "apiKeysPanel.openai.removeConfirm": "Remove the OpenAI key from Gareev? It will not be revoked in OpenAI.",
+  "apiKeysPanel.openai.removeFailed": "Could not remove the OpenAI key. Try again later.",
+  "apiKeysPanel.openai.active": "AI chat requests are charged to your OpenAI project."
 }

@@ -1,7 +1,7 @@
 
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/lib/client-supabase";
-import { useChatCompletion } from "@/hooks/useChatCompletion";
+import { OpenAiChatClientError, useChatCompletion } from "@/hooks/useChatCompletion";
 import { useToast } from "@/hooks/use-toast";
 import { useState } from "react";
 
@@ -339,7 +339,7 @@ export const useChat = (chatId: string) => {
         // Get system prompt from chat settings or use default
         const systemPrompt = chat?.system_prompt || "Ты полезный ассистент. Отвечай на вопросы пользователя чётко и лаконично.";
 
-        const { text, error, usage, metadata } = await generateText(
+        const { text, error, errorCode, usage, metadata } = await generateText(
           enrichedContent,
           systemPrompt,
           messageHistory, // Pass message history for context
@@ -347,6 +347,7 @@ export const useChat = (chatId: string) => {
         );
 
         if (error) {
+          if (errorCode) throw new OpenAiChatClientError(errorCode, error);
           throw new Error(error);
         }
 
@@ -402,10 +403,12 @@ export const useChat = (chatId: string) => {
       queryClient.invalidateQueries({ queryKey: ["chats"] });
     },
     onError: (error) => {
-      console.error("Error sending message:", error);
+      if (!(error instanceof OpenAiChatClientError)) console.error("Error sending message:", error);
+      // The user message is stored before the provider request, even when it fails.
+      if (error instanceof OpenAiChatClientError) queryClient.invalidateQueries({queryKey: ["messages", chatId]});
       toast({
         title: "Ошибка",
-        description: "Не удалось отправить сообщение",
+        description: error instanceof OpenAiChatClientError ? error.message : "Не удалось отправить сообщение",
         variant: "destructive",
       });
     },
