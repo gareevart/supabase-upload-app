@@ -95,7 +95,7 @@ export default function TerminalClipboard({getTerminal, enabled, msg}: Props) {
   return <>
     <Button size="s" view="flat" disabled={!enabled} onClick={() => open('paste')}>{msg('terminalPaste')}</Button>
     <Button size="s" view="flat" disabled={!enabled} onClick={() => open('copy')}>{msg('terminalCopy')}</Button>
-    <Dialog open={mode !== null} onClose={close} size="s" aria-labelledby={labelId}
+    <Dialog open={mode !== null} onClose={close} size="s" className={styles.terminalClipboardDialog} contentOverflow="auto" aria-labelledby={labelId}
       initialFocus={mode === 'paste' ? textarea : undefined}>
       {mode && <>
         <Dialog.Header caption={msg(mode === 'paste' ? 'terminalPasteTitle' : 'terminalCopyTitle')} id={labelId} />

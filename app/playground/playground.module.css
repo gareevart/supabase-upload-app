@@ -254,3 +254,12 @@
   user-select: text;
 }
 .terminalClipboardActions { display: flex; justify-content: flex-start; }
+
+.terminalClipboardDialog {
+  --g-dialog-width: min(480px, calc(100vw - var(--g-modal-margin, 20px) * 2));
+}
+@media (max-width: 520px) {
+  .terminalClipboardDialog:global(.g-dialog) {
+    --_--side-padding: 16px;
+  }
+}
