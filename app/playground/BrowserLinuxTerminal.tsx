@@ -4,6 +4,7 @@ import {useEffect, useRef, useState} from 'react';
 import {Button, Text} from '@gravity-ui/uikit';
 import type {Terminal} from '@xterm/xterm';
 import type {MessageKey} from './messages';
+import TerminalClipboard from './TerminalClipboard';
 import styles from './playground.module.css';
 
 type Progress = 'idle' | 'starting' | 'ready' | 'stopping' | 'failed' | 'unsupported';
@@ -170,6 +171,7 @@ export default function BrowserLinuxTerminal({msg}: {msg: Msg}) {
         </Button>
         <Button size="s" onClick={() => shutdown()}>{msg('linuxStop')}</Button>
         <Text variant="caption-2" color="secondary">{disk}</Text>
+        <TerminalClipboard getTerminal={() => terminal.current} enabled={phase === 'ready'} msg={msg} />
       </>}
       {phase === 'unsupported' && <Text role="status">{msg('browserLinuxUnsupported')}</Text>}
       {phase === 'failed' && <Text role="alert" color="danger">{msg('browserLinuxFailed')}{detail ? ': ' + detail : ''}</Text>}

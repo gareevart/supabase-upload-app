@@ -231,3 +231,26 @@
   .shell[data-has-preview='true'] .mobilePanels .mobilePanelLabel { display: none; }
   .shell[data-has-preview='true'] .mobilePanels .mobilePanelIcon { display: inline-block; }
 }
+
+.terminalClipboard {
+  display: grid;
+  gap: 10px;
+}
+.terminalClipboard p { margin: 0; }
+.terminalClipboard textarea {
+  display: block;
+  box-sizing: border-box;
+  inline-size: 100%;
+  max-block-size: min(40dvh, 360px);
+  padding: 10px;
+  border: 1px solid var(--g-color-line-generic);
+  border-radius: 6px;
+  color: var(--g-color-text-primary);
+  background: var(--g-color-base-generic);
+  font: 16px/1.45 ui-monospace, monospace;
+  overflow-wrap: anywhere;
+  resize: vertical;
+  -webkit-user-select: text;
+  user-select: text;
+}
+.terminalClipboardActions { display: flex; justify-content: flex-start; }

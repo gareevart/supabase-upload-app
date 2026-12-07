@@ -171,5 +171,22 @@
   "playground.linuxClosePortFailed": "Не удалось закрыть порт. Останови сессию, чтобы закрыть публичный предпросмотр.",
   "playground.linuxConflict": "Один файл изменился и в Bash, и в редакторе. Ни одна версия не перезаписана.",
   "playground.linuxEditFailed": "Не удалось отправить изменения в Bash. Черновик остался в редакторе.",
-  "playground.linuxTakeRemote": "Заменить черновик файлами из Bash"
+  "playground.linuxTakeRemote": "Заменить черновик файлами из Bash",
+  "playground.terminalPaste": "Вставить",
+  "playground.terminalCopy": "Копировать",
+  "playground.terminalPasteTitle": "Вставка в терминал",
+  "playground.terminalCopyTitle": "Выделение текста терминала",
+  "playground.terminalPasteHint": "Удерживай поле и выбери «Вставить», затем перенеси команду в терминал. Для запуска нажми Enter.",
+  "playground.terminalCopyHint": "Удерживай текст, чтобы выделить нужный фрагмент. Без выделения копируется весь показанный текст.",
+  "playground.terminalPasteInput": "Команда для вставки",
+  "playground.terminalCopyInput": "Текст терминала",
+  "playground.terminalClipboardRead": "Из буфера обмена",
+  "playground.terminalCopySelection": "Копировать текст",
+  "playground.terminalPasteApply": "Вставить в терминал",
+  "playground.terminalPasteBlocked": "Нет доступа к буферу. Удерживай поле, чтобы открыть меню вставки.",
+  "playground.terminalCopyDone": "Скопировано.",
+  "playground.terminalCopyBlocked": "Выбери «Копировать» в системном меню выделения.",
+  "playground.terminalPasteTooLarge": "Вставь более короткий текст, не больше 16 КБ.",
+  "playground.terminalPasteOneLine": "Эта программа не поддерживает безопасную вставку нескольких строк. Вставляй по одной.",
+  "playground.terminalClipboardClose": "Закрыть"
 }

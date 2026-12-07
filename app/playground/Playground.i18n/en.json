@@ -171,5 +171,22 @@
   "playground.linuxClosePortFailed": "Could not close the port. Stop the session to close its public preview.",
   "playground.linuxConflict": "The same file changed in Bash and in the editor. Neither version was overwritten.",
   "playground.linuxEditFailed": "Could not send changes to Bash. The editor draft remains open.",
-  "playground.linuxTakeRemote": "Replace the draft with files from Bash"
+  "playground.linuxTakeRemote": "Replace the draft with files from Bash",
+  "playground.terminalPaste": "Paste",
+  "playground.terminalCopy": "Copy",
+  "playground.terminalPasteTitle": "Paste into terminal",
+  "playground.terminalCopyTitle": "Select terminal text",
+  "playground.terminalPasteHint": "Use the native Paste menu here, then insert the command. Press Enter in the terminal to run it.",
+  "playground.terminalCopyHint": "Press and hold to select text. Copying with no selection copies the displayed text.",
+  "playground.terminalPasteInput": "Command to paste",
+  "playground.terminalCopyInput": "Terminal output to select",
+  "playground.terminalClipboardRead": "Read from clipboard",
+  "playground.terminalCopySelection": "Copy text",
+  "playground.terminalPasteApply": "Insert into terminal",
+  "playground.terminalPasteBlocked": "Clipboard access is unavailable. Press and hold in the field to paste.",
+  "playground.terminalCopyDone": "Copied.",
+  "playground.terminalCopyBlocked": "Use the native Copy menu on the selected text.",
+  "playground.terminalPasteTooLarge": "Paste a shorter block of text (up to 16 KB).",
+  "playground.terminalPasteOneLine": "This program does not support safe multiline paste. Insert one line at a time.",
+  "playground.terminalClipboardClose": "Close"
 }
