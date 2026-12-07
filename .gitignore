@@ -56,3 +56,5 @@ changelog.md
 .vscode
 .cursor
 .figma-assets
+# Pinned Browser Linux runtime generated for dev and build
+/public/workspace-linux/runtime/
