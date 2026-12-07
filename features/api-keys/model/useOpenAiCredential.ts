@@ -1,6 +1,7 @@
 'use client';
 
 import {useEffect, useRef, useState} from 'react';
+import {useAuth} from '@/app/contexts/AuthContext';
 import {authFetch} from '@/lib/auth-fetch';
 
 export type OpenAiCredential = {suffix: string; updatedAt: string; verified: boolean; model: string; contextTokens: number | null};
@@ -17,24 +18,27 @@ function metadata(value: unknown): OpenAiCredential | null {
 }
 
 export function useOpenAiCredential() {
-  const [credential, setCredential] = useState<OpenAiCredential | null>(null);
+  const owner = useAuth().user?.id;
+  const [stored, setStored] = useState<{owner: string; metadata: OpenAiCredential | null}>();
+  const credential = stored && stored.owner === owner ? stored.metadata : null;
   const [removing, setRemoving] = useState(false);
   const mutation = useRef(false);
   const revision = useRef(0);
 
   useEffect(() => {
-    const controller = new AbortController();
+    if (!owner) return;
+    let current = true;
     const snapshot = revision.current;
-    void authFetch(ENDPOINT, {cache: 'no-store', signal: controller.signal}).then(async response => {
+    void authFetch(ENDPOINT, {cache: 'no-store'}).then(async response => {
       if (!response.ok) return;
       const data = await response.json();
-      if (!controller.signal.aborted && revision.current === snapshot) setCredential(metadata(data.credential));
+      if (current && revision.current === snapshot) setStored({owner, metadata: metadata(data.credential)});
     }).catch(() => {});
-    return () => controller.abort();
-  }, []);
+    return () => { current = false; };
+  }, [owner]);
 
   async function importOpenAiKey(key: string): Promise<OpenAiKeyResult> {
-    if (mutation.current) return 'unavailable';
+    if (!owner || mutation.current) return 'unavailable';
     mutation.current = true;
     try {
       const response = await authFetch(ENDPOINT, {
@@ -51,7 +55,7 @@ export function useOpenAiCredential() {
       const value = metadata(data.credential);
       if (!value) return 'unavailable';
       revision.current += 1;
-      setCredential(value);
+      setStored({owner, metadata: value});
       return value.verified ? 'saved' : 'unverified';
     } catch {
       return 'unavailable';
@@ -61,14 +65,14 @@ export function useOpenAiCredential() {
   }
 
   async function removeOpenAiKey(): Promise<boolean> {
-    if (mutation.current) return false;
+    if (!owner || mutation.current) return false;
     mutation.current = true;
     setRemoving(true);
     try {
       const response = await authFetch(ENDPOINT, {method: 'DELETE', cache: 'no-store'});
       if (!response.ok) return false;
       revision.current += 1;
-      setCredential(null);
+      setStored({owner, metadata:null});
       return true;
     } catch {
       return false;
