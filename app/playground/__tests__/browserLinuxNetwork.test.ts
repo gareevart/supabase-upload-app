@@ -1,0 +1,50 @@
+/** @jest-environment node */
+
+import {readFileSync} from 'node:fs';
+import vm from 'node:vm';
+
+const workerSource = readFileSync('public/workspace-linux/worker.mjs', 'utf8')
+  .replace(/^import .*?;\r?\n/, '')
+  .replaceAll('import.meta.url', '"https://preview.example/workspace-linux/worker.mjs"');
+
+function openWorker() {
+  const request = jest.fn(async (_url: string, init: RequestInit) => {
+    // Model an authenticated Preview: anonymous requests get a login redirect,
+    // which fetch rejects because redirects are deliberately disabled.
+    if (_url.startsWith('https://preview.example/') && init.credentials !== 'same-origin') {
+      throw new TypeError('Preview login redirect');
+    }
+    return new Response('fixture', {status: 200});
+  });
+  const packageFetch = vm.runInNewContext(workerSource + '\npackageFetch', {
+    self: {location: {origin: 'https://preview.example'}}, URL, Response, Headers, AbortSignal, Blob, fetch: request,
+  }) as (input: Request, kind: 'alpine' | 'npm') => Promise<Response> | Response;
+  return {packageFetch, request};
+}
+
+test('a distro request uses the same-origin Preview session but does not forward guest headers', async () => {
+  const {packageFetch, request} = openWorker();
+  const response = await packageFetch(new Request('http://alpine.workspace.test/main/aarch64/APKINDEX.tar.gz', {
+    headers: {Authorization: 'fixture', Cookie: 'guest=fixture'},
+  }), 'alpine');
+  expect(response.status).toBe(200);
+  expect(request).toHaveBeenCalledWith(
+    'https://preview.example/api/workspace-linux/alpine/main/APKINDEX.tar.gz',
+    expect.objectContaining({credentials: 'same-origin', redirect: 'error', headers: undefined}),
+  );
+});
+
+test('npm registry access never uses the Preview session', async () => {
+  const {packageFetch, request} = openWorker();
+  await packageFetch(new Request('http://npm.workspace.test/@gravity-ui%2fcreate', {
+    headers: {Authorization: 'fixture'},
+  }), 'npm');
+  expect(request).toHaveBeenCalledWith('https://registry.npmjs.org/@gravity-ui%2fcreate',
+    expect.objectContaining({credentials: 'omit', redirect: 'error', headers: {Accept: '*/*'}}));
+});
+
+test('the Alpine bridge rejects paths outside the fixed mirror', async () => {
+  const {packageFetch, request} = openWorker();
+  expect((await packageFetch(new Request('http://alpine.workspace.test/main/aarch64/%2Fother'), 'alpine')).status).toBe(404);
+  expect(request).not.toHaveBeenCalled();
+});

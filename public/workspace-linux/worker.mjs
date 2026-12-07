@@ -23,7 +23,9 @@ function packageFetch(request, kind) {
     target = 'https://registry.npmjs.org' + path;
   }
   return fetch(target, {
-    method: request.method, credentials: 'omit', redirect: 'error',
+    // The fixed, same-origin Alpine endpoint needs the Vercel Preview session.
+    // The server mirror never forwards browser credentials upstream.
+    method: request.method, credentials: kind === 'alpine' ? 'same-origin' : 'omit', redirect: 'error',
     referrerPolicy: 'no-referrer', signal: AbortSignal.any([request.signal, AbortSignal.timeout(30_000)]),
     headers: kind === 'npm' ? {Accept: request.headers.get('accept')?.includes('application/vnd.npm.install-v1+json')
       ? 'application/vnd.npm.install-v1+json' : '*/*'} : undefined,
