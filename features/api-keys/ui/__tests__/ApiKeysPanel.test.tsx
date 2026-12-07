@@ -8,6 +8,7 @@ jest.mock('@/app/contexts/I18nContext', () => ({
 }));
 jest.mock('@/hooks/use-mobile', () => ({useIsMobile: () => false}));
 jest.mock('@/lib/auth-fetch', () => ({authFetch: jest.fn()}));
+jest.mock('@/app/contexts/AuthContext', () => ({useAuth: () => ({user: {id: 'test-owner'}})}));
 beforeAll(() => {
   window.matchMedia = jest.fn().mockReturnValue({matches: false, addEventListener: jest.fn(), removeEventListener: jest.fn()});
 });
