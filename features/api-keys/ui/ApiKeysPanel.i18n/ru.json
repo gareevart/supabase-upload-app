@@ -1,7 +1,7 @@
 {
   "apiKeysPanel.title": "API-ключи",
-  "apiKeysPanel.help": "Эти ключи также используются для работы с MCP",
-  "apiKeysPanel.description": "Управление API-ключами для доступа к сайту",
+  "apiKeysPanel.help": "Ключи Gareev также подходят для MCP. Ключ OpenAI хранится отдельно.",
+  "apiKeysPanel.description": "Управляйте ключами доступа к Gareev и подключением OpenAI",
   "apiKeysPanel.docs": "Документация",
   "apiKeysPanel.empty": "У вас пока нет API-ключей",
   "apiKeysPanel.createKey": "Создать ключ",
@@ -51,5 +51,19 @@
   "apiKeysPanel.toast.deleted": "API-ключ удалён",
   "apiKeysPanel.toast.deleteFailed": "Не удалось удалить API-ключ",
   "apiKeysPanel.toast.copied": "API-ключ скопирован в буфер обмена",
-  "apiKeysPanel.toast.copyFailed": "Не удалось скопировать в буфер обмена"
+  "apiKeysPanel.toast.copyFailed": "Не удалось скопировать в буфер обмена",
+  "apiKeysPanel.addKey": "Добавить ключ",
+  "apiKeysPanel.openai.createMode": "Создать новый ключ",
+  "apiKeysPanel.openai.importMode": "Импортировать ключ OpenAI",
+  "apiKeysPanel.openai.keyLabel": "API-ключ OpenAI",
+  "apiKeysPanel.openai.save": "Импортировать ключ",
+  "apiKeysPanel.openai.hint": "Ключ хранится в зашифрованном виде и больше не показывается. Запросы из чатов будут отправляться в OpenAI и оплачиваться вашим проектом OpenAI. Новый ключ заменит сохранённый.",
+  "apiKeysPanel.openai.invalid": "Введите ключ OpenAI, который начинается с sk-.",
+  "apiKeysPanel.openai.rejected": "OpenAI не принял ключ. Проверьте, что он ещё активен.",
+  "apiKeysPanel.openai.unavailable": "Не удалось сохранить ключ OpenAI. Попробуйте позже.",
+  "apiKeysPanel.openai.verified": "OpenAI принял ключ для запроса списка моделей.",
+  "apiKeysPanel.openai.unverified": "Ключ сохранён, но доступ не подтверждён. У ключей с ограниченными правами может не быть доступа к списку моделей.",
+  "apiKeysPanel.openai.removeConfirm": "Удалить ключ OpenAI из Gareev? В OpenAI он не будет отозван.",
+  "apiKeysPanel.openai.removeFailed": "Не удалось удалить ключ OpenAI. Попробуйте позже.",
+  "apiKeysPanel.openai.active": "Запросы в AI-чатах оплачиваются вашим проектом OpenAI."
 }

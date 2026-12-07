@@ -1,6 +1,15 @@
 import { useState } from 'react';
 import { supabase } from "@/lib/client-supabase";
+import { useI18n } from "@/app/contexts/I18nContext";
+import { isOpenAiChatErrorCode, type OpenAiChatErrorCode } from "@/lib/openai-chat-config";
 import { useModelSelection } from "@/app/contexts/ModelSelectionContext";
+
+export class OpenAiChatClientError extends Error {
+  constructor(readonly code: OpenAiChatErrorCode, message: string) {
+    super(message);
+    this.name = 'OpenAiChatClientError';
+  }
+}
 
 export interface ChatCompletionResponse {
   text: string;
@@ -19,6 +28,7 @@ export interface ChatCompletionResponse {
     }[];
   };
   error?: string;
+  errorCode?: OpenAiChatErrorCode;
 }
 
 export interface MessageContext {
@@ -33,6 +43,7 @@ export const useChatCompletion = () => {
   const [isGenerating, setIsGenerating] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { selectedModel } = useModelSelection();
+  const { t } = useI18n();
 
   const generateText = async (
     prompt: string,
@@ -67,6 +78,9 @@ export const useChatCompletion = () => {
 
       if (!response.ok) {
         const errorData = await response.json().catch(() => ({}));
+        if (isOpenAiChatErrorCode(errorData.errorCode)) {
+          throw new OpenAiChatClientError(errorData.errorCode, t('chatView.' + errorData.errorCode));
+        }
         throw new Error(errorData.error || `HTTP error! status: ${response.status}`);
       }
 
@@ -82,12 +96,13 @@ export const useChatCompletion = () => {
         metadata: data.metadata
       };
     } catch (err) {
-      console.error('Ошибка при генерации текста:', err);
+      if (!(err instanceof OpenAiChatClientError)) console.error('Ошибка при генерации текста:', err);
       const errorMessage = err instanceof Error ? err.message : 'Произошла ошибка при генерации текста';
       setError(errorMessage);
       return {
         text: '',
-        error: errorMessage
+        error: errorMessage,
+        errorCode: err instanceof OpenAiChatClientError ? err.code : undefined
       };
     } finally {
       setIsGenerating(false);

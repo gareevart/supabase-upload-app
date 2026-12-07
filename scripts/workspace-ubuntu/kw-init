@@ -1,0 +1,13 @@
+#!/bin/sh
+# Bare Ubuntu userspace booted by Unkernel. No systemd needed for the PTY.
+/usr/lib/kw/rc
+mkdir -p /home/user
+chown 1000:1000 /home/user
+if [ -d /var/cache/apt/archives ]; then
+  mkdir -p /var/cache/apt/archives/partial /var/lib/apt/lists/partial
+  chown _apt:root /var/cache/apt/archives/partial /var/lib/apt/lists/partial
+  chmod 0700 /var/cache/apt/archives/partial /var/lib/apt/lists/partial
+fi
+/usr/lib/kw/net background
+/usr/lib/kw/net wait 2>/dev/null || :
+exec /usr/bin/kwbox tty serve

@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
+import dynamic from 'next/dynamic';
 import CodeEditor from './CodeEditor';
 import GravitySetupForm from './GravitySetupForm';
 import { workspaceChanges, type LinuxChange } from '@/lib/playground/linux-workspace-sync';
@@ -28,6 +29,8 @@ import {
   TERMINAL_MANIFESTS, TERMINAL_RESERVE_MS,
 } from '@/lib/playground/terminal';
 import styles from './playground.module.css';
+
+const BrowserLinuxTerminal = dynamic(() => import('./BrowserLinuxTerminal'), {ssr: false});
 
 const DRAFT = 'gareev-playground-files-v2';
 const LEGACY_DRAFT = 'gareev-playground-draft-v1';
@@ -57,7 +60,9 @@ function cache(key: string, value: unknown) {
   } catch { return false; }
 }
 
-export default function Playground({ linuxPreviewEnabled = true }: { linuxPreviewEnabled?: boolean }) {
+export default function Playground({ linuxPreviewEnabled = true, browserLinuxEnabled = false }: {
+  linuxPreviewEnabled?: boolean; browserLinuxEnabled?: boolean;
+}) {
   const { t } = useI18n();
   const budgetTitleId = useId();
   const mobileBudgetTitleId = useId();
@@ -77,6 +82,7 @@ export default function Playground({ linuxPreviewEnabled = true }: { linuxPrevie
   const [showExplorer, setShowExplorer] = useState(true);
   const [showTerminal, setShowTerminal] = useState(true);
   const [linuxMode, setLinuxMode] = useState(false);
+  const [browserLinuxMode, setBrowserLinuxMode] = useState(false);
   const [linuxActive, setLinuxActive] = useState(false);
   const [linuxClosing, setLinuxClosing] = useState(false);
   const linuxEditQueue = useRef<((changes: LinuxChange[]) => void) | null>(null);
@@ -688,7 +694,7 @@ export default function Playground({ linuxPreviewEnabled = true }: { linuxPrevie
         </aside>}
 
         <TabProvider value={mode === 'files' ? workspace.entry : 'preview'} onUpdate={(name) => { if (mode === 'files') pickFile(name); }}>
-          <section className={styles.editArea} aria-label={msg(mode === 'files' ? 'editor' : 'preview')} data-terminal={showTerminal} data-terminal-setup={showTerminal && !!gravitySetup} data-linux={showTerminal && linuxMode}>
+          <section className={styles.editArea} aria-label={msg(mode === 'files' ? 'editor' : 'preview')} data-terminal={showTerminal} data-terminal-setup={showTerminal && !!gravitySetup} data-linux={showTerminal && (linuxMode || browserLinuxMode)}>
             {mode === 'files' && activeFile && <div className={styles.mobileFile}>
               <FileBadge name={activeFile.name} />
               <Text variant="body-1" ellipsis title={activeFile.name}>{activeFile.name}</Text>
@@ -762,16 +768,19 @@ export default function Playground({ linuxPreviewEnabled = true }: { linuxPrevie
                 <div className={styles.terminalHead}>
                   <Text as="h2" variant="caption-2">{msg('terminal')}</Text>
                   <div className={styles.terminalActions}>
-                    {mode === 'files' && linuxPreviewEnabled && <Button view="flat" size="s" disabled={busy || !!preview || !!gravitySetup || linuxActive}
+                    {mode === 'files' && browserLinuxEnabled && !linuxMode &&
+                      <Button view="flat" size="s" selected={browserLinuxMode} disabled={busy || !!preview || !!gravitySetup || linuxActive}
+                        onClick={() => setBrowserLinuxMode(value => !value)}>{msg(browserLinuxMode ? 'linuxQuick' : 'browserLinux')}</Button>}
+                    {mode === 'files' && linuxPreviewEnabled && !browserLinuxMode && <Button view="flat" size="s" disabled={busy || !!preview || !!gravitySetup || linuxActive}
                       onClick={() => setLinuxMode((value) => !value)}>{msg(linuxMode ? 'linuxQuick' : 'linuxTerminal')}</Button>}
                     {preview && !htmlPreview && <Button href={preview.previewUrl} target="_blank" rel="noopener noreferrer" view="flat" size="s">
                       {msg('open')} <Icon data={ArrowUpRightFromSquare} size={12} />
                     </Button>}
-                    {!linuxMode && <Button view="flat" size="s" disabled={busy || (!transcript.length && !previewError)}
+                    {!linuxMode && !browserLinuxMode && <Button view="flat" size="s" disabled={busy || (!transcript.length && !previewError)}
                       onClick={clearTerminal}>{msg('clear')}</Button>}
                   </div>
                 </div>
-                {linuxMode ? (
+                {browserLinuxMode && mode === 'files' ? <BrowserLinuxTerminal msg={msg} /> : linuxMode ? (
                   <LinuxTerminal workspace={workspace} published={!!linuxPort} blocked={!!(terminalBudgetBlocked || preview || busy || tooLarge)}
                     msg={msg} onActive={setLinuxActive} onClosing={setLinuxClosing} editQueue={linuxEditQueue} onSync={importLinuxWorkspace} onPort={setLinuxPort} onBudget={refreshLinuxBudget} />
                 ) : gravitySetup ? (

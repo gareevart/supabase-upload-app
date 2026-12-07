@@ -35,5 +35,12 @@
   "chatView.emptyListHint": "У вас пока нет чатов",
   "chatView.createChat": "Создать чат",
   "chatView.createChatTooltip": "Создать новый чат",
-  "chatView.deleteIrreversible": "Вы уверены, что хотите удалить этот чат? Это действие нельзя отменить."
+  "chatView.deleteIrreversible": "Вы уверены, что хотите удалить этот чат? Это действие нельзя отменить.",
+  "chatView.personalOpenAiModel": "Обычный чат использует ключ OpenAI из профиля. Запросы оплачиваются вашим проектом OpenAI. Для создания виджетов модель не меняется.",
+  "chatView.openaiCredentialUnavailable": "Не удалось прочитать ключ OpenAI. Попробуйте позже или замените ключ в разделе «Профиль → API-ключи».",
+  "chatView.openaiInvalidKey": "OpenAI отклонил ключ. Замените или удалите его в разделе «Профиль → API-ключи».",
+  "chatView.openaiModelAccess": "Ключ не может использовать выбранную модель OpenAI. Проверьте разрешения проекта или замените ключ в профиле.",
+  "chatView.openaiQuota": "OpenAI отклонил запрос из-за ограничения частоты или квоты. Проверьте расход и оплату проекта или попробуйте позже.",
+  "chatView.openaiUnavailable": "OpenAI не ответил. Попробуйте позже. Запрос не отправлялся другому провайдеру.",
+  "chatView.openaiEmptyResponse": "OpenAI не вернул текст. Попробуйте отправить более короткий запрос."
 }

@@ -14,7 +14,10 @@
     "publish:blog": "node scripts/publish-blog-post.mjs",
     "storybook": "storybook dev -p 6006",
     "build-storybook": "storybook build -o public/storybook",
-    "dev:all": "concurrently \"npm run dev\" \"npm run storybook\""
+    "dev:all": "concurrently \"npm run dev\" \"npm run storybook\"",
+    "workspace:linux:assets": "node scripts/prepare-workspace-linux.mjs",
+    "predev": "npm run workspace:linux:assets",
+    "prebuild": "npm run workspace:linux:assets"
   },
   "dependencies": {
     "@codemirror/lang-javascript": "6.2.5",
@@ -32,6 +35,7 @@
     "@gravity-ui/navigation": "^4.0.3",
     "@gravity-ui/normalized-list": "0.1.1",
     "@gravity-ui/uikit": "^7.29.0",
+    "@modelcontextprotocol/sdk": "1.32.2",
     "@mozilla/readability": "^0.6.0",
     "@supabase/ssr": "^0.6.1",
     "@supabase/supabase-js": "^2.49.4",
@@ -55,7 +59,9 @@
     "rehype-highlight": "^7.0.2",
     "remark-gfm": "^4.0.1",
     "resend": "^4.7.0",
-    "swr": "^2.3.6"
+    "swr": "^2.3.6",
+    "unkernel": "0.3.0-261202-b033dc7",
+    "zod": "4.1.11"
   },
   "devDependencies": {
     "@storybook/addon-docs": "^10.4.6",

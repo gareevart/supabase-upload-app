@@ -9,6 +9,7 @@ import {
   Icon,
   Label,
   Skeleton,
+  SegmentedRadioGroup,
   Table,
   type TableColumnConfig,
   type TableDataItem,
@@ -27,11 +28,13 @@ import {
   Plus,
   TrashBin,
 } from '@gravity-ui/icons';
+import { useRef, useState } from 'react';
 import { useI18n } from '@/app/contexts/I18nContext';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { DrawerMenu } from '@/shared/ui/DrawerMenu';
 import type { ApiKey, NewApiKey } from '../model/types';
 import { useApiKeys, useApiKeysFormatters } from '../model/useApiKeys';
+import { useOpenAiCredential, type OpenAiCredential, type OpenAiKeyResult } from '../model/useOpenAiCredential';
 import '@/features/appearance/ui/AppearancePanel.css';
 import './ApiKeysPanel.css';
 
@@ -56,6 +59,10 @@ export type ApiKeysPanelProps = {
   newKeyName?: string;
   onNewKeyNameChange?: (value: string) => void;
   onCreateKey?: () => void;
+  openAiCredential?: OpenAiCredential | null;
+  onImportOpenAiKey?: (key: string) => Promise<OpenAiKeyResult>;
+  onRemoveOpenAiKey?: () => Promise<boolean>;
+  removingOpenAiKey?: boolean;
   showNewKey?: boolean;
   onCloseNewKey?: () => void;
   newKeyData?: NewApiKey | null;
@@ -78,6 +85,10 @@ export function ApiKeysPanel({
   newKeyName = '',
   onNewKeyNameChange,
   onCreateKey,
+  openAiCredential,
+  onImportOpenAiKey,
+  onRemoveOpenAiKey,
+  removingOpenAiKey,
   showNewKey = false,
   onCloseNewKey,
   newKeyData = null,
@@ -92,6 +103,63 @@ export function ApiKeysPanel({
 }: ApiKeysPanelProps) {
   const { t } = useI18n();
   const isMobile = useIsMobile();
+  const [mode, setMode] = useState('create');
+  const [openAiKey, setOpenAiKey] = useState('');
+  const [importing, setImporting] = useState(false);
+  const importInFlight = useRef(false);
+  const [importError, setImportError] = useState<'invalid' | 'rejected' | 'unavailable' | null>(null);
+  const [removeError, setRemoveError] = useState(false);
+  const importingMode = mode === 'openai';
+  const submitting = creating || importing;
+
+  function closeAdd() {
+    if (submitting) return;
+    setMode('create');
+    setOpenAiKey('');
+    setImportError(null);
+    onShowCreateModalChange?.(false);
+  }
+
+  function openAdd() {
+    setMode('create');
+    setOpenAiKey('');
+    setImportError(null);
+    onShowCreateModalChange?.(true);
+  }
+
+  async function submitImport() {
+    if (!onImportOpenAiKey || importInFlight.current || !openAiKey.trim()) return;
+    importInFlight.current = true;
+    setImporting(true);
+    setImportError(null);
+    try {
+      const result = await onImportOpenAiKey(openAiKey);
+      if (result === 'saved' || result === 'unverified') {
+        setOpenAiKey('');
+        setMode('create');
+        onShowCreateModalChange?.(false);
+      } else {
+        setImportError(result);
+      }
+    } catch {
+      setImportError('unavailable');
+    } finally {
+      importInFlight.current = false;
+      setImporting(false);
+    }
+  }
+
+  const apply = importingMode ? () => void submitImport() : onCreateKey;
+  const applyLabel = t(importingMode ? 'apiKeysPanel.openai.save' : 'apiKeysPanel.createKey');
+  const applyDisabled = submitting || (importingMode && !openAiKey.trim());
+
+  async function removeOpenAiKey() {
+    if (!onRemoveOpenAiKey || removingOpenAiKey || !window.confirm(t('apiKeysPanel.openai.removeConfirm'))) return;
+    setRemoveError(false);
+    try { setRemoveError(!(await onRemoveOpenAiKey())); }
+    catch { setRemoveError(true); }
+  }
+
   const { formatRelativeTime: defaultFormatRelativeTime } = useApiKeysFormatters();
   const formatTime = formatRelativeTime ?? defaultFormatRelativeTime;
 
@@ -212,7 +280,31 @@ export function ApiKeysPanel({
 
   const createKeyContent = (
     <div className="api-keys-panel__modal-stack">
+      {onImportOpenAiKey && <SegmentedRadioGroup
+        size="m"
+        width="max"
+        aria-label={t('apiKeysPanel.addKey')}
+        value={mode}
+        onUpdate={(value) => {setMode(value); setOpenAiKey(''); setImportError(null);}}
+        disabled={submitting}
+        options={[
+          {value: 'create', content: t('apiKeysPanel.openai.createMode')},
+          {value: 'openai', content: t('apiKeysPanel.openai.importMode')},
+        ]}
+      />}
+      {importingMode ? <>
+        <div className="api-keys-panel__modal-field">
+          <Text variant="subheader-1">{t('apiKeysPanel.openai.keyLabel')}</Text>
+          <TextInput type="password" size="l" value={openAiKey} placeholder="sk-…"
+            onUpdate={(value) => {setOpenAiKey(value); setImportError(null);}}
+            disabled={importing} autoComplete="off"
+            controlProps={{'aria-label': t('apiKeysPanel.openai.keyLabel'), spellCheck: false, maxLength: 520}} />
+        </div>
+        <Alert theme="info" message={t('apiKeysPanel.openai.hint')} />
+        {importError && <Alert theme="danger" message={t(`apiKeysPanel.openai.${importError}`)} />}
+      </> : <>
       <div className="api-keys-panel__modal-field">
+
         <Text variant="subheader-1">{t('apiKeysPanel.createModal.keyName')}</Text>
         <TextInput
           size="l"
@@ -230,6 +322,7 @@ export function ApiKeysPanel({
           message={t('apiKeysPanel.createModal.alertMessage')}
         />
       </div>
+      </>}
     </div>
   );
 
@@ -238,19 +331,19 @@ export function ApiKeysPanel({
       <Button
         view="outlined"
         size="l"
-        onClick={() => onShowCreateModalChange?.(false)}
-        disabled={creating}
+        onClick={closeAdd}
+        disabled={submitting}
       >
         {t('apiKeysPanel.createModal.cancel')}
       </Button>
       <Button
         view="action"
         size="l"
-        onClick={onCreateKey}
-        loading={creating}
-        disabled={creating}
+        onClick={apply}
+        loading={submitting}
+        disabled={applyDisabled}
       >
-        {t('apiKeysPanel.createKey')}
+        {applyLabel}
       </Button>
     </div>
   );
@@ -341,7 +434,7 @@ export function ApiKeysPanel({
         </div>
 
         <div className="api-keys-panel__content">
-          {apiKeys.length === 0 ? (
+          {apiKeys.length === 0 && !openAiCredential ? (
             <div className="api-keys-panel__empty">
               <Text variant="subheader-1" color="secondary">
                 <Icon data={Key} size={44} className="api-keys-panel__empty-icon" />
@@ -350,29 +443,43 @@ export function ApiKeysPanel({
               <Button
                 view="action"
                 size="l"
-                onClick={() => onShowCreateModalChange?.(true)}
+                onClick={openAdd}
               >
                 <Icon data={Plus} size={16} />
-                {t('apiKeysPanel.createKey')}
+                {t('apiKeysPanel.addKey')}
               </Button>
             </div>
           ) : (
             <>
-              <Table
+              {apiKeys.length > 0 && <Table
                 data={tableData}
                 columns={columns}
                 verticalAlign="middle"
                 edgePadding={false}
                 className="api-keys-panel__table"
-              />
+              />}
+              {openAiCredential && <div className="api-keys-panel__provider">
+                <div className="api-keys-panel__modal-field">
+                  <Text variant="subheader-1">OpenAI</Text>
+                  <Text variant="body-1" color="secondary">•••• {openAiCredential.suffix}</Text>
+                  <Text variant="body-1" color="secondary">{t('apiKeysPanel.openai.active')}</Text>
+                  <Text variant="caption-2" color="secondary">
+                    {t(openAiCredential.verified ? 'apiKeysPanel.openai.verified' : 'apiKeysPanel.openai.unverified')}
+                  </Text>
+                  {removeError && <Text color="danger" role="alert">{t('apiKeysPanel.openai.removeFailed')}</Text>}
+                </div>
+                <Button view="outlined-danger" size="s" loading={removingOpenAiKey} onClick={() => void removeOpenAiKey()}>
+                  {t('apiKeysPanel.action.delete')}
+                </Button>
+              </div>}
               <Button
                 view="normal"
                 size="l"
-                onClick={() => onShowCreateModalChange?.(true)}
+                onClick={openAdd}
                 className="api-keys-panel__create-button"
               >
                 <Icon data={Plus} size={16} />
-                {t('apiKeysPanel.createKey')}
+                {t('apiKeysPanel.addKey')}
               </Button>
             </>
           )}
@@ -382,8 +489,8 @@ export function ApiKeysPanel({
       {isMobile ? (
         <DrawerMenu
           open={showCreateModal}
-          onClose={() => onShowCreateModalChange?.(false)}
-          title={t('apiKeysPanel.createModal.title')}
+          onClose={closeAdd}
+          title={t('apiKeysPanel.addKey')}
           footer={createKeyFooter}
         >
           {createKeyContent}
@@ -391,22 +498,22 @@ export function ApiKeysPanel({
       ) : (
         <Dialog
           open={showCreateModal}
-          onClose={() => onShowCreateModalChange?.(false)}
-          onEnterKeyDown={onCreateKey}
+          onClose={closeAdd}
+          onEnterKeyDown={applyDisabled ? undefined : apply}
           aria-labelledby="create-api-key-dialog-title"
         >
           <Dialog.Header
-            caption={t('apiKeysPanel.createModal.title')}
+            caption={t('apiKeysPanel.addKey')}
             id="create-api-key-dialog-title"
           />
           <Dialog.Body>{createKeyContent}</Dialog.Body>
           <Dialog.Footer
-            textButtonApply={t('apiKeysPanel.createKey')}
+            textButtonApply={applyLabel}
             textButtonCancel={t('apiKeysPanel.createModal.cancel')}
-            onClickButtonCancel={() => onShowCreateModalChange?.(false)}
-            onClickButtonApply={onCreateKey}
-            propsButtonApply={{ loading: creating, disabled: creating }}
-            propsButtonCancel={{ disabled: creating }}
+            onClickButtonCancel={closeAdd}
+            onClickButtonApply={apply}
+            propsButtonApply={{ loading: submitting, disabled: applyDisabled }}
+            propsButtonCancel={{ disabled: submitting }}
           />
         </Dialog>
       )}
@@ -414,7 +521,7 @@ export function ApiKeysPanel({
       {isMobile ? (
         <DrawerMenu
           open={showNewKey}
-          onClose={onCloseNewKey}
+          onClose={() => onCloseNewKey?.()}
           title={t('apiKeysPanel.newKeyModal.title')}
           footer={newKeyFooter}
         >
@@ -424,7 +531,7 @@ export function ApiKeysPanel({
         <Dialog
           size="m"
           open={showNewKey}
-          onClose={onCloseNewKey}
+          onClose={() => onCloseNewKey?.()}
           aria-labelledby="new-api-key-dialog-title"
         >
           <Dialog.Header
@@ -447,6 +554,7 @@ export function ApiKeysPanelConnected({
   className,
 }: Pick<ApiKeysPanelProps, 'fullWidth' | 'className'>) {
   const apiKeysState = useApiKeys();
+  const openAi = useOpenAiCredential();
 
   return (
     <ApiKeysPanel
@@ -458,6 +566,10 @@ export function ApiKeysPanelConnected({
       newKeyName={apiKeysState.newKeyName}
       onNewKeyNameChange={apiKeysState.setNewKeyName}
       onCreateKey={apiKeysState.createApiKey}
+      openAiCredential={openAi.credential}
+      onImportOpenAiKey={openAi.importOpenAiKey}
+      onRemoveOpenAiKey={openAi.removeOpenAiKey}
+      removingOpenAiKey={openAi.removing}
       showNewKey={apiKeysState.showNewKey}
       onCloseNewKey={apiKeysState.closeNewKeyModal}
       newKeyData={apiKeysState.newKeyData}
