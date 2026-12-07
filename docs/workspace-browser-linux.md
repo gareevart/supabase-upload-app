@@ -1,30 +1,37 @@
-# Workspace Browser Linux pilot
+# Workspace Browser Linux pilot: Ubuntu
 
-The Workspace terminal has a separate **Browser Linux** option in Preview and local
-development. It does not replace the cloud runner or Linux terminal. Production is
-off unless the server-side `WORKSPACE_BROWSER_LINUX` setting is exactly `1`.
-Do not promote a test deployment over the live gareev.work alias.
+The Workspace terminal provides a separate **Browser Linux** mode in Vercel
+Preview and local development. The cloud runner and cloud terminal are
+unchanged. Production is off unless the server setting
+`WORKSPACE_BROWSER_LINUX` is exactly `1`.
 
-Node 24 is required for development/build. `npm run dev` and `npm run build`
-prepare the exact npm-pinned Unkernel bundle and a SHA-256-pinned Alpine image.
-When invoking Next directly, run `npm run workspace:linux:assets` first.
+This is Ubuntu Base 24.04.5 LTS (Noble, ARM64) with a minimal Unkernel init, not
+Ubuntu Desktop or a cloud VM. The build verifies Canonical's archive and
+creates a labelled EROFS image. It keeps that image uncompressed for
+compatibility with the kernel's EROFS implementation; HTTP range reads
+let the browser load the blocks it needs. The official Node.js ARM64 archive
+also has a pinned SHA-256 and downloads on demand.
 
-1. Open `/projects/workspace`, select **Terminal → Browser Linux → Start Alpine**.
-2. Select **Install Node.js and npm**, then run `node -v`, `npm -v` and
-   `npm create @gravity-ui` in the terminal.
-3. Create a text file in Alpine, stop the terminal, reload, reopen it and check
-   that the file is still there. Also verify the cloud controls are unchanged.
-4. Test on a physical iPhone with JSPI support before enabling production.
+## Try it
 
-The SDK runs on a dedicated worker with one CPU and a local OPFS disk,
-falling back to IndexedDB when OPFS is unavailable. The guest and editor
-have separate file systems. The pilot does not expose arbitrary TCP or
-publish guest ports. It reads public npm packages through a fixed HTTPS
-target and signed Alpine packages through a fixed, read-only mirror route.
-It has no access to the site's session, private package registries, or a
-general network relay. Do not put secrets or irreplaceable files into the
-pilot disk. Mobile tab suspension and clearing site data are still possible.
+1. Open `/projects/workspace`, choose **Terminal → Browser Linux → Start Ubuntu**.
+2. Run `cat /etc/os-release` to see Ubuntu, or `apt --version`.
+3. Select **Install Node.js and npm**, then try `node -v`, `npm -v` or
+   `npm create @gravity-ui`. The first install downloads about 58 MB.
+4. Create a file inside the terminal, stop it, reload the same URL and check
+   the file. The Ubuntu disk is separate from the old Alpine disk; changing
+   deployments does not migrate browser-local data between origins.
 
-The distributable kernel and SDK have separate upstream license notices.
-See https://github.com/pithings/unkernel/tree/b033dc7 and the matching npm
-package. The distro image is not checked into this repository.
+The shell is root **inside the guest** so APT does not need sudo. APT can read
+official Ubuntu ARM64 packages from the fixed Noble mirror; standard package
+signature verification is still enabled. Browser requests use the Preview
+session only for same-origin assets and the fixed Ubuntu endpoint. The
+public npm endpoint never receives browser cookies or guest credentials.
+No arbitrary TCP, private registries, project file sync or guest port
+publication are provided. Do not use the local disk for irreplaceable files.
+
+Node 24 is required to build. `npm run dev` and `npm run build` prepare the
+assets; run `npm run workspace:linux:assets` first if invoking Next directly.
+On Linux x64 the build uses a pinned Debian erofs-utils package when
+`mkfs.erofs` is not installed. On other build hosts install erofs-utils first.
+The guest SDK and kernel notices are copied from the pinned npm package.

@@ -18,18 +18,18 @@ function openWorker() {
   });
   const packageFetch = vm.runInNewContext(workerSource + '\npackageFetch', {
     self: {location: {origin: 'https://preview.example'}}, URL, Response, Headers, AbortSignal, Blob, fetch: request,
-  }) as (input: Request, kind: 'alpine' | 'npm') => Promise<Response> | Response;
+  }) as (input: Request, kind: 'ubuntu' | 'node' | 'npm') => Promise<Response> | Response;
   return {packageFetch, request};
 }
 
 test('a distro request uses the same-origin Preview session but does not forward guest headers', async () => {
   const {packageFetch, request} = openWorker();
-  const response = await packageFetch(new Request('http://alpine.workspace.test/main/aarch64/APKINDEX.tar.gz', {
+  const response = await packageFetch(new Request('http://ubuntu.workspace.test/ubuntu-ports/dists/noble/InRelease', {
     headers: {Authorization: 'fixture', Cookie: 'guest=fixture'},
-  }), 'alpine');
+  }), 'ubuntu');
   expect(response.status).toBe(200);
   expect(request).toHaveBeenCalledWith(
-    'https://preview.example/api/workspace-linux/alpine/main/APKINDEX.tar.gz',
+    'https://preview.example/api/workspace-linux/ubuntu/dists/noble/InRelease',
     expect.objectContaining({credentials: 'same-origin', redirect: 'error', headers: undefined}),
   );
 });
@@ -43,8 +43,8 @@ test('npm registry access never uses the Preview session', async () => {
     expect.objectContaining({credentials: 'omit', redirect: 'error', headers: {Accept: '*/*'}}));
 });
 
-test('the Alpine bridge rejects paths outside the fixed mirror', async () => {
+test('the Ubuntu bridge rejects paths outside the fixed mirror', async () => {
   const {packageFetch, request} = openWorker();
-  expect((await packageFetch(new Request('http://alpine.workspace.test/main/aarch64/%2Fother'), 'alpine')).status).toBe(404);
+  expect((await packageFetch(new Request('http://ubuntu.workspace.test/ubuntu-ports/dists/%2Fother'), 'ubuntu')).status).toBe(404);
   expect(request).not.toHaveBeenCalled();
 });

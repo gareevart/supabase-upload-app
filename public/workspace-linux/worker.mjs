@@ -1,7 +1,9 @@
 import {createKernel, fetchRoutes, opfsAvailable} from './runtime/web.mjs';
 
 const npmHost = 'npm.workspace.test';
-const alpineHost = 'alpine.workspace.test';
+const ubuntuHost = 'ubuntu.workspace.test';
+const nodeHost = 'node.workspace.test';
+const nodeArchive = 'node-v24.22.3-linux-arm64.tar.gz';
 let vm, pty, installing, controller;
 let stopping = false;
 let terminalSize = {cols: 80, rows: 24};
@@ -15,17 +17,20 @@ function packageFetch(request, kind) {
   const alphabet = /^\/[\w@.%/+~-]+$/;
   if (!alphabet.test(path) || /%00|%2e|%5c/i.test(path)) return new Response(null, {status: 404});
   let target;
-  if (kind === 'alpine') {
-    const match = /^\/(main|community)\/aarch64\/([\w.+~-]+)$/.exec(path);
+  if (kind === 'ubuntu') {
+    const match = /^\/ubuntu-ports\/(dists|pool)\/([\w./+~-]+)$/.exec(path);
     if (!match) return new Response(null, {status: 404});
-    target = self.location.origin + '/api/workspace-linux/alpine/' + match[1] + '/' + match[2];
+    target = self.location.origin + '/api/workspace-linux/ubuntu/' + match[1] + '/' + match[2];
+  } else if (kind === 'node') {
+    if (path !== '/' + nodeArchive) return new Response(null, {status: 404});
+    target = self.location.origin + '/workspace-linux/runtime/' + nodeArchive;
   } else {
     target = 'https://registry.npmjs.org' + path;
   }
   return fetch(target, {
-    // The fixed, same-origin Alpine endpoint needs the Vercel Preview session.
+    // The fixed, same-origin Ubuntu and Node endpoints need the Vercel Preview session.
     // The server mirror never forwards browser credentials upstream.
-    method: request.method, credentials: kind === 'alpine' ? 'same-origin' : 'omit', redirect: 'error',
+    method: request.method, credentials: kind === 'npm' ? 'omit' : 'same-origin', redirect: 'error',
     referrerPolicy: 'no-referrer', signal: AbortSignal.any([request.signal, AbortSignal.timeout(30_000)]),
     headers: kind === 'npm' ? {Accept: request.headers.get('accept')?.includes('application/vnd.npm.install-v1+json')
       ? 'application/vnd.npm.install-v1+json' : '*/*'} : undefined,
@@ -72,12 +77,13 @@ async function start() {
     const opfs = await opfsAvailable();
     vm = await createKernel({
       kernel: new URL('unkernel.wasm', runtime).href,
-      distro: new URL('alpine.erofs', runtime).href,
-      disks: [{kind: 'data', template: 'bundled', backend: opfs ? 'opfs' : 'idb', name: 'gareev-workspace-alpine', size: 512 * 1024 ** 2}],
+      distro: new URL('ubuntu.erofs', runtime).href,
+      disks: [{kind: 'data', template: 'bundled', backend: opfs ? 'opfs' : 'idb', name: 'gareev-workspace-ubuntu', size: 768 * 1024 ** 2}],
       cpus: 1, memoryMiB: 384, memoryFallbackMiB: [256],
       net: fetchRoutes(undefined, {
         [npmHost]: request => packageFetch(request, 'npm'),
-        [alpineHost]: request => packageFetch(request, 'alpine'),
+        [ubuntuHost]: request => packageFetch(request, 'ubuntu'),
+        [nodeHost]: request => packageFetch(request, 'node'),
       }),
       onDiskError: () => say('disk-error'),
     });
@@ -85,9 +91,16 @@ async function start() {
     void vm.exited.then(result => {
       if (!stopping) result.kind === 'halt' ? say('closed', true) : failure(new Error('Linux exited: ' + result.kind));
     });
+    const identity = await vm.exec('/bin/cat', ['/etc/os-release'], {
+      user: 'root', signal: controller.signal, maxBuffer: 4096,
+    });
+    if (identity.exitCode !== 0 || !/^ID=ubuntu$/m.test(identity.stdout)) {
+      throw new Error('The Ubuntu guest did not boot.');
+    }
     // The data disk is intentionally separate from Workspace editor files.
-    pty = await vm.spawn('/bin/sh', ['-i'], {...terminalSize, signal: controller.signal, env: {
-      PATH: '/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:/run/kw/bin:/home/user/.local/bin',
+    pty = await vm.spawn('/bin/bash', ['--noprofile', '--norc', '-i'], {...terminalSize, user: 'root', signal: controller.signal, env: {
+      PATH: '/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:/run/kw/bin:/root/.local/bin',
+      PS1: 'ubuntu:\\w# ',
       npm_config_registry: 'http://' + npmHost + '/',
       npm_config_audit: 'false', npm_config_fund: 'false',
       npm_config_replace_registry_host: 'always',
@@ -99,18 +112,29 @@ async function start() {
     }}));
     if (!stopping) say('shell-ended');
   } catch (error) {
-    if (!stopping) failure(error);
+    if (!stopping) {
+      await vm?.stop().catch(() => {});
+      failure(error);
+    }
   }
 }
 
 async function installNode() {
   if (!vm || stopping || installing) return;
   say('installing');
-  installing = vm.exec('sh', ['-c',
-    'export PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin; ' +
-    'if [ -x /usr/bin/node ] && [ -x /usr/bin/npm ]; then node -v; npm -v; else ' +
-    'apk --repositories-file /dev/null -X http://' + alpineHost + '/main -X http://' + alpineHost + '/community add nodejs npm && node -v && npm -v; fi',
-  ], {user: 'root', signal: controller.signal, maxBuffer: 128 * 1024});
+  installing = vm.exec('/bin/sh', ['-ec', [
+    'export PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin',
+    'if [ ! -x /usr/local/bin/node ] || [ ! -x /usr/local/bin/npm ]; then',
+    '  scratch=$(mktemp -d)',
+    "  trap 'rm -rf \"$scratch\"' EXIT",
+    '  archive="$scratch/node.tar.gz"',
+    '  /run/kw-lower/bin/busybox wget -q -O "$archive" "http://' + nodeHost + '/' + nodeArchive + '"',
+    '  printf "%s  %s\\n" "261af2af250dfd7e9f25cf151d1b2713a0adf8f10a9ad116c4947f68627affe8" "$archive" | sha256sum -c -',
+    '  tar -xzf "$archive" --strip-components=1 -C /usr/local',
+    'fi',
+    'node -v',
+    'npm -v',
+  ].join('\n')], {user: 'root', signal: controller.signal, maxBuffer: 128 * 1024});
   try {
     const result = await installing;
     say('output-text', (result.stdout + result.stderr).replace(/\r?\n/g, '\r\n'));
