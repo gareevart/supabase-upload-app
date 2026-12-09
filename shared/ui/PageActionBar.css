@@ -1,4 +1,5 @@
 .page-action-bar {
+  --page-action-bar-height: 40px;
   box-sizing: border-box;
   position: -webkit-sticky;
   position: sticky;
@@ -136,10 +137,12 @@
 
 @media (max-width: 767px) {
   .page-action-bar {
-    position: fixed;
+    /* sticky, not fixed: MobilePageTransition may use transform during route change */
+    position: -webkit-sticky;
+    position: sticky;
     top: env(safe-area-inset-top, 0px);
-    left: 0;
-    right: 0;
+    left: auto;
+    right: auto;
     z-index: 20;
   }
 

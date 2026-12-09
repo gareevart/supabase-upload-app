@@ -1,4 +1,5 @@
 .navigation {
+  --navigation-pill-background: var(--g-color-base-background);
   z-index: 60;
 }
 
@@ -162,7 +163,7 @@ body.command-menu-open .navigation {
   right: 0px;
   width: fit-content;
   margin: 0 auto;
-  background-color: var(--g-color-base-float);
+  background-color: var(--navigation-pill-background);
   border: 1px solid var(--g-color-line-generic);
   border-radius: var(--g-border-radius-2xl);
 }
@@ -308,7 +309,10 @@ body.command-menu-open .navigation {
     transform: translateX(-50%);
     transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
     height: auto;
-    background-color: var(--g-color-base-float);
+    overflow: hidden;
+    isolation: isolate;
+    z-index: 250;
+    background-color: var(--navigation-pill-background);
     border: 1px solid var(--g-color-line-generic);
     border-radius: var(--g-border-radius-2xl);
   }
@@ -318,6 +322,11 @@ body.command-menu-open .navigation {
     transform: translate(-50%, calc(100% + 32px));
     pointer-events: none;
     transition: transform 0.28s ease-in;
+  }
+
+  .navigation .nav-container,
+  .navigation .nav-items {
+    background-color: var(--navigation-pill-background);
   }
 
   .navigation--editor .nav-items {
@@ -399,7 +408,8 @@ body.command-menu-open .navigation {
   }
   to {
     opacity: 1;
-    transform: translateX(0);
+    /* Clear transform so fixed/sticky descendants anchor to the viewport, not this wrapper */
+    transform: none;
   }
 }
 
@@ -410,7 +420,7 @@ body.command-menu-open .navigation {
   }
   to {
     opacity: 1;
-    transform: translateX(0);
+    transform: none;
   }
 }
 

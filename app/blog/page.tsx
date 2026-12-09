@@ -176,6 +176,9 @@ function BlogPageContent() {
               title=""
               placeholder={t('blogPage.searchPlaceholder')}
               readButtonText={t('blogPage.readButton')}
+              formatResultsCount={(count) =>
+                t('blogPage.searchResultsCount').replace('{count}', String(count))
+              }
               onResultClick={handleSearchResultClick}
               onUpdate={handleSearchQueryChange}
               onFocusChange={handleSearchFocus}

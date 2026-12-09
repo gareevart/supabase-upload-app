@@ -3,6 +3,7 @@
   "blogPage.pageActions": "Blog actions",
   "blogPage.createPost": "Create New Post",
   "blogPage.searchPlaceholder": "Search anything",
+  "blogPage.searchResultsCount": "Results found: {count}",
   "blogPage.readButton": "Read",
   "blogPage.filterAll": "All posts",
   "blogPage.filterPublished": "Published",

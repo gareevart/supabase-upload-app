@@ -109,6 +109,6 @@
   }
 
   .broadcast-editor__content {
-    padding-top: calc(40px + var(--g-spacing-4));
+    padding-top: var(--g-spacing-4);
   }
 }

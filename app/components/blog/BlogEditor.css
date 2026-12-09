@@ -222,18 +222,10 @@
   }
 
   .post-editor__chrome {
-    top: calc(env(safe-area-inset-top, 0px) + var(--post-editor-action-bar-height));
-  }
-
-  .post-editor__chrome .page-action-bar {
-    position: fixed;
     top: env(safe-area-inset-top, 0px);
-    left: 0;
-    right: 0;
-    z-index: 20;
   }
 
   .post-editor__content {
-    padding-top: calc(var(--post-editor-action-bar-height) + var(--g-spacing-4));
+    padding-top: var(--g-spacing-4);
   }
 }

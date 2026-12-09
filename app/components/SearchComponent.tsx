@@ -33,6 +33,7 @@ export interface SearchComponentProps {
   startSearchText?: string;
   startSearchSubText?: string;
   readButtonText?: string;
+  formatResultsCount?: (count: number) => string;
   className?: string;
   onResultClick?: (result: SearchResult) => void;
   onUpdate?: (query: string) => void;
@@ -49,6 +50,7 @@ export default function SearchComponent({
   startSearchText = "Начните поиск",
   startSearchSubText = "Введите ключевые слова для поиска по заголовкам, описаниям и содержимому постов",
   readButtonText = "Читать",
+  formatResultsCount = (count) => `Найдено результатов: ${count}`,
   className = "",
   onResultClick,
   onUpdate,
@@ -168,18 +170,26 @@ export default function SearchComponent({
       {(isLoading || hasSearched) && (
         <div className={`search-results-container ${isMobile ? 'search-results-container--mobile' : ''}`}>
           {isLoading && (
-            <div className="search-skeleton-list">
-              {[1, 2, 3].map((index) => (
+            <div
+              className={
+                !isMobile && gridView
+                  ? 'search-skeleton-list search-skeleton-list_grid'
+                  : 'search-skeleton-list'
+              }
+            >
+              {(gridView && !isMobile ? [1, 2, 3, 4] : [1, 2, 3]).map((index) => (
                 <Card key={index} className="search-skeleton-card" size="l">
                   <div className="search-skeleton-image-wrapper">
-                    <Skeleton className="h-full w-full" />
+                    <div className="search-skeleton-image">
+                      <Skeleton style={{ height: '100%', width: '100%' }} />
+                    </div>
                   </div>
                   <div className="search-skeleton-content">
-                    <Skeleton className="h-6 w-3/4 mb-2" />
-                    <Skeleton className="h-4 w-1/2 mb-4" />
+                    <Skeleton style={{ height: 24, width: '75%' }} />
+                    <Skeleton style={{ height: 16, width: '50%' }} />
                     <div className="search-skeleton-footer">
-                      <Skeleton className="h-4 w-24" />
-                      <Skeleton className="h-8 w-16" />
+                      <Skeleton style={{ height: 16, width: 96 }} />
+                      <Skeleton style={{ height: 32, width: 64 }} />
                     </div>
                   </div>
                 </Card>
@@ -199,12 +209,17 @@ export default function SearchComponent({
           )}
 
           {!isLoading && searchResults.length > 0 && (
-            <div className="search-results-list">
-              <Text variant="subheader-1" className="search-results-count">
-                Найдено результатов: {searchResults.length}
+            <>
+              <Text variant="subheader-1" color="secondary" className="search-results-count">
+                {formatResultsCount(searchResults.length)}
               </Text>
-
-              <div className={!isMobile && gridView ? 'search-results-posts search-results-posts_grid' : 'search-results-posts'}>
+              <div
+                className={
+                  !isMobile && gridView
+                    ? 'search-results-posts search-results-posts_grid'
+                    : 'search-results-posts'
+                }
+              >
                 {searchResults.map((post, index) => (
                   <BlogPostCard
                     key={post.id}
@@ -217,7 +232,7 @@ export default function SearchComponent({
                   />
                 ))}
               </div>
-            </div>
+            </>
           )}
         </div>
       )}

@@ -3,6 +3,7 @@
   "blogPage.pageActions": "Действия блога",
   "blogPage.createPost": "Создать пост",
   "blogPage.searchPlaceholder": "Поиск по блогу",
+  "blogPage.searchResultsCount": "Найдено результатов: {count}",
   "blogPage.readButton": "Читать",
   "blogPage.filterAll": "Все посты",
   "blogPage.filterPublished": "Опубликованные",

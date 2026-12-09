@@ -76,6 +76,6 @@
 
 @media (max-width: 767px) {
   .uploader-page__main {
-    padding-top: calc(40px + var(--g-spacing-5));
+    padding-top: var(--g-spacing-5);
   }
 }
