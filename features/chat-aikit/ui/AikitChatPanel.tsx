@@ -14,6 +14,7 @@ import { useI18n } from "@/app/contexts/I18nContext";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { DrawerMenu } from "@/shared/ui/DrawerMenu";
 import { FileUploader, FileAttachment } from "@/app/components/chat/FileUploader";
+import { useOpenAiCredential } from "@/features/api-keys/model/useOpenAiCredential";
 import { getModelContextLength } from "@/lib/chatModels";
 import { toAikitMessages, toAikitChats, toChatStatus } from "../model/adapters";
 import { getContextUsage } from "../model/contextUsage";
@@ -42,6 +43,8 @@ export function AikitChatPanel({ chatId }: { chatId: string }) {
 
   const [attachedFiles, setAttachedFiles] = useState<FileAttachment[]>([]);
   const [useWidgetMode, setUseWidgetMode] = useState(false);
+  const {credential: personalOpenAi} = useOpenAiCredential();
+  const usingOpenAi = !!personalOpenAi && !useWidgetMode;
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const deleteDialogTitleId = useId();
@@ -60,9 +63,9 @@ export function AikitChatPanel({ chatId }: { chatId: string }) {
   const breadcrumbChatTitle = chatTitle.length > 100 ? `${chatTitle.slice(0, 97)}...` : chatTitle;
   const status = toChatStatus(isMessageSending, isAssistantTyping, !!error);
   const contextUsage = getContextUsage(messages);
-  const contextMaxTokens = getModelContextLength(selectedModel);
+  const contextMaxTokens = usingOpenAi ? personalOpenAi.contextTokens : getModelContextLength(selectedModel);
   const contextUsageText = [
-    `${t('chatView.contextUsage')}: ${contextUsage.tokens.toLocaleString()} / ${contextMaxTokens.toLocaleString()}`,
+    `${t('chatView.contextUsage')}: ${contextUsage.tokens.toLocaleString()}${contextMaxTokens ? ' / ' + contextMaxTokens.toLocaleString() : ''}`,
     contextUsage.isEstimate ? `(${t('chatView.contextUsageEstimate')})` : null,
   ].filter(Boolean).join(' ');
 
@@ -147,13 +150,13 @@ export function AikitChatPanel({ chatId }: { chatId: string }) {
       >
         <Icon data={Sliders} size={16} />
       </ActionButton>
-      <ContextIndicator
+      {contextMaxTokens && <ContextIndicator
         className="aikit-chat-panel__context"
         type="number"
         usedContext={contextUsage.tokens}
         maxContext={contextMaxTokens}
         tooltipContent={contextUsageText}
-      />
+      />}
     </div>
   );
 
@@ -161,6 +164,10 @@ export function AikitChatPanel({ chatId }: { chatId: string }) {
     <div className="aikit-chat-panel__settings">
       <div>
         <Text variant="body-1">{t('chatView.modelLabel')}</Text>
+        {usingOpenAi ? <div>
+          <Text variant="body-1">{personalOpenAi.model}</Text>
+          <Text as="p" variant="body-2" color="secondary">{t('chatView.personalOpenAiModel')}</Text>
+        </div> : <>
         <Text variant="body-2" color="secondary">{t('chatView.modelDescription')}</Text>
         <Select
           value={[selectedModel]}
@@ -173,6 +180,7 @@ export function AikitChatPanel({ chatId }: { chatId: string }) {
           size="m"
           width="max"
         />
+        </>}
       </div>
       <div>
         <Text variant="body-1">{t('chatView.systemPromptLabel')}</Text>

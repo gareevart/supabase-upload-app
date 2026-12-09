@@ -1,0 +1,75 @@
+import {createClient} from '@supabase/supabase-js';
+import type {DeepSeekMessage, DeepSeekUsage} from './deepseek';
+import {decryptOpenAiKey, openAiKeyConfig} from './openai-key-encryption';
+import {DEFAULT_OPENAI_CHAT_CONTEXT, DEFAULT_OPENAI_CHAT_MODEL, type OpenAiChatErrorCode} from './openai-chat-config';
+
+export const OPENAI_CREDENTIAL_TABLE = 'user_openai_keys';
+
+export function openAiCredentialDatabase() {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const token = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  return url && token ? createClient(url, token, {auth: {persistSession: false, autoRefreshToken: false}}) : null;
+}
+
+export function openAiModelConfig() {
+  const envModel = process.env.OPENAI_BYOK_MODEL;
+  const model = envModel && /^[A-Za-z0-9._:-]{1,128}$/.test(envModel) ? envModel : DEFAULT_OPENAI_CHAT_MODEL;
+  const envLimit = Number(process.env.OPENAI_BYOK_CONTEXT_TOKENS);
+  return {model, contextTokens: Number.isSafeInteger(envLimit) && envLimit > 0 ? envLimit :
+    model === DEFAULT_OPENAI_CHAT_MODEL ? DEFAULT_OPENAI_CHAT_CONTEXT : null};
+}
+
+export class OpenAiChatError extends Error {
+  constructor(readonly code: OpenAiChatErrorCode, readonly status: number) {
+    super(code);
+    this.name = 'OpenAiChatError';
+  }
+}
+
+export async function readPersonalOpenAiKey(owner: string): Promise<string | null> {
+  // Without explicit provisioning, do not query a table that may not exist yet.
+  if (!process.env.OPENAI_KEY_ENCRYPTION_SECRET) return null;
+  try {
+    const secret = openAiKeyConfig();
+    const db = openAiCredentialDatabase();
+    if (!secret || !db) throw new Error('not provisioned');
+    const {data, error} = await db.from(OPENAI_CREDENTIAL_TABLE).select('encrypted_key').eq('user_id', owner).maybeSingle();
+    if (error) throw new Error('credential read failed');
+    return data ? decryptOpenAiKey(data.encrypted_key, owner, secret) : null;
+  } catch {
+    // Never log ciphertext, credentials, or SQL/provider response bodies.
+    throw new OpenAiChatError('openaiCredentialUnavailable', 503);
+  }
+}
+
+export async function createPersonalOpenAiCompletion(key: string, messages: DeepSeekMessage[], requestSignal: AbortSignal):
+  Promise<{text: string; usage?: DeepSeekUsage; model: string}> {
+  const {model} = openAiModelConfig();
+  try {
+    const response = await fetch('https://api.openai.com/v1/chat/completions', {
+      method: 'POST', redirect: 'error', cache: 'no-store',
+      signal: AbortSignal.any([AbortSignal.timeout(60_000), requestSignal]),
+      headers: {'Content-Type': 'application/json', Authorization: 'Bearer ' + key},
+      body: JSON.stringify({model, messages, stream: false, store: false, max_completion_tokens: 4096}),
+    });
+    if (!response.ok) {
+      void response.body?.cancel().catch(() => {});
+      if (response.status === 401) throw new OpenAiChatError('openaiInvalidKey', 422);
+      if (response.status === 403 || response.status === 404) throw new OpenAiChatError('openaiModelAccess', 422);
+      if (response.status === 429) throw new OpenAiChatError('openaiQuota', 429);
+      throw new OpenAiChatError('openaiUnavailable', 502);
+    }
+    const result = await response.json();
+    const text = result?.choices?.[0]?.message?.content;
+    if (typeof text !== 'string' || !text.trim()) throw new OpenAiChatError('openaiEmptyResponse', 502);
+    const usage = result.usage;
+    return {text, model, usage: usage ? {
+      inputTextTokens: Number(usage.prompt_tokens) || 0,
+      completionTokens: Number(usage.completion_tokens) || 0,
+      totalTokens: Number(usage.total_tokens) || 0,
+    } : undefined};
+  } catch (error) {
+    if (error instanceof OpenAiChatError) throw error;
+    throw new OpenAiChatError('openaiUnavailable', 502);
+  }
+}
