@@ -109,3 +109,25 @@ it('fails closed if encryption config is absent', async () => {
   expect(verify).not.toHaveBeenCalled();
   expect(upsert).not.toHaveBeenCalled();
 });
+
+it('logs a malformed production encryption setting without exposing its value', async () => {
+  const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+  try {
+    process.env.OPENAI_KEY_ENCRYPTION_SECRET = 'test-only-invalid-encryption-value';
+    const result = await POST(request('POST', {key}));
+    expect(result.status).toBe(503);
+    expect(await result.json()).toEqual({code: 'unavailable'});
+    expect(warn).toHaveBeenCalledWith('[openai-key:import]', {step: 'encryption_secret_invalid'});
+    expect(verify).not.toHaveBeenCalled();
+  } finally { warn.mockRestore(); }
+});
+
+it('logs the write stage and a known database code without logging the database error or key', async () => {
+  const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+  try {
+    upsert.mockResolvedValue({error: {code: '42501', message: key, details: owner}});
+    expect((await POST(request('POST', {key}))).status).toBe(503);
+    expect(warn.mock.calls).toEqual([['[openai-key:import]', {step: 'database_write_failed', databaseCode: '42501'}]]);
+    expect(JSON.stringify(warn.mock.calls)).not.toContain(key);
+  } finally { warn.mockRestore(); }
+});
