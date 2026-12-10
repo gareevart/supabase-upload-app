@@ -17,6 +17,8 @@ type DrawerMenuProps = {
   /** Оставить место для bottom tab bar; overlay под навигацией (z-index) */
   reserveTabBar?: boolean;
   bottomOffset?: number;
+  /** Mirror when Gravity starts opening/closing, before the dismissal callback. */
+  onMotionOpenChange?: (open: boolean) => void;
 };
 
 export const DrawerMenu = ({
@@ -29,6 +31,7 @@ export const DrawerMenu = ({
   contentClassName = '',
   reserveTabBar = false,
   bottomOffset,
+  onMotionOpenChange,
 }: DrawerMenuProps) => {
   const sheetId = useId();
   const sheetDomId = sheetId.replace(/:/g, '');
@@ -71,6 +74,37 @@ export const DrawerMenu = ({
       sheetRoot?.style.removeProperty('--drawer-offset-bottom');
     };
   }, [open, bottomOffset, sheetSelector]);
+
+  useLayoutEffect(() => {
+    if (!open || !mounted || !onMotionOpenChange) return;
+
+    let frameId = 0;
+    let observer: MutationObserver | undefined;
+    const attach = () => {
+      const veil = document.querySelector<HTMLElement>(`${sheetSelector} .g-sheet__veil`);
+      if (!veil) {
+        frameId = window.requestAnimationFrame(attach);
+        return;
+      }
+
+      const sync = () => {
+        // Gravity updates the veil along with the panel, including built-in swipe
+        // and backdrop dismissal. Ignore intermediate drag opacity.
+        const opacity = veil.style.opacity;
+        if (opacity === '1' || opacity === '0') onMotionOpenChange(opacity === '1');
+      };
+      observer = new MutationObserver(sync);
+      observer.observe(veil, { attributes: true, attributeFilter: ['style'] });
+      sync();
+    };
+
+    attach();
+    return () => {
+      window.cancelAnimationFrame(frameId);
+      observer?.disconnect();
+      onMotionOpenChange(false);
+    };
+  }, [mounted, open, onMotionOpenChange, sheetSelector]);
 
   if (!mounted) {
     return null;

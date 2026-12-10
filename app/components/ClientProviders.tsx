@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { usePathname } from 'next/navigation';
 import { Analytics } from '@vercel/analytics/next';
@@ -139,6 +139,30 @@ function MobilePageTransition({ children }: { children: React.ReactNode }) {
   );
 }
 
+function AppFrame({ children }: { children: React.ReactNode }) {
+  const mainRef = useRef<HTMLElement>(null);
+  const [sheetInMotion, setSheetInMotion] = useState(false);
+
+  const prepareNavigationSheet = useCallback(() => {
+    const main = mainRef.current;
+    if (!main || getComputedStyle(main).transform !== 'none') return;
+
+    // Keep the visible viewport as the top edge when the document is scrolled.
+    main.style.setProperty('--navigation-sheet-viewport-top', `${Math.max(0, -main.getBoundingClientRect().top)}px`);
+  }, []);
+
+  return (
+    <>
+      <Navigation onSheetWillOpen={prepareNavigationSheet} onSheetMotionChange={setSheetInMotion} />
+      <main ref={mainRef} className="main-content py-6" data-navigation-sheet-pushed={sheetInMotion || undefined}>
+        <MobilePageTransition>{children}</MobilePageTransition>
+        <Analytics />
+        <SpeedInsights />
+      </main>
+    </>
+  );
+}
+
 export default function ClientProviders({ children }: { children: React.ReactNode }) {
   return (
     <QueryClientProvider client={queryClient}>
@@ -147,12 +171,7 @@ export default function ClientProviders({ children }: { children: React.ReactNod
           <ModelSelectionProvider>
             <I18nProvider>
               <ThemeManager>
-                <Navigation />
-                <main className="main-content py-6">
-                  <MobilePageTransition>{children}</MobilePageTransition>
-                  <Analytics />
-                  <SpeedInsights />
-                </main>
+                <AppFrame>{children}</AppFrame>
               </ThemeManager>
             </I18nProvider>
           </ModelSelectionProvider>

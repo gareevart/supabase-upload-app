@@ -66,7 +66,12 @@ const getActiveItemFromPath = (pathname: string): string =>
 
 export const EDITOR_MENU_EVENT = 'editor-menu-change';
 
-const Navigation: React.FC = () => {
+type NavigationProps = {
+  onSheetWillOpen: () => void;
+  onSheetMotionChange: (open: boolean) => void;
+};
+
+const Navigation: React.FC<NavigationProps> = ({ onSheetWillOpen, onSheetMotionChange }) => {
   const router = useRouter();
   const pathname = usePathname();
   const { t } = useI18n();
@@ -218,7 +223,8 @@ const Navigation: React.FC = () => {
 
   const toggleDrawer = () => {
     setIsWidgetsPanelOpen(false);
-    setIsDrawerOpen((prev) => !prev);
+    if (isMobileViewport && !isDrawerOpen) onSheetWillOpen();
+    setIsDrawerOpen(!isDrawerOpen);
   };
 
   const closeDrawer = () => {
@@ -680,7 +686,13 @@ const Navigation: React.FC = () => {
         aria-label="Close widgets panel"
       />
 
-      <DrawerMenu open={isDrawerOpen} onClose={closeDrawer} reserveTabBar>
+      <DrawerMenu
+        open={isDrawerOpen}
+        onClose={closeDrawer}
+        reserveTabBar={!isMobileViewport}
+        className="navigation-depth-sheet"
+        onMotionOpenChange={isMobileViewport ? onSheetMotionChange : undefined}
+      >
         {drawerNavItems.map((item) => (
           <NavigationItem
             key={item.id}

@@ -436,3 +436,82 @@ body.command-menu-open .navigation {
     animation: none;
   }
 }
+
+/* Only the mobile navigation Sheet participates; other Sheet instances keep
+   their existing motion and the panel itself stays in Gravity's portal. */
+@property --navigation-sheet-corner {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
+@media (max-width: 767px) {
+  body {
+    --navigation-sheet-enter: 280ms;
+    --navigation-sheet-exit: 220ms;
+    --navigation-sheet-ease: cubic-bezier(.32, .72, 0, 1);
+  }
+
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    background: #313237;
+    opacity: 0;
+    transition: opacity var(--navigation-sheet-exit) var(--navigation-sheet-ease);
+  }
+
+  body:has(.main-content[data-navigation-sheet-pushed])::before {
+    opacity: 1;
+    transition-duration: var(--navigation-sheet-enter);
+  }
+
+  .navigation-depth-sheet .g-sheet__veil {
+    background-color: rgb(0 0 0 / .25);
+  }
+
+  .navigation-depth-sheet .g-sheet__veil_with-transition,
+  .navigation-depth-sheet .g-sheet__sheet_with-transition {
+    transition-duration: var(--navigation-sheet-exit);
+    transition-timing-function: var(--navigation-sheet-ease);
+  }
+
+  body:has(.main-content[data-navigation-sheet-pushed]) .navigation-depth-sheet
+    :is(.g-sheet__veil_with-transition, .g-sheet__sheet_with-transition) {
+    transition-duration: var(--navigation-sheet-enter);
+  }
+}
+
+@media (max-width: 767px) and (prefers-reduced-motion: no-preference) {
+  .main-content {
+    transform-origin: center var(--navigation-sheet-viewport-top, 0px);
+    transition:
+      transform var(--navigation-sheet-exit) var(--navigation-sheet-ease),
+      --navigation-sheet-corner var(--navigation-sheet-exit) var(--navigation-sheet-ease);
+  }
+
+  body:has(.navigation-depth-sheet) .main-content {
+    background-color: var(--g-color-base-background);
+    clip-path: inset(var(--navigation-sheet-viewport-top, 0px) 0 0 round
+      var(--navigation-sheet-corner, 0px) var(--navigation-sheet-corner, 0px) 0 0);
+  }
+
+  .main-content[data-navigation-sheet-pushed] {
+    transform: translateY(5vw) scale(.9);
+    /* 26⅔ CSS px become 24 visible px at 90% scale. */
+    --navigation-sheet-corner: 26.666667px;
+    transition-duration: var(--navigation-sheet-enter);
+  }
+}
+
+@media (max-width: 767px) and (prefers-reduced-motion: reduce) {
+  body {
+    --navigation-sheet-enter: 100ms;
+    --navigation-sheet-exit: 100ms;
+  }
+
+  body::before {
+    display: none;
+  }
+}
