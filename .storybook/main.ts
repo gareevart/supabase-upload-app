@@ -37,10 +37,24 @@ const config: StorybookConfig = {
   ],
   addons: ['@storybook/addon-docs', '@storybook/addon-themes'],
   framework: '@storybook/react-vite',
+  // Keep Storybook standalone without copying Workspace Linux or the previous Storybook build.
+  staticDirs: [
+    'apple-touch-icon.png',
+    'favicon-16x16.png',
+    'favicon-32x32.png',
+    'file.svg',
+    'g-logo.svg',
+    'g-logo-halloween.svg',
+    'infra-logo.svg',
+    'logo-dark.svg',
+    'logo-light.svg',
+    'pumpkin_halloween-logo.svg',
+  ].map((file) => ({ from: `../public/${file}`, to: `/${file}` })),
   async viteFinal(config, { configType }) {
     const mode = configType === 'PRODUCTION' ? 'production' : 'development';
 
     return mergeConfig(config, {
+      publicDir: false,
       define: buildProcessEnvDefine(mode),
       css: {
         postcss: {

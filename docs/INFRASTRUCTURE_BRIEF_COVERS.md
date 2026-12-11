@@ -26,3 +26,12 @@ Do not add the Markdown file before the image and metadata. GitHub's create_blob
 The workflow sends the cover as a data URL in featured_image and sets show_featured_image=true. The site API uploads it to Vercel Blob and stores the /api/storage/file URL. The publisher verifies that the returned image URL is a site-hosted asset and serves image content. A post is created with its cover in the same API request. Existing posts without covers can receive one without creating a duplicate. Existing published posts with covers are left unchanged.
 
 Verify the workflow, public post, and public cover before reporting success. If generation fails, do not silently publish without a cover. Report the blocker and keep prepared work available for retry.
+
+## Deploying editorial changes
+
+GitHub Actions publishes briefs and cover updates independently from Vercel.
+The Vercel Ignored Build Step skips a production build on `main` only when all
+changes since Vercel's previous successful commit are under `content/briefs/`
+or `content/post-covers/`. If the previous commit is unavailable or application
+files also changed, Vercel builds normally. To force a manual build, uncheck
+**Use project's Ignore Build Step** when redeploying.
