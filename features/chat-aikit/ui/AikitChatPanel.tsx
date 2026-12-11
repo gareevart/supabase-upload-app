@@ -11,11 +11,14 @@ import { useChat } from "@/hooks/useChat";
 import { useChats } from "@/hooks/useChats";
 import { useModelSelection } from "@/app/contexts/ModelSelectionContext";
 import { useI18n } from "@/app/contexts/I18nContext";
+import { useAuth } from "@/app/contexts/AuthContext";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { DrawerMenu } from "@/shared/ui/DrawerMenu";
 import { FileUploader, FileAttachment } from "@/app/components/chat/FileUploader";
 import { useOpenAiCredential } from "@/features/api-keys/model/useOpenAiCredential";
 import { getModelContextLength } from "@/lib/chatModels";
+import { OPENAI_CHAT_MODELS } from "@/lib/openai-chat-config";
+import { useOpenAiChatModel } from "../model/useOpenAiChatModel";
 import { toAikitMessages, toAikitChats, toChatStatus } from "../model/adapters";
 import { getContextUsage } from "../model/contextUsage";
 import { widgetMessageRegistry } from "./WidgetMessagePart";
@@ -28,6 +31,7 @@ export function AikitChatPanel({ chatId }: { chatId: string }) {
   const initialPromptHandledRef = useRef(false);
   const isMobile = useIsMobile();
   const { t } = useI18n();
+  const { user } = useAuth();
 
   const {
     chat,
@@ -44,11 +48,13 @@ export function AikitChatPanel({ chatId }: { chatId: string }) {
   const [attachedFiles, setAttachedFiles] = useState<FileAttachment[]>([]);
   const [useWidgetMode, setUseWidgetMode] = useState(false);
   const {credential: personalOpenAi} = useOpenAiCredential();
+  const {model: openAiModel, loaded: openAiModelLoaded, saveModel: saveOpenAiModel} = useOpenAiChatModel(user?.id, chatId, personalOpenAi?.model);
   const usingOpenAi = !!personalOpenAi && !useWidgetMode;
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const deleteDialogTitleId = useId();
   const [systemPrompt, setSystemPrompt] = useState("");
+  const [draftOpenAiModel, setDraftOpenAiModel] = useState("");
 
   useEffect(() => {
     setSystemPrompt(chat?.system_prompt ?? "");
@@ -63,7 +69,9 @@ export function AikitChatPanel({ chatId }: { chatId: string }) {
   const breadcrumbChatTitle = chatTitle.length > 100 ? `${chatTitle.slice(0, 97)}...` : chatTitle;
   const status = toChatStatus(isMessageSending, isAssistantTyping, !!error);
   const contextUsage = getContextUsage(messages);
-  const contextMaxTokens = usingOpenAi ? personalOpenAi.contextTokens : getModelContextLength(selectedModel);
+  const contextMaxTokens = usingOpenAi
+    ? (!openAiModel || openAiModel === personalOpenAi.model ? personalOpenAi.contextTokens : null)
+    : getModelContextLength(selectedModel);
   const contextUsageText = [
     `${t('chatView.contextUsage')}: ${contextUsage.tokens.toLocaleString()}${contextMaxTokens ? ' / ' + contextMaxTokens.toLocaleString() : ''}`,
     contextUsage.isEstimate ? `(${t('chatView.contextUsageEstimate')})` : null,
@@ -71,24 +79,29 @@ export function AikitChatPanel({ chatId }: { chatId: string }) {
 
   const handleSendMessage = useCallback(
     async (data: TSubmitData) => {
-      await sendMessage.mutateAsync({
-        content: data.content,
-        attachments: attachedFiles.length > 0 ? attachedFiles : undefined,
-        useWidgetMode,
-      });
-      setAttachedFiles([]);
+      try {
+        await sendMessage.mutateAsync({
+          content: data.content,
+          attachments: attachedFiles.length > 0 ? attachedFiles : undefined,
+          useWidgetMode,
+          openAiModel,
+        });
+        setAttachedFiles([]);
+      } catch {
+        // useChat displays the error and refreshes the stored user message.
+      }
     },
-    [sendMessage, attachedFiles, useWidgetMode],
+    [sendMessage, attachedFiles, useWidgetMode, openAiModel],
   );
 
   useEffect(() => {
-    if (!chat || !initialPrompt || initialPromptHandledRef.current) return;
+    if (!chat || !initialPrompt || !openAiModelLoaded || initialPromptHandledRef.current) return;
 
     initialPromptHandledRef.current = true;
     void handleSendMessage({ content: initialPrompt } as TSubmitData).then(() => {
       router.replace(`/chat/${chatId}`, { scroll: false });
     });
-  }, [chat, chatId, handleSendMessage, initialPrompt, router]);
+  }, [chat, chatId, handleSendMessage, initialPrompt, openAiModelLoaded, router]);
 
   const handleSelectChat = useCallback(
     (c: ChatType) => router.push(`/chat/${c.id}`),
@@ -119,7 +132,14 @@ export function AikitChatPanel({ chatId }: { chatId: string }) {
 
   const handleSaveSettings = async () => {
     await updateSystemPrompt.mutateAsync(systemPrompt);
+    if (usingOpenAi && draftOpenAiModel) saveOpenAiModel(draftOpenAiModel);
     setSettingsOpen(false);
+  };
+
+  const handleOpenSettings = () => {
+    setSystemPrompt(chat?.system_prompt ?? "");
+    setDraftOpenAiModel(openAiModel ?? personalOpenAi?.model ?? "");
+    setSettingsOpen(true);
   };
 
   const footerTools = (
@@ -145,7 +165,7 @@ export function AikitChatPanel({ chatId }: { chatId: string }) {
       <ActionButton
         size="m"
         view="flat"
-        onClick={() => setSettingsOpen(true)}
+        onClick={handleOpenSettings}
         tooltipTitle={t('chatView.settingsTooltip')}
       >
         <Icon data={Sliders} size={16} />
@@ -165,7 +185,14 @@ export function AikitChatPanel({ chatId }: { chatId: string }) {
       <div>
         <Text variant="body-1">{t('chatView.modelLabel')}</Text>
         {usingOpenAi ? <div>
-          <Text variant="body-1">{personalOpenAi.model}</Text>
+          <Select
+            aria-label={t('chatView.modelLabel')}
+            value={[draftOpenAiModel || openAiModel || personalOpenAi.model]}
+            options={[...new Set([personalOpenAi.model, ...OPENAI_CHAT_MODELS])].map((model) => ({value: model, content: model}))}
+            onUpdate={(value) => {if (value[0]) setDraftOpenAiModel(value[0]);}}
+            size="m"
+            width="max"
+          />
           <Text as="p" variant="body-2" color="secondary">{t('chatView.personalOpenAiModel')}</Text>
         </div> : <>
         <Text variant="body-2" color="secondary">{t('chatView.modelDescription')}</Text>

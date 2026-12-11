@@ -65,10 +65,20 @@ it('uses only the signed-in user key and the server-configured OpenAI model for 
   expect(options.body).not.toContain(secretB);
 });
 
+it('uses the selected OpenAI model and rejects unsupported models before sending a request', async () => {
+  const response = await call('alice', {openAiModel: 'gpt-4.1-mini'});
+  expect((await response.json()).metadata).toEqual({provider: 'openai', model: 'gpt-4.1-mini'});
+  expect(JSON.parse(network.mock.calls[0][1].body).model).toBe('gpt-4.1-mini');
+
+  const invalid = await call('alice', {openAiModel: 'unsupported-model'});
+  expect(invalid.status).toBe(400);
+  expect(network).toHaveBeenCalledTimes(1);
+});
+
 it('uses DeepSeek for a user without a personal key and keeps widgets on the existing path', async () => {
   const response = await call('no-key');
   expect((await response.json()).metadata.provider).toBe('deepseek');
-  await call('alice', {widgetMode:true});
+  await call('alice', {widgetMode:true, openAiModel:'gpt-4.1-mini'});
   expect(eq).toHaveBeenCalledTimes(1);
   for (const [url, options] of network.mock.calls) {
     expect(url).toBe('https://api.deepseek.com/chat/completions');
@@ -85,6 +95,7 @@ it('does not silently switch providers or expose upstream errors when the user k
 });
 
 it('does not forward another user key if a ciphertext is attached to the wrong account', async () => {
+  const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
   eq.mockReturnValue({maybeSingle: async () => ({
     data: {encrypted_key: encryptOpenAiKey(secretB, 'bob', openAiKeyConfig()!)}, error:null,
   })});
@@ -92,6 +103,18 @@ it('does not forward another user key if a ciphertext is attached to the wrong a
   expect(response.status).toBe(503);
   expect(await response.json()).toEqual({errorCode:'openaiCredentialUnavailable'});
   expect(network).not.toHaveBeenCalled();
+  expect(warn).toHaveBeenCalledWith('[openai-key:read]', {step: 'decrypt'});
+  warn.mockRestore();
+});
+
+it('logs the failure stage without exposing database errors or credentials', async () => {
+  const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+  eq.mockReturnValue({maybeSingle: async () => ({data: null, error: {message: secretA}})});
+  const response = await call('alice');
+  expect(response.status).toBe(503);
+  expect(warn).toHaveBeenCalledWith('[openai-key:read]', {step: 'database_read'});
+  expect(JSON.stringify(warn.mock.calls)).not.toContain(secretA);
+  warn.mockRestore();
 });
 
 it('never reads a provider key for an unauthenticated request', async () => {

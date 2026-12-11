@@ -29,22 +29,26 @@ export class OpenAiChatError extends Error {
 export async function readPersonalOpenAiKey(owner: string): Promise<string | null> {
   // Without explicit provisioning, do not query a table that may not exist yet.
   if (!process.env.OPENAI_KEY_ENCRYPTION_SECRET) return null;
+  let step: 'configuration' | 'database_read' | 'decrypt' = 'configuration';
   try {
     const secret = openAiKeyConfig();
     const db = openAiCredentialDatabase();
     if (!secret || !db) throw new Error('not provisioned');
+    step = 'database_read';
     const {data, error} = await db.from(OPENAI_CREDENTIAL_TABLE).select('encrypted_key').eq('user_id', owner).maybeSingle();
     if (error) throw new Error('credential read failed');
+    step = 'decrypt';
     return data ? decryptOpenAiKey(data.encrypted_key, owner, secret) : null;
   } catch {
     // Never log ciphertext, credentials, or SQL/provider response bodies.
+    console.warn('[openai-key:read]', {step});
     throw new OpenAiChatError('openaiCredentialUnavailable', 503);
   }
 }
 
-export async function createPersonalOpenAiCompletion(key: string, messages: DeepSeekMessage[], requestSignal: AbortSignal):
+export async function createPersonalOpenAiCompletion(key: string, messages: DeepSeekMessage[], requestSignal: AbortSignal, selectedModel?: string):
   Promise<{text: string; usage?: DeepSeekUsage; model: string}> {
-  const {model} = openAiModelConfig();
+  const model = selectedModel ?? openAiModelConfig().model;
   try {
     const response = await fetch('https://api.openai.com/v1/chat/completions', {
       method: 'POST', redirect: 'error', cache: 'no-store',

@@ -42,6 +42,7 @@ const DOCS_URL = 'https://github.com/gareevart/supabase-upload-app/blob/main/doc
 
 interface TableApiKey extends TableDataItem {
   id: string;
+  type: 'access' | 'openai';
   name: string;
   key_prefix: string;
   status: string;
@@ -174,6 +175,7 @@ export function ApiKeysPanel({
 
   const tableData: TableApiKey[] = apiKeys.map((apiKey) => ({
     id: apiKey.id,
+    type: 'access',
     name: apiKey.name,
     key_prefix: apiKey.key_prefix,
     status: apiKey.is_active
@@ -185,6 +187,18 @@ export function ApiKeysPanel({
       : t('apiKeysPanel.date.never'),
     actions: apiKey.id,
   }));
+  if (openAiCredential) {
+    tableData.push({
+      id: 'openai',
+      type: 'openai',
+      name: 'OpenAI',
+      key_prefix: `•••• ${openAiCredential.suffix}`,
+      status: t(openAiCredential.verified ? 'apiKeysPanel.status.verified' : 'apiKeysPanel.status.unverified'),
+      created_at: '—',
+      last_used_at: '—',
+      actions: 'openai',
+    });
+  }
 
   const columns: TableColumnConfig<TableApiKey>[] = [
     {
@@ -194,12 +208,18 @@ export function ApiKeysPanel({
       template: (item) => <Text variant="body-1">{item.name}</Text>,
     },
     {
+      id: 'type',
+      name: t('apiKeysPanel.column.type'),
+      width: 120,
+      template: (item) => <Text variant="body-1">{item.type === 'openai' ? 'OpenAI' : t('apiKeysPanel.type.access')}</Text>,
+    },
+    {
       id: 'key_prefix',
       name: t('apiKeysPanel.column.key'),
       width: 180,
       template: (item) => (
         <Text variant="body-1" className="api-keys-panel__key-prefix">
-          {item.key_prefix}...
+          {item.key_prefix}{item.type === 'access' ? '...' : ''}
         </Text>
       ),
     },
@@ -208,12 +228,19 @@ export function ApiKeysPanel({
       name: t('apiKeysPanel.column.status'),
       width: 100,
       template: (item) => (
-        <Label
-          theme={item.status === t('apiKeysPanel.status.active') ? 'success' : 'normal'}
-          size="s"
-        >
-          {item.status}
-        </Label>
+        <span className="api-keys-panel__status">
+          <Label
+            theme={item.type === 'openai'
+              ? (openAiCredential?.verified ? 'success' : 'warning')
+              : (item.status === t('apiKeysPanel.status.active') ? 'success' : 'normal')}
+            size="s"
+          >
+            {item.status}
+          </Label>
+          {item.type === 'openai' && <HelpMark>
+            <Text variant="body-1">{t('apiKeysPanel.openai.active')} {t(openAiCredential?.verified ? 'apiKeysPanel.openai.verified' : 'apiKeysPanel.openai.unverified')}</Text>
+          </HelpMark>}
+        </span>
       ),
     },
     {
@@ -242,6 +269,13 @@ export function ApiKeysPanel({
       width: 50,
       sticky: 'end',
       template: (item) => {
+        if (item.type === 'openai') {
+          if (!onRemoveOpenAiKey) return null;
+          return <DropdownMenu
+            items={[{action: () => void removeOpenAiKey(), text: t('apiKeysPanel.action.delete'), iconStart: <Icon data={TrashBin} size={16} />, theme: 'danger'}]}
+            switcher={<Button view="flat" size="s" loading={removingOpenAiKey} aria-label={t('apiKeysPanel.openai.actions')}><Icon data={Ellipsis} size={16} /></Button>}
+          />;
+        }
         const apiKey = apiKeys.find((key) => key.id === item.actions);
         if (!apiKey || !onToggleStatus || !onDelete) {
           return null;
@@ -451,27 +485,14 @@ export function ApiKeysPanel({
             </div>
           ) : (
             <>
-              {apiKeys.length > 0 && <Table
+              <div className="api-keys-panel__table-container"><Table
                 data={tableData}
                 columns={columns}
                 verticalAlign="middle"
                 edgePadding={false}
                 className="api-keys-panel__table"
-              />}
-              {openAiCredential && <div className="api-keys-panel__provider">
-                <div className="api-keys-panel__modal-field">
-                  <Text variant="subheader-1">OpenAI</Text>
-                  <Text variant="body-1" color="secondary">•••• {openAiCredential.suffix}</Text>
-                  <Text variant="body-1" color="secondary">{t('apiKeysPanel.openai.active')}</Text>
-                  <Text variant="caption-2" color="secondary">
-                    {t(openAiCredential.verified ? 'apiKeysPanel.openai.verified' : 'apiKeysPanel.openai.unverified')}
-                  </Text>
-                  {removeError && <Text color="danger" role="alert">{t('apiKeysPanel.openai.removeFailed')}</Text>}
-                </div>
-                <Button view="outlined-danger" size="s" loading={removingOpenAiKey} onClick={() => void removeOpenAiKey()}>
-                  {t('apiKeysPanel.action.delete')}
-                </Button>
-              </div>}
+              /></div>
+              {removeError && <Text color="danger" role="alert">{t('apiKeysPanel.openai.removeFailed')}</Text>}
               <Button
                 view="normal"
                 size="l"

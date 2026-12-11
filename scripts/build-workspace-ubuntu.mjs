@@ -114,7 +114,7 @@ try {
   ].join('\n'));
   const output = join(temp, 'ubuntu.erofs');
   // Uncompressed EROFS avoids the kernel's LZ4/vmap limitation. Browser boot reads ranges.
-  run(mkfs, ['--all-root', '-T1788827040', '-U861272b7-8838-44ca-b135-2bc337b683e3', output, root]);
+  run(mkfs, ['-b4096', '--all-root', '-T1788827040', '-U861272b7-8838-44ca-b135-2bc337b683e3', output, root]);
   await labelImage(output);
   await mkdir(dirname(image), {recursive: true});
   await copyFile(output, image + '.new');

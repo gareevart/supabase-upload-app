@@ -128,13 +128,13 @@
   }
 }
 
-.api-keys-panel__provider {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
+.api-keys-panel__table-container {
+  min-width: 0;
+  overflow-x: auto;
+}
+
+.api-keys-panel__status {
+  display: inline-flex;
   align-items: center;
-  gap: 8px 16px;
-  padding: 12px;
-  border: 1px solid var(--g-color-line-generic);
-  border-radius: 8px;
+  gap: var(--g-spacing-1);
 }
