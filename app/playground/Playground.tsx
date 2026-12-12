@@ -597,7 +597,7 @@ export default function Playground({ linuxPreviewEnabled = true, browserLinuxEna
   }
 
   return (
-    <div className={styles.shell} data-mobile-pane={visibleMobilePane} data-mode={mode} data-has-preview={canViewPreview} data-empty={mode === 'files' && !activeFile}>
+    <div className={styles.shell} data-mobile-pane={visibleMobilePane} data-mode={mode}>
       <h1 className={styles.a11yHeading}>{msg('title')}</h1>
       <PageActionBar
         ariaLabel={msg('actions')}
@@ -617,22 +617,16 @@ export default function Playground({ linuxPreviewEnabled = true, browserLinuxEna
         </div>
         <div className={styles.mobilePanels} role="group" aria-label={msg('mobilePanels')}>
           {mode === 'files' && (
-            <Button view="flat" size="l" selected={visibleMobilePane === 'editor'} aria-pressed={visibleMobilePane === 'editor'}
-              aria-label={msg('mobileCode')} onClick={() => setMobilePane('editor')}>
-              <Button.Icon className={styles.mobilePanelIcon}><Icon data={Code} size={17} /></Button.Icon><span className={styles.mobilePanelLabel}>{msg('mobileCode')}</span>
-            </Button>
+            <MobilePaneButton icon={Code} label={msg('mobileCode')} active={visibleMobilePane === 'editor'}
+              onClick={() => setMobilePane('editor')} />
           )}
-          <Button view="flat" size="l" selected={visibleMobilePane === 'files'} aria-pressed={visibleMobilePane === 'files'}
-            aria-label={msg(mode === 'files' ? 'mobileFiles' : 'repo')} onClick={() => setMobilePane('files')}>
-            <Button.Icon className={styles.mobilePanelIcon}><Icon data={FolderOpen} size={17} /></Button.Icon><span className={styles.mobilePanelLabel}>{msg(mode === 'files' ? 'mobileFiles' : 'repo')}</span>
-          </Button>
-          <Button view="flat" size="l" selected={visibleMobilePane === 'terminal'} aria-pressed={visibleMobilePane === 'terminal'}
-            aria-label={msg('mobileTerminal')} onClick={() => { setMobilePane('terminal'); setShowTerminal(true); }}>
-            <Button.Icon className={styles.mobilePanelIcon}><Icon data={Terminal} size={17} /></Button.Icon><span className={styles.mobilePanelLabel}>{msg('terminal')}</span>
-          </Button>
+          <MobilePaneButton icon={FolderOpen} label={msg(mode === 'files' ? 'mobileFiles' : 'repo')}
+            active={visibleMobilePane === 'files'} onClick={() => setMobilePane('files')} />
+          <MobilePaneButton icon={Terminal} label={msg('mobileTerminal')} active={visibleMobilePane === 'terminal'}
+            onClick={() => { setMobilePane('terminal'); setShowTerminal(true); }} />
           {canViewPreview && (
-            <Button view="flat" size="l" selected={visibleMobilePane === 'preview'} aria-pressed={visibleMobilePane === 'preview'}
-              aria-label={msg('preview')} onClick={() => setMobilePane('preview')}><Icon data={Eye} size={17} /></Button>
+            <MobilePaneButton icon={Eye} label={msg('preview')} active={visibleMobilePane === 'preview'}
+              onClick={() => setMobilePane('preview')} />
           )}
         </div>
         <div className={styles.toolbarActions}>
@@ -649,8 +643,8 @@ export default function Playground({ linuxPreviewEnabled = true, browserLinuxEna
               </div>
               {renderBudget(mobileBudgetTitleId)}
             </div>}>
-            <Button className={styles.mobileMore} size="l" view="flat" aria-label={msg('moreOptions')}>
-              <Icon data={Ellipsis} size={19} />
+            <Button className={styles.mobileMore} size="m" view="flat" aria-label={msg('moreOptions')}>
+              <Button.Icon><Icon data={Ellipsis} size={18} /></Button.Icon>
             </Button>
           </Popover>
           {mode === 'files' && canRun === 'html' && !preview && (
@@ -658,20 +652,22 @@ export default function Playground({ linuxPreviewEnabled = true, browserLinuxEna
           )}
           {preview ? (
             <Button className={styles.primaryAction} view="outlined" size="m" loading={busy} aria-label={msg('stopPreview')} onClick={() => void stop()}>
-              <Icon data={Square} size={14} /> <span className={styles.desktopActionText}>{msg('stopPreview')}</span>
+              <Button.Icon><Icon data={Square} size={16} /></Button.Icon>
+              <span className={styles.desktopActionText}>{msg('stopPreview')}</span>
               <span className={styles.mobileActionText}>{msg('mobileStop')}</span>
             </Button>
           ) : (mode === 'github' || activeFile) ? (
             <ActionTooltip title={runLabel} hotkey="mod+enter">
               <Button className={styles.primaryAction} view="action" size="m" aria-label={runLabel} disabled={runDisabled} loading={busy} onClick={() => void run()}>
-                <Icon data={PlayFill} size={14} />
+                <Button.Icon><Icon data={PlayFill} size={16} /></Button.Icon>
                 <span className={styles.desktopActionText}>{msg(mode === 'github' ? 'importAndRunShort' : 'run')}</span>
                 <span className={styles.mobileActionText}>{msg('run')}</span>
               </Button>
             </ActionTooltip>
           ) : visibleMobilePane === 'terminal' && (
             <Button className={styles.mobileNewFile} size="m" view="action" disabled={workspaceLocked} onClick={openNewFile}>
-              <Icon className={styles.mobileNewFileIcon} data={FilePlus} size={16} /> {msg('newFile')}
+              <Button.Icon className={styles.mobileNewFileIcon}><Icon data={FilePlus} size={16} /></Button.Icon>
+              {msg('newFile')}
             </Button>
           )}
         </div>
@@ -920,6 +916,18 @@ export default function Playground({ linuxPreviewEnabled = true, browserLinuxEna
       </Dialog>
     </div>
   );
+}
+
+function MobilePaneButton({ icon, label, active, onClick }: {
+  icon: React.ComponentProps<typeof Icon>['data'];
+  label: string;
+  active: boolean;
+  onClick: () => void;
+}) {
+  return <Button className={styles.mobilePaneButton} view="flat" size="m" selected={active}
+    aria-label={label} title={label} onClick={onClick}>
+    <Button.Icon><Icon data={icon} size={18} /></Button.Icon>
+  </Button>;
 }
 
 function TreeAction({ icon, label, disabled, action }: {

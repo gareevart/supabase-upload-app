@@ -169,21 +169,44 @@
 @media (max-width: 767px) {
   .shell { min-height: 16rem; }
   .activityTools, .desktopBudget, .htmlNotice, .editArea > .tabs, .desktopActionText { display: none; }
-  .activity { flex-wrap: nowrap; gap: 4px; padding: 3px 8px; }
-  .mobilePanels, .toolbarActions { display: flex; flex-wrap: nowrap; align-items: center; gap: 2px; }
-  .mobileMore, .mobileActionText, .toolbarActions .mobileNewFile { display: inline-flex; }
-  /* Let Gravity size the button internals and the outer box together. */
-  .mobilePanels button, .toolbarActions .mobileMore, .toolbarActions .primaryAction, .toolbarActions .mobileNewFile {
-    --g-button-height: 36px;
-    min-width: 44px;
+  .activity {
+    --workspace-control-height: 44px;
+    --workspace-pane-size: 40px;
+    flex-wrap: nowrap;
+    gap: 4px;
+    padding: 4px 8px;
   }
-  .mobilePanels button::after, .toolbarActions .mobileMore::after, .toolbarActions .primaryAction::after,
-  .toolbarActions .mobileNewFile::after {
-    inset-block: -4px;
+  .mobilePanels, .toolbarActions { display: flex; flex-wrap: nowrap; align-items: center; }
+  .mobilePanels {
+    flex: none;
+    padding: 2px;
+    border-radius: 10px;
+    background: var(--g-color-base-generic);
   }
-  .mobilePanels button { --g-button-padding: 6px; --g-button-font-size: 13px; }
-  .toolbarActions .mobileNewFile { --g-button-padding: 8px; --g-button-font-size: 13px; }
-  .mobilePanels .mobilePanelIcon { display: none; }
+  .mobilePanels .mobilePaneButton {
+    --g-button-height: var(--workspace-pane-size);
+    --g-button-padding: 0px;
+    --g-button-border-radius: 8px;
+    flex: 0 0 var(--workspace-pane-size);
+    min-width: var(--workspace-pane-size);
+  }
+  .mobilePanels .mobilePaneButton:not([aria-pressed='true']) { --g-button-text-color: var(--g-color-text-secondary); }
+  .toolbarActions { gap: 4px; }
+  .mobileMore, .toolbarActions .mobileNewFile { display: inline-flex; }
+  .mobileActionText { display: inline; }
+  .toolbarActions .mobileMore, .toolbarActions .primaryAction, .toolbarActions .mobileNewFile {
+    --g-button-height: var(--workspace-control-height);
+    --g-button-border-radius: 10px;
+    min-width: var(--workspace-control-height);
+    flex: none;
+    align-items: center;
+  }
+  .toolbarActions .primaryAction, .toolbarActions .mobileNewFile {
+    --g-button-padding: 10px;
+    --g-button-font-size: 13px;
+    --g-button-icon-space: 16px;
+    --g-button-icon-offset: 6px;
+  }
   .mobileMenu { width: min(296px, calc(100vw - 24px)); }
   .mobileMenu .budgetPopover { width: auto; }
   .mobileSource { padding: 12px 16px; display: grid; gap: 8px; border-bottom: 1px solid var(--g-color-line-generic); }
@@ -240,15 +263,7 @@
   .mobileNewFileIcon { display: none; }
 }
 
-@media (max-width: 370px) {
-  .mobilePanels .mobilePanelLabel { display: none; }
-  .mobilePanels .mobilePanelIcon { display: inline-block; }
-}
-
-/* Leave room for the primary action in the preview and empty terminal. */
 @media (max-width: 460px) {
-  .shell:is([data-has-preview='true'], [data-empty='true'][data-mobile-pane='terminal']) .mobilePanels .mobilePanelLabel { display: none; }
-  .shell:is([data-has-preview='true'], [data-empty='true'][data-mobile-pane='terminal']) .mobilePanels .mobilePanelIcon { display: inline-block; }
   .browserControls .nodeLongLabel, .browserControls .clipboardLabel { display: none; }
   .browserControls .nodeShortLabel { display: inline; }
 }
