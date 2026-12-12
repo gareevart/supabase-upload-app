@@ -1,5 +1,11 @@
-import {createKernel, fetchRoutes, opfsAvailable} from './runtime/web.mjs';
+import {createKernel, fetchRoutes, MemoryFs, opfsAvailable} from './runtime/web.mjs';
 
+import {createProjectFs, editProject, projectSnapshot, validProjectPath} from './project-fs.mjs';
+
+const projectRoot = '/workspace';
+let project, visibleProject, publishTimer, running;
+let acknowledged = 0;
+let lastEditorChange = 0;
 const npmHost = 'npm.workspace.test';
 const ubuntuHost = 'ubuntu.workspace.test';
 const nodeHost = 'node.workspace.test';
@@ -66,7 +72,15 @@ function packageFetch(request, kind) {
   }).catch(() => new Response(null, {status: 502}));
 }
 
-async function start() {
+function publishProject(error) {
+  clearTimeout(publishTimer);
+  publishTimer = undefined;
+  if (!project) return;
+  visibleProject = projectSnapshot(project, visibleProject);
+  say('project', {snapshot: visibleProject, acknowledged, error});
+}
+
+async function start(seed) {
   try {
     if (typeof WebAssembly.Suspending !== 'function' || typeof WebAssembly.promising !== 'function') {
       say('unsupported');
@@ -75,7 +89,13 @@ async function start() {
     controller = new AbortController();
     const runtime = new URL('./runtime/', import.meta.url);
     const opfs = await opfsAvailable();
+    visibleProject = seed;
+    project = createProjectFs(MemoryFs, seed);
+    project.onChange(() => {
+      if (publishTimer === undefined && !stopping) publishTimer = setTimeout(publishProject, 175);
+    });
     vm = await createKernel({
+      mounts: {[projectRoot]: project},
       kernel: new URL('unkernel.wasm', runtime).href,
       distro: new URL('ubuntu.erofs', runtime).href,
       disks: [{kind: 'data', template: 'bundled', backend: opfs ? 'opfs' : 'idb', name: 'gareev-workspace-ubuntu', size: 768 * 1024 ** 2}],
@@ -89,7 +109,10 @@ async function start() {
     });
     if (stopping) return await stop();
     void vm.exited.then(result => {
-      if (!stopping) result.kind === 'halt' ? say('closed', true) : failure(new Error('Linux exited: ' + result.kind));
+      if (stopping) return;
+      publishProject();
+      if (result.kind === 'halt') say('closed', true);
+      else failure(new Error('Linux exited: ' + result.kind));
     });
     const identity = await vm.exec('/bin/cat', ['/etc/os-release'], {
       user: 'root', signal: controller.signal, maxBuffer: 4096,
@@ -97,8 +120,7 @@ async function start() {
     if (identity.exitCode !== 0 || !/^ID=ubuntu$/m.test(identity.stdout)) {
       throw new Error('The Ubuntu guest did not boot.');
     }
-    // The data disk is intentionally separate from Workspace editor files.
-    pty = await vm.spawn('/bin/bash', ['--noprofile', '--norc', '-i'], {...terminalSize, user: 'root', signal: controller.signal, env: {
+    pty = await vm.spawn('/bin/bash', ['--noprofile', '--norc', '-i'], {...terminalSize, user: 'root', cwd: projectRoot, signal: controller.signal, env: {
       PATH: '/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:/run/kw/bin:/root/.local/bin',
       PS1: 'ubuntu:\\w# ',
       npm_config_registry: 'http://' + npmHost + '/',
@@ -106,11 +128,12 @@ async function start() {
       npm_config_replace_registry_host: 'always',
     }});
     if (stopping) { await pty.close(); return; }
+    publishProject();
     say('ready', opfs ? 'OPFS' : 'IndexedDB');
     await pty.output.pipeTo(new WritableStream({write(bytes) {
       self.postMessage({type: 'output', detail: bytes});
     }}));
-    if (!stopping) say('shell-ended');
+    if (!stopping) { publishProject(); say('shell-ended'); }
   } catch (error) {
     if (!stopping) {
       await vm?.stop().catch(() => {});
@@ -152,6 +175,7 @@ async function installNode() {
 }
 
 async function stop() {
+  publishProject();
   stopping = true;
   controller?.abort();
   const current = vm;
@@ -167,8 +191,37 @@ async function stop() {
   }
 }
 
+async function runFile(entry) {
+  if (!vm || !project || stopping || running || !validProjectPath(entry) ||
+      project.stat('/' + entry)?.type !== 'file') return;
+  const interpreter = /\.py$/i.test(entry) ? 'python3' : /\.[cm]?[jt]s$/i.test(entry) ? 'node' : null;
+  if (!interpreter) return;
+  const path = projectRoot + '/' + entry;
+  const cwd = path.slice(0, path.lastIndexOf('/'));
+  running = true;
+  say('run-state', true);
+  say('output-text', '\r\n$ ' + interpreter + ' ' + entry + '\r\n');
+  try {
+    // Upstream 9p name/size metadata may be cached for up to a second.
+    while (Date.now() - lastEditorChange < 1100 && !stopping) {
+      await new Promise(resolve => setTimeout(resolve, 1100 - (Date.now() - lastEditorChange)));
+    }
+    if (!vm || stopping) return;
+    const result = await vm.exec('/bin/sh', ['-c', 'exec "$@"', 'workspace-run', interpreter, path], {
+      cwd, user: 'root', env: {PATH: '/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin'},
+      signal: AbortSignal.any([controller.signal, AbortSignal.timeout(60_000)]), maxBuffer: 128 * 1024,
+    });
+    say('output-text', (result.stdout + result.stderr).replace(/\r?\n/g, '\r\n') + '\r\n[exit ' + result.exitCode + ']\r\n');
+  } catch (error) {
+    if (!stopping) say('output-text', '\r\n' + String(error) + '\r\n');
+  } finally {
+    running = false;
+    say('run-state', false);
+  }
+}
+
 self.onmessage = ({data}) => {
-  if (data.type === 'start' && !controller) void start();
+  if (data.type === 'start' && !controller) void start(data.project);
   if (data.type === 'input' && pty && !stopping && typeof data.value === 'string' &&
       data.value.length <= 32768 && pendingInput < 64) {
     pendingInput += 1;
@@ -179,7 +232,20 @@ self.onmessage = ({data}) => {
     terminalSize = {cols: data.cols, rows: data.rows};
     if (pty && !stopping) pty.resize(data.cols, data.rows);
   }
+  if (data.type === 'edit-project' && project && !stopping) {
+    acknowledged = data.id;
+    try {
+      editProject(project, data.edit);
+      lastEditorChange = Date.now();
+      if (data.edit.kind === 'mkdir') visibleProject.folders.push(data.edit.path);
+      if (data.edit.kind === 'write' && data.edit.before === null) visibleProject.files.push({name: data.edit.path});
+      publishProject();
+    } catch (error) {
+      publishProject(String(error.message || error));
+    }
+  }
+  if (data.type === 'run-file') void runFile(data.entry);
   if (data.type === 'install-node') void installNode();
-  if (data.type === 'sync' && vm && !stopping) void vm.sync().catch(() => {});
+  if (data.type === 'sync' && vm && !stopping) { publishProject(); void vm.sync().catch(() => {}); }
   if (data.type === 'stop' && !stopping) void stop();
 };

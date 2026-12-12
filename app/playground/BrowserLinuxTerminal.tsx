@@ -1,8 +1,10 @@
 'use client';
 
-import {useEffect, useRef, useState} from 'react';
+import {useEffect, useRef, useState, type MutableRefObject} from 'react';
 import {Button, Text} from '@gravity-ui/uikit';
 import type {Terminal} from '@xterm/xterm';
+import {parseWorkspaceDraft, type Workspace} from '@/lib/playground/workspace';
+import type {BrowserProject} from './browser-project';
 import type {MessageKey} from './messages';
 import TerminalClipboard from './TerminalClipboard';
 import styles from './playground.module.css';
@@ -12,7 +14,16 @@ type Msg = (key: MessageKey) => string;
 type WorkerMessage = {type: string; detail?: unknown};
 const defaultSize = {cols: 80, rows: 24};
 
-export default function BrowserLinuxTerminal({msg}: {msg: Msg}) {
+export default function BrowserLinuxTerminal({
+  msg, workspace, onSync, onPhase, onRunning, projectControl,
+}: {
+  msg: Msg;
+  workspace: Workspace;
+  onSync: (next: Workspace) => boolean;
+  onPhase: (phase: Progress) => void;
+  onRunning: (running: boolean) => void;
+  projectControl: MutableRefObject<BrowserProject | null>;
+}) {
   const mount = useRef<HTMLDivElement>(null);
   const worker = useRef<Worker>();
   const terminal = useRef<Terminal>();
@@ -23,18 +34,29 @@ export default function BrowserLinuxTerminal({msg}: {msg: Msg}) {
   const [install, setInstall] = useState<'idle' | 'working' | 'done' | 'failed'>('idle');
   const [diskError, setDiskError] = useState(false);
   const [detail, setDetail] = useState('');
+  const lastEdit = useRef(0);
+  const pending = useRef<{id: number; draft: Workspace}[]>([]);
+  const callbacks = useRef({workspace, onSync, onPhase, onRunning});
+  callbacks.current = {workspace, onSync, onPhase, onRunning};
+  const [limited, setLimited] = useState(false);
+  const [saveError, setSaveError] = useState(false);
+  const [recovery, setRecovery] = useState<Workspace | null>(null);
   const [disk, setDisk] = useState('');
 
   function go(next: Progress) {
     lifecycle.current = next;
-    if (mounted.current) setPhase(next);
+    if (mounted.current) {
+      setPhase(next);
+      callbacks.current.onPhase(next);
+      if (next !== 'ready') callbacks.current.onRunning(false);
+    }
   }
 
   function shutdown(render = true) {
     const active = worker.current;
     if (!active || lifecycle.current === 'stopping') return;
-    lifecycle.current = 'stopping';
-    if (render) setPhase('stopping');
+    if (render) go('stopping');
+    else lifecycle.current = 'stopping';
     active.postMessage({type: 'stop'});
     stopTimer.current = window.setTimeout(() => {
       if (worker.current !== active) return;
@@ -101,6 +123,10 @@ export default function BrowserLinuxTerminal({msg}: {msg: Msg}) {
       return;
     }
     go('starting');
+    lastEdit.current = 0;
+    pending.current = [];
+    setLimited(false);
+    setSaveError(false);
     setDetail('');
     setDisk('');
     setInstall('idle');
@@ -130,6 +156,27 @@ export default function BrowserLinuxTerminal({msg}: {msg: Msg}) {
           return;
         }
         if (!mounted.current) return;
+        if (type === 'project' && value && typeof value === 'object') {
+          const {snapshot, acknowledged, error} = value as {
+            snapshot: Pick<Workspace, 'files' | 'folders'> & {limited?: boolean};
+            acknowledged: number;
+            error?: string;
+          };
+          const latest = callbacks.current.workspace.entry;
+          const entry = snapshot.files.some(file => file.name === latest) ? latest : snapshot.files[0]?.name ?? '';
+          const next = parseWorkspaceDraft({...snapshot, entry});
+          if (!next) return;
+          if (error) {
+            const draft = pending.current.find(item => item.id === acknowledged)?.draft;
+            if (draft) setRecovery(draft);
+          }
+          pending.current = pending.current.filter(item => item.id > acknowledged);
+          if (!pending.current.length) {
+            setLimited(!!snapshot.limited);
+            setSaveError(!callbacks.current.onSync(next));
+          }
+        }
+        if (type === 'run-state') callbacks.current.onRunning(value === true);
         if (type === 'output' && value instanceof Uint8Array) terminal.current?.write(value);
         if (type === 'output-text' && typeof value === 'string') terminal.current?.write(value);
         if (type === 'ready') {
@@ -154,7 +201,18 @@ export default function BrowserLinuxTerminal({msg}: {msg: Msg}) {
         }
       };
       active.onerror = () => { end(); go('failed'); };
-      active.postMessage({type: 'start'});
+      projectControl.current = {
+        edit(edit, draft) {
+          if (lifecycle.current !== 'ready' || worker.current !== active) return;
+          const id = ++lastEdit.current;
+          pending.current.push({id, draft});
+          active.postMessage({type: 'edit-project', id, edit});
+        },
+        run(entry) {
+          if (lifecycle.current === 'ready' && worker.current === active) active.postMessage({type: 'run-file', entry});
+        },
+      };
+      active.postMessage({type: 'start', project: callbacks.current.workspace});
     } catch { go('failed'); }
   }
 
@@ -177,6 +235,19 @@ export default function BrowserLinuxTerminal({msg}: {msg: Msg}) {
       {phase === 'failed' && <Text role="alert" color="danger">{msg('browserLinuxFailed')}{detail ? ': ' + detail : ''}</Text>}
       {install === 'failed' && phase === 'ready' && <Text role="alert" color="danger">{msg('browserLinuxInstallFailed')}</Text>}
       {diskError && <Text role="alert" color="danger">{msg('browserLinuxDiskError')}</Text>}
+      {limited && <Text role="status" color="secondary">{msg('browserProjectLimit')}</Text>}
+      {saveError && <Text role="alert" color="danger">{msg('browserProjectSave')}</Text>}
+      {recovery && <>
+        <Text role="alert" color="danger">{msg('browserProjectConflict')}</Text>
+        <Button size="s" onClick={() => {
+          const url = URL.createObjectURL(new Blob([JSON.stringify(recovery, null, 2)], {type: 'application/json'}));
+          const link = document.createElement('a');
+          link.href = url;
+          link.download = 'workspace-editor-draft.json';
+          link.click();
+          window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
+        }}>{msg('browserProjectDownload')}</Button>
+      </>}
       {phase === 'idle' && <Text variant="caption-2" color="secondary">{msg('browserLinuxHint')}</Text>}
     </div>
     {(phase === 'starting' || phase === 'ready' || phase === 'stopping' || phase === 'failed') &&

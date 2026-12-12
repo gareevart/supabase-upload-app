@@ -153,7 +153,7 @@
   "playground.browserLinuxNodeReady": "Node.js и npm готовы",
   "playground.browserLinuxInstallFailed": "Установка не удалась. Посмотрите вывод терминала и попробуйте снова.",
   "playground.browserLinuxDiskError": "Браузер не подтвердил последнее сохранение диска.",
-  "playground.browserLinuxHint": "Эксперимент. Файлы хранятся на отдельном диске в браузере. Сеть доступна только для публичных пакетов Ubuntu и npm.",
+  "playground.browserLinuxHint": "Ubuntu открывается в /workspace. Это та же папка, что и в редакторе. Сеть доступна для публичных пакетов Ubuntu и npm.",
   "playground.linuxHint": "Одна сессия Bash до 10 минут. Для Vite выполни npm run dev -- --host 0.0.0.0 и открой порт 5173. Ссылка на предпросмотр общедоступна. Не добавляй секреты.",
   "playground.linuxStart": "Запустить Bash",
   "playground.linuxReconnect": "Переподключить Bash",
@@ -188,5 +188,9 @@
   "playground.terminalCopyBlocked": "Выбери «Копировать» в системном меню выделения.",
   "playground.terminalPasteTooLarge": "Вставь более короткий текст, не больше 16 КБ.",
   "playground.terminalPasteOneLine": "Эта программа не поддерживает безопасную вставку нескольких строк. Вставляй по одной.",
-  "playground.terminalClipboardClose": "Закрыть"
+  "playground.terminalClipboardClose": "Закрыть",
+  "playground.browserProjectLimit": "В дереве видны поддерживаемые текстовые файлы: до 100 файлов и 1 МБ. Остальные файлы доступны в Linux.",
+  "playground.browserProjectSave": "Не удалось сохранить черновик в браузере.",
+  "playground.browserProjectConflict": "Тот же файл или папка изменились в Linux. Черновик редактора можно скачать.",
+  "playground.browserProjectDownload": "Скачать черновик редактора"
 }

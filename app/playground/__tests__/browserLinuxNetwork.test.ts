@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 
 const workerSource = readFileSync('public/workspace-linux/worker.mjs', 'utf8')
-  .replace(/^import .*?;\r?\n/, '')
+  .replace(/^import .*?;\r?\n/gm, '')
   .replaceAll('import.meta.url', '"https://preview.example/workspace-linux/worker.mjs"');
 
 function openWorker() {

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
 import dynamic from 'next/dynamic';
+import {structuralEdit, type BrowserProject, type ProjectEdit} from './browser-project';
 import CodeEditor from './CodeEditor';
 import GravitySetupForm from './GravitySetupForm';
 import { workspaceChanges, type LinuxChange } from '@/lib/playground/linux-workspace-sync';
@@ -71,6 +72,9 @@ export default function Playground({ linuxPreviewEnabled = true, browserLinuxEna
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [mode, setMode] = useState<'files' | 'github'>('files');
   const [workspace, setWorkspace] = useState<Workspace>(DEFAULT_WORKSPACE);
+  const persistentBrowserDraft = useRef(false);
+  const workspaceRef = useRef(workspace);
+  workspaceRef.current = workspace;
   const [newFileName, setNewFileName] = useState('');
   const [fileError, setFileError] = useState<MessageKey | null>(null);
   const [nameAction, setNameAction] = useState<NameAction | null>(null);
@@ -83,6 +87,11 @@ export default function Playground({ linuxPreviewEnabled = true, browserLinuxEna
   const [showTerminal, setShowTerminal] = useState(true);
   const [linuxMode, setLinuxMode] = useState(false);
   const [browserLinuxMode, setBrowserLinuxMode] = useState(false);
+  const [browserPhase, setBrowserPhase] = useState('idle');
+  const [browserRunning, setBrowserRunning] = useState(false);
+  const browserProject = useRef<BrowserProject | null>(null);
+  const browserReady = browserLinuxMode && browserPhase === 'ready';
+  const browserActive = browserLinuxMode && ['starting', 'ready', 'stopping'].includes(browserPhase);
   const [linuxActive, setLinuxActive] = useState(false);
   const [linuxClosing, setLinuxClosing] = useState(false);
   const linuxEditQueue = useRef<((changes: LinuxChange[]) => void) | null>(null);
@@ -107,10 +116,11 @@ export default function Playground({ linuxPreviewEnabled = true, browserLinuxEna
   const [budgetStatus, setBudgetStatus] = useState<'loading' | 'ready' | 'unavailable'>('loading');
   const [budgetRefresh, refreshBudget] = useState(0);
   const refreshLinuxBudget = useCallback(() => refreshBudget((version) => version + 1), []);
-  const workspaceLocked = busy || linuxClosing;
+  const workspaceLocked = busy || linuxClosing || (browserActive && !browserReady);
   const htmlPreview = preview?.source === 'html' ? preview : null;
   const activeFile = workspace.files.find((file) => file.name === workspace.entry);
   const canRun = activeFile && runnableKind(activeFile.name);
+  const runInBrowser = mode === 'files' && browserLinuxMode && (canRun === 'node' || canRun === 'python');
   const npmRun = canRun === 'node' && workspace.files.some(({ name }) =>
     leafName(name) === 'package-lock.json' && (!parentPath(name) || includesPath(parentPath(name), workspace.entry)));
   const target: WorkspaceNode | null = selectedFolder !== null
@@ -129,10 +139,13 @@ export default function Playground({ linuxPreviewEnabled = true, browserLinuxEna
 
   useEffect(() => {
     if (linuxPreviewEnabled && lastLinuxSession()) { setLinuxMode(true); setLinuxActive(true); }
-    const draft = cached<Workspace & { expires: number }>(DRAFT);
-    if (draft && draft.expires > Date.now()) {
+    const draft = cached<Workspace & { expires?: number }>(DRAFT);
+    if (draft && (draft.expires === undefined || draft.expires > Date.now())) {
       const restored = parseWorkspaceDraft(draft); // Drafts can be edited even above the run limit.
-      if (restored) setWorkspace(restored);
+      if (restored) {
+        persistentBrowserDraft.current = draft.expires === undefined;
+        setWorkspace(restored);
+      }
     } else {
       cache(DRAFT, null);
       const legacy = cached<{ code: string; expires: number }>(LEGACY_DRAFT);
@@ -219,11 +232,14 @@ export default function Playground({ linuxPreviewEnabled = true, browserLinuxEna
     setPreviewError(null);
   }
 
-  function updateWorkspace(next: Workspace, fromLinux = false) {
+  function updateWorkspace(next: Workspace, fromLinux = false, projectEdit?: ProjectEdit) {
+    if (!fromLinux && browserReady && projectEdit) browserProject.current?.edit(projectEdit, next);
+    workspaceRef.current = next;
     if (!fromLinux && linuxActive) linuxEditQueue.current?.(workspaceChanges(workspace, next));
     if (terminalCwd && !next.folders.includes(terminalCwd)) setTerminalCwd('');
     setWorkspace(next);
-    return cache(DRAFT, { ...next, expires: Date.now() + DRAFT_TTL });
+    if (browserLinuxMode) persistentBrowserDraft.current = true;
+    return cache(DRAFT, persistentBrowserDraft.current ? next : { ...next, expires: Date.now() + DRAFT_TTL });
   }
 
   function setFolderOpen(path: string, open: boolean) {
@@ -257,7 +273,10 @@ export default function Playground({ linuxPreviewEnabled = true, browserLinuxEna
 
     const kind = nameAction.kind === 'rename' ? nameAction.node.kind : nameAction.kind;
     if (nameAction.kind === 'file') setMobilePane('editor');
-    updateWorkspace(result.workspace);
+    updateWorkspace(result.workspace, false, nameAction.kind === 'rename'
+      ? structuralEdit(workspace, nameAction.node, result.path)
+      : nameAction.kind === 'folder' ? {kind: 'mkdir', path: result.path}
+        : {kind: 'write', path: result.path, before: null, content: ''});
     setSelectedFolder(kind === 'folder' ? result.path : null);
     if (nameAction.kind === 'rename' && nameAction.node.kind === 'folder') {
       const oldPath = nameAction.node.path;
@@ -271,7 +290,7 @@ export default function Playground({ linuxPreviewEnabled = true, browserLinuxEna
     if (workspaceLocked) return 'invalidDestination' as const;
     const result = relocateWorkspaceNode(workspace, node, parent, leafName(node.path));
     if ('error' in result) return result.error;
-    updateWorkspace(result.workspace);
+    updateWorkspace(result.workspace, false, structuralEdit(workspace, node, result.path));
     setSelectedFolder(node.kind === 'folder' ? result.path : null);
     if (node.kind === 'folder') {
       setCollapsed((previous) => previous.filter((folder) => !includesPath(node.path, folder)));
@@ -297,7 +316,7 @@ export default function Playground({ linuxPreviewEnabled = true, browserLinuxEna
 
   function confirmDelete() {
     if (!pendingDelete || workspaceLocked) return;
-    updateWorkspace(removeWorkspaceNode(workspace, pendingDelete));
+    updateWorkspace(removeWorkspaceNode(workspace, pendingDelete), false, structuralEdit(workspace, pendingDelete));
     if (pendingDelete.kind === 'folder') {
       setCollapsed((previous) => previous.filter((folder) => !includesPath(pendingDelete.path, folder)));
       setSelectedFolder(parentPath(pendingDelete.path));
@@ -307,6 +326,13 @@ export default function Playground({ linuxPreviewEnabled = true, browserLinuxEna
 
   async function run(event?: FormEvent) {
     event?.preventDefault();
+    if (runInBrowser) {
+      if (!browserReady || browserRunning || workspaceLocked || preview) return;
+      setShowTerminal(true);
+      setMobilePane('terminal');
+      browserProject.current?.run(workspaceRef.current.entry);
+      return;
+    }
     if (workspaceLocked || linuxActive || preview || gravitySetup || budgetBlocked || (mode === 'files' && (!canRun || tooLarge))) return;
     setBusy(true);
     if (canRun !== 'html' || mode === 'github') setMobilePane('terminal');
@@ -465,7 +491,7 @@ export default function Playground({ linuxPreviewEnabled = true, browserLinuxEna
     }
   }
 
-  const runDisabled = workspaceLocked || linuxActive || !!gravitySetup || budgetBlocked || (mode === 'files' ? tooLarge || !canRun : !repo.trim());
+  const runDisabled = runInBrowser ? !browserReady || browserRunning || workspaceLocked || !!preview : workspaceLocked || linuxActive || !!gravitySetup || budgetBlocked || (mode === 'files' ? tooLarge || !canRun : !repo.trim());
   const runLabel = mode === 'github' ? msg('importAndRun') : canRun ? msg('runFile', { name: activeFile.name }) : msg(activeFile ? 'notRunnable' : 'runUnselected');
   const runtime = budget ? msg('runtime', {
     hours: Math.floor(budget.remainingSeconds / 3600),
@@ -496,13 +522,17 @@ export default function Playground({ linuxPreviewEnabled = true, browserLinuxEna
   function updateFile(content: string) {
     if (!activeFile || workspaceLocked) return;
     recordCodeEdit();
-    updateWorkspace({ ...workspace, files: workspace.files.map((file) =>
-      file.name === activeFile.name ? { ...file, content } : file) });
+    const current = workspaceRef.current;
+    const before = current.files.find(file => file.name === activeFile.name)?.content;
+    if (before === undefined || before === content) return;
+    updateWorkspace({ ...current, files: current.files.map((file) =>
+      file.name === activeFile.name ? { ...file, content } : file) }, false,
+      {kind: 'write', path: activeFile.name, before, content});
   }
 
   function importLinuxWorkspace(next: Workspace) {
-    const keepEntry = next.files.some((file) => file.name === workspace.entry);
-    const entry = keepEntry ? workspace.entry : next.entry;
+    const keepEntry = next.files.some((file) => file.name === workspaceRef.current.entry);
+    const entry = keepEntry ? workspaceRef.current.entry : next.entry;
     const saved = updateWorkspace({ ...next, entry }, true);
     setSelectedFolder((folder) => folder && !next.folders.includes(folder) ? null : folder);
     if (!keepEntry) reveal(entry);
@@ -510,10 +540,10 @@ export default function Playground({ linuxPreviewEnabled = true, browserLinuxEna
   }
 
   function renderSource() {
-    return <SegmentedRadioGroup size="m" value={mode} disabled={workspaceLocked || linuxActive || !!preview || !!gravitySetup}
+    return <SegmentedRadioGroup size="m" value={mode} disabled={workspaceLocked || linuxActive || browserActive || !!preview || !!gravitySetup}
       onUpdate={(value) => {
         setMode(value);
-        if (value === 'github') setLinuxMode(false);
+        if (value === 'github') { setLinuxMode(false); setBrowserLinuxMode(false); }
         setMobilePane(value === 'github' ? 'files' : 'editor');
         setMobileMenuOpen(false);
       }} aria-label={msg('source')}
@@ -762,14 +792,14 @@ export default function Playground({ linuxPreviewEnabled = true, browserLinuxEna
                 </TabPanel>
               )}
             </div>
-            {(showTerminal || linuxMode || mobilePane === 'terminal') && (
+            {(showTerminal || linuxMode || browserLinuxMode || mobilePane === 'terminal') && (
               <section id="playground-terminal" className={styles.terminalPanel} aria-label={msg('terminal')}
                 aria-busy={busy} hidden={!showTerminal && mobilePane !== 'terminal'}>
                 <div className={styles.terminalHead}>
                   <Text as="h2" variant="caption-2">{msg('terminal')}</Text>
                   <div className={styles.terminalActions}>
                     {mode === 'files' && browserLinuxEnabled && !linuxMode &&
-                      <Button view="flat" size="s" selected={browserLinuxMode} disabled={busy || !!preview || !!gravitySetup || linuxActive}
+                      <Button view="flat" size="s" selected={browserLinuxMode} disabled={busy || !!preview || !!gravitySetup || linuxActive || browserActive}
                         onClick={() => setBrowserLinuxMode(value => !value)}>{msg(browserLinuxMode ? 'linuxQuick' : 'browserLinux')}</Button>}
                     {mode === 'files' && linuxPreviewEnabled && !browserLinuxMode && <Button view="flat" size="s" disabled={busy || !!preview || !!gravitySetup || linuxActive}
                       onClick={() => setLinuxMode((value) => !value)}>{msg(linuxMode ? 'linuxQuick' : 'linuxTerminal')}</Button>}
@@ -780,7 +810,8 @@ export default function Playground({ linuxPreviewEnabled = true, browserLinuxEna
                       onClick={clearTerminal}>{msg('clear')}</Button>}
                   </div>
                 </div>
-                {browserLinuxMode && mode === 'files' ? <BrowserLinuxTerminal msg={msg} /> : linuxMode ? (
+                {browserLinuxMode && mode === 'files' ? <BrowserLinuxTerminal msg={msg} workspace={workspace}
+                  onSync={importLinuxWorkspace} onPhase={setBrowserPhase} onRunning={setBrowserRunning} projectControl={browserProject} /> : linuxMode ? (
                   <LinuxTerminal workspace={workspace} published={!!linuxPort} blocked={!!(terminalBudgetBlocked || preview || busy || tooLarge)}
                     msg={msg} onActive={setLinuxActive} onClosing={setLinuxClosing} editQueue={linuxEditQueue} onSync={importLinuxWorkspace} onPort={setLinuxPort} onBudget={refreshLinuxBudget} />
                 ) : gravitySetup ? (

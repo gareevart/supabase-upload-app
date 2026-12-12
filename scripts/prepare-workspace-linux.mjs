@@ -8,10 +8,13 @@ import {dirname, join} from 'node:path';
 if (process.env.VERCEL_ENV === 'production' && process.env.WORKSPACE_BROWSER_LINUX !== '1') process.exit(0);
 
 const require = createRequire(import.meta.url);
-const version = '0.3.0-261202-b033dc7';
+const version = '0.3.0-261211-8c60aa6';
 const out = new URL('../public/workspace-linux/runtime/', import.meta.url);
+if (Number(process.versions.node.split('.')[0]) === 24 && Number(process.versions.node.split('.')[1]) < 20) {
+  throw new Error('Workspace Linux requires Node.js 24.20 or later.');
+}
 const installed = require('unkernel/package.json');
-if (installed.version !== version) throw new Error('Update the pinned Alpine image when upgrading unkernel.');
+if (installed.version !== version) throw new Error('Unexpected Workspace Unkernel version.');
 const dist = join(dirname(require.resolve('unkernel/package.json')), 'dist');
 await mkdir(out, {recursive: true});
 for (const name of ['web.mjs', 'unkernel.wasm']) await copyFile(join(dist, name), new URL(name, out));
