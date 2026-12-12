@@ -1,7 +1,8 @@
 'use client';
 
 import {useEffect, useRef, useState, type MutableRefObject} from 'react';
-import {Button, Text} from '@gravity-ui/uikit';
+import {Button, Icon, Text} from '@gravity-ui/uikit';
+import {ArrowDownToLine, Check} from '@gravity-ui/icons';
 import type {Terminal} from '@xterm/xterm';
 import {parseWorkspaceDraft, type Workspace} from '@/lib/playground/workspace';
 import type {BrowserProject} from './browser-project';
@@ -221,18 +222,21 @@ export default function BrowserLinuxTerminal({
   }
 
   return <div className={styles.linuxTerminal}>
-    <div className={styles.linuxSetup}>
+    <div className={`${styles.linuxSetup} ${styles.browserControls}`}>
       {(phase === 'idle' || phase === 'failed') &&
         <Button size="s" view="action" onClick={start}>{msg('browserLinuxStart')}</Button>}
       {(phase === 'starting' || phase === 'stopping') &&
         <Text role="status">{msg(phase === 'starting' ? 'browserLinuxStarting' : 'browserLinuxStopping')}</Text>}
       {phase === 'ready' && <>
         <Button size="s" view="outlined" disabled={install === 'done'} loading={install === 'working'}
+          aria-label={msg(install === 'done' ? 'browserLinuxNodeReady' : 'browserLinuxInstall')}
           onClick={() => {setInstall('working'); worker.current?.postMessage({type: 'install-node'}); }}>
-          {msg(install === 'done' ? 'browserLinuxNodeReady' : 'browserLinuxInstall')}
+          <Icon data={install === 'done' ? Check : ArrowDownToLine} size={14} />
+          <span className={styles.nodeLongLabel}>{msg(install === 'done' ? 'browserLinuxNodeReady' : 'browserLinuxInstall')}</span>
+          <span className={styles.nodeShortLabel} aria-hidden="true">Node.js</span>
         </Button>
         <Button size="s" onClick={() => shutdown()}>{msg('linuxStop')}</Button>
-        <Text variant="caption-2" color="secondary">{disk}</Text>
+        <Text className={styles.diskInfo} variant="caption-2" color="secondary">{disk}</Text>
         <TerminalClipboard getTerminal={() => terminal.current} enabled={phase === 'ready'} msg={msg} />
       </>}
       {phase === 'unsupported' && <Text role="status">{msg('browserLinuxUnsupported')}</Text>}

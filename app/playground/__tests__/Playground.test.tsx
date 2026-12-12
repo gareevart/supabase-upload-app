@@ -27,6 +27,9 @@ beforeEach(() => {
     addListener: jest.fn(), removeListener: jest.fn(), dispatchEvent: jest.fn(),
   }) });
   sessionStorage.clear();
+  sessionStorage.setItem('gareev-playground-files-v2', JSON.stringify({
+    entry: 'main.js', files: [{name: 'main.js', content: 'console.log("Existing draft");'}], folders: [],
+  }));
   localStorage.clear();
   jest.clearAllMocks();
   (playgroundFetch as jest.Mock).mockReset();
@@ -628,5 +631,27 @@ it('opens Browser Linux without a click when enabled and restores the existing e
   // JSDOM has no JSPI runtime. Reaching this state proves the terminal
   // checked for support on mount, without pressing Start or selecting a mode.
   expect(await screen.findByText('This browser cannot run Ubuntu (WebAssembly JSPI is required).')).toBeInTheDocument();
-  expect(screen.getByRole('button', {name: 'Quick commands'})).toBeEnabled();
+  expect(screen.getByRole('textbox', {name: 'saved.txt'})).toBeEnabled();
+  fireEvent.click(screen.getByRole('button', {name: 'Use quick commands'}));
+  expect(screen.getByRole('textbox', {name: 'Terminal command'})).toBeEnabled();
+  expect(screen.getByRole('textbox', {name: 'saved.txt'})).toHaveValue('saved before boot');
+});
+
+it('opens a clean Workspace with no starter or disabled Run, then keeps the first file after reload', () => {
+  sessionStorage.clear();
+  const view = render(<Playground />, {wrapper: Providers});
+  expect(screen.getByText('Workspace is empty')).toBeInTheDocument();
+  expect(within(screen.getByRole('tree')).queryByRole('treeitem')).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', {name: 'Run file'})).not.toBeInTheDocument();
+
+  fireEvent.click(within(screen.getByRole('complementary', {name: 'Explorer'})).getByRole('button', {name: 'New file'}));
+  fireEvent.change(screen.getByRole('textbox', {name: 'New filename'}), {target: {value: 'first.js'}});
+  fireEvent.click(screen.getByRole('button', {name: 'Create'}));
+  fireEvent.change(screen.getByRole('textbox', {name: 'first.js'}), {target: {value: 'console.log(1)'}});
+  expect(screen.getByRole('button', {name: 'Run first.js'})).toBeEnabled();
+  view.unmount();
+
+  render(<Playground />, {wrapper: Providers});
+  expect(screen.getByRole('textbox', {name: 'first.js'})).toHaveValue('console.log(1)');
+  expect(within(screen.getByRole('tree')).getAllByRole('treeitem')).toHaveLength(1);
 });

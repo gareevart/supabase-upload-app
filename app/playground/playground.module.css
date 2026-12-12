@@ -37,6 +37,7 @@
   min-width: 0;
   box-sizing: border-box;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto auto minmax(0, 1fr) auto;
   height: calc(100dvh - 2 * var(--playground-gutter) - var(--playground-nav-space));
   min-height: 30rem;
@@ -155,9 +156,12 @@
 .linuxViewport[data-active="false"] { position: absolute; pointer-events: none; width: 1px; height: 1px; visibility: hidden; }
 .linuxViewport :global(.xterm) { width: 100%; height: 100%; }
 
-.mobilePanels, .mobileMore, .mobileFile, .mobileHtmlNotice, .mobileActionText { display: none; }
+.mobilePanels, .mobileMore, .mobileFile, .mobileHtmlNotice, .mobileActionText, .mobileNewFile, .nodeShortLabel { display: none; }
 
 @media (min-width: 768px) {
+  .editArea > .tabs { grid-row: 1; }
+  .editArea > .canvas { grid-row: 2; }
+  .editArea > .terminalPanel { grid-row: 3; }
   .workbench[data-explorer='false'] > .explorer,
   .editArea[data-terminal='false'] > .terminalPanel { display: none; }
 }
@@ -167,16 +171,18 @@
   .activityTools, .desktopBudget, .htmlNotice, .editArea > .tabs, .desktopActionText { display: none; }
   .activity { flex-wrap: nowrap; gap: 4px; padding: 3px 8px; }
   .mobilePanels, .toolbarActions { display: flex; flex-wrap: nowrap; align-items: center; gap: 2px; }
-  .mobileMore, .mobileActionText { display: inline-flex; }
+  .mobileMore, .mobileActionText, .toolbarActions .mobileNewFile { display: inline-flex; }
   /* Let Gravity size the button internals and the outer box together. */
-  .mobilePanels button, .toolbarActions .mobileMore, .toolbarActions .primaryAction {
+  .mobilePanels button, .toolbarActions .mobileMore, .toolbarActions .primaryAction, .toolbarActions .mobileNewFile {
     --g-button-height: 36px;
     min-width: 44px;
   }
-  .mobilePanels button::after, .toolbarActions .mobileMore::after, .toolbarActions .primaryAction::after {
+  .mobilePanels button::after, .toolbarActions .mobileMore::after, .toolbarActions .primaryAction::after,
+  .toolbarActions .mobileNewFile::after {
     inset-block: -4px;
   }
   .mobilePanels button { --g-button-padding: 6px; --g-button-font-size: 13px; }
+  .toolbarActions .mobileNewFile { --g-button-padding: 8px; --g-button-font-size: 13px; }
   .mobilePanels .mobilePanelIcon { display: none; }
   .mobileMenu { width: min(296px, calc(100vw - 24px)); }
   .mobileMenu .budgetPopover { width: auto; }
@@ -188,8 +194,11 @@
   .shell[data-mobile-pane='files'] .explorer { display: block; }
   .shell[data-mobile-pane='files'] .editArea { display: none; }
   .sideHeading { min-height: 46px; padding-inline: 8px; }
-  .files [role='treeitem'], .fileActions button, .createFile button, .treeLocation button { min-height: 44px; }
+  .files [role='treeitem'] { height: 44px; }
+  .fileActions button, .createFile button, .treeLocation button { --g-button-height: 44px; }
   .fileActions button { min-width: 44px; }
+  .createFile { gap: 8px; align-items: center; }
+  .createFile :global(.g-text-input) { --g-text-input-height: 44px; }
 
   .editArea[data-terminal] { grid-template-rows: auto auto minmax(0, 1fr); }
   .mobileFile {
@@ -213,7 +222,13 @@
   .shell[data-mobile-pane='terminal'] .editArea { grid-template-rows: minmax(0, 1fr); }
   .shell[data-mobile-pane='terminal'] .editArea > :not(.terminalPanel) { display: none; }
   .shell[data-mobile-pane='terminal'] .terminalPanel { display: grid; border-top: 0; }
-  .terminalForm button { min-height: 44px; }
+  .terminalForm button { --g-button-height: 44px; }
+  .terminalPanel[data-browser-active='true'] { grid-template-rows: minmax(0, 1fr); }
+  .terminalPanel[data-browser-active='true'] > .terminalHead { display: none; }
+  .browserControls { gap: 4px; padding: 4px 8px; border-bottom: 1px solid var(--line); }
+  .browserControls button { --g-button-height: 40px; min-width: 44px; }
+  .browserControls .diskInfo { display: none; }
+  .browserControls > [role='status'], .browserControls > [role='alert'] { flex-basis: 100%; }
 
   .statusbar { display: none; }
   .statusbar[data-size-limit='true'] { display: flex; }
@@ -221,15 +236,21 @@
   .statusbar[data-size-limit='true'] > div:first-child > :not([role='alert']) { display: none; }
 }
 
+@media (max-width: 350px) {
+  .mobileNewFileIcon { display: none; }
+}
+
 @media (max-width: 370px) {
   .mobilePanels .mobilePanelLabel { display: none; }
   .mobilePanels .mobilePanelIcon { display: inline-block; }
 }
 
-/* The preview adds another button; keep Stop visible even on narrow phones. */
+/* Leave room for the primary action in the preview and empty terminal. */
 @media (max-width: 460px) {
-  .shell[data-has-preview='true'] .mobilePanels .mobilePanelLabel { display: none; }
-  .shell[data-has-preview='true'] .mobilePanels .mobilePanelIcon { display: inline-block; }
+  .shell:is([data-has-preview='true'], [data-empty='true'][data-mobile-pane='terminal']) .mobilePanels .mobilePanelLabel { display: none; }
+  .shell:is([data-has-preview='true'], [data-empty='true'][data-mobile-pane='terminal']) .mobilePanels .mobilePanelIcon { display: inline-block; }
+  .browserControls .nodeLongLabel, .browserControls .clipboardLabel { display: none; }
+  .browserControls .nodeShortLabel { display: inline; }
 }
 
 .terminalClipboard {

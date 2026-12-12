@@ -15,7 +15,9 @@ also has a pinned SHA-256 and downloads on demand.
 ## Try it
 
 1. Open `/projects/workspace`. Ubuntu starts without a click. **Start Ubuntu**
-   remains available after **Stop** or a failed boot.
+   remains available after **Stop** or a failed boot. A new Workspace starts
+   with an empty project; existing drafts are restored. Create the first file
+   from the file tree or directly in the terminal.
 2. Run `cat /etc/os-release` to see Ubuntu, or `apt --version`.
 3. Select **Install Node.js and npm**, then try `node -v`, `npm -v` or
    `npm create @gravity-ui`. The first install downloads about 58 MB.
