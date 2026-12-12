@@ -106,8 +106,8 @@ async function prepareCodex(guest) {
     ['/run/gareev-workspace-codex.bashrc', codexShellRc],
     ['/run/gareev-workspace-install-node.sh', nodeInstaller],
   ]) {
-    const result = await guest.exec('/bin/sh', ['-ec', 'umask 077; cat > "$1"', 'workspace-runtime', path], {
-      user: 'root', stdin: contents, signal: controller.signal, maxBuffer: 4096,
+    const result = await guest.exec('/bin/sh', ['-ec', 'umask 077; cat > "$1"; test -s "$1"', 'workspace-runtime', path], {
+      user: 'root', input: contents, signal: controller.signal, maxBuffer: 4096,
     });
     if (result.exitCode !== 0) return false;
   }
@@ -182,7 +182,8 @@ async function start(seed) {
     }
     let codexReady = false;
     try { codexReady = await prepareCodex(vm); }
-    catch { boot.append('[Workspace] Codex launcher could not be initialized.\n'); }
+    catch { /* keep Ubuntu usable if the optional launcher fails */ }
+    if (!codexReady) boot.append('[Workspace] Codex launcher could not be initialized.\n');
     if (stopping) return;
     const shellArgs = codexReady ? ['--noprofile', '--rcfile', '/run/gareev-workspace-codex.bashrc', '-i']
       : ['--noprofile', '--norc', '-i'];
