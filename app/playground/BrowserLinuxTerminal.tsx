@@ -1,9 +1,10 @@
 'use client';
 
-import {useEffect, useRef, useState, type MutableRefObject} from 'react';
-import {Button, Icon, Text} from '@gravity-ui/uikit';
+import {useEffect, useId, useRef, useState, type MutableRefObject} from 'react';
+import {Button, Dialog, Icon, Text} from '@gravity-ui/uikit';
 import {ArrowDownToLine, Check} from '@gravity-ui/icons';
 import type {Terminal} from '@xterm/xterm';
+import {useI18n} from '@/app/contexts/I18nContext';
 import {parseWorkspaceDraft, type Workspace} from '@/lib/playground/workspace';
 import type {BrowserProject} from './browser-project';
 import type {MessageKey} from './messages';
@@ -11,7 +12,17 @@ import TerminalClipboard from './TerminalClipboard';
 import styles from './playground.module.css';
 
 type Progress = 'idle' | 'starting' | 'ready' | 'stopping' | 'failed' | 'unsupported';
-type Msg = (key: MessageKey) => string;
+type Msg = (key: MessageKey, params?: Record<string, string | number>) => string;
+const bootLabels = {
+  storage: 'browserBootStorage',
+  download: 'browserBootDownload',
+  compile: 'browserBootCompile',
+  memory: 'browserBootMemory',
+  kernel: 'browserBootKernel',
+  shell: 'browserBootShell',
+} satisfies Record<string, MessageKey>;
+type BootStage = {step: keyof typeof bootLabels; loaded?: number; total?: number};
+type BootLog = {text: string; truncated: boolean};
 type WorkerMessage = {type: string; detail?: unknown};
 const defaultSize = {cols: 80, rows: 24};
 
@@ -25,6 +36,12 @@ export default function BrowserLinuxTerminal({
   onRunning: (running: boolean) => void;
   projectControl: MutableRefObject<BrowserProject | null>;
 }) {
+  const {language} = useI18n();
+  const logTitle = useId();
+  const [bootStage, setBootStage] = useState<BootStage | null>(null);
+  const [bootLog, setBootLog] = useState<BootLog>({text: '', truncated: false});
+  const [bootDuration, setBootDuration] = useState<number | null>(null);
+  const [logOpen, setLogOpen] = useState(false);
   const mount = useRef<HTMLDivElement>(null);
   const worker = useRef<Worker>();
   const terminal = useRef<Terminal>();
@@ -128,6 +145,10 @@ export default function BrowserLinuxTerminal({
       return;
     }
     go('starting');
+    setBootStage({step: 'storage'});
+    setBootLog({text: '', truncated: false});
+    setBootDuration(null);
+    setLogOpen(false);
     lastEdit.current = 0;
     pending.current = [];
     setLimited(false);
@@ -161,6 +182,16 @@ export default function BrowserLinuxTerminal({
           return;
         }
         if (!mounted.current) return;
+        if (type === 'boot-stage' && value && typeof value === 'object' && 'step' in value &&
+          typeof value.step === 'string' && Object.hasOwn(bootLabels, value.step)) {
+          setBootStage(value as BootStage);
+        }
+        if (type === 'boot-log' && value && typeof value === 'object' && 'text' in value && typeof value.text === 'string') {
+          setBootLog({text: value.text, truncated: 'truncated' in value && value.truncated === true});
+        }
+        if (type === 'boot-duration' && typeof value === 'number' && Number.isFinite(value) && value >= 0) {
+          setBootDuration(value);
+        }
         if (type === 'project' && value && typeof value === 'object') {
           const {snapshot, acknowledged, error} = value as {
             snapshot: Pick<Workspace, 'files' | 'folders'> & {limited?: boolean};
@@ -221,12 +252,39 @@ export default function BrowserLinuxTerminal({
     } catch { go('failed'); }
   }
 
+  const format = (value: number) => value.toLocaleString(language, {maximumFractionDigits: 1, minimumFractionDigits: 1});
+  const stepLabel = bootStage ? msg(bootLabels[bootStage.step]) : '';
+  const mib = (bytes: number) => format(bytes / 1024 ** 2);
+  const bytes = bootStage?.step === 'download' && typeof bootStage.loaded === 'number' && bootStage.loaded > 0
+    ? typeof bootStage.total === 'number' && bootStage.total > 0
+      ? msg('browserBootBytesKnown', {loaded: mib(bootStage.loaded), total: mib(bootStage.total)})
+      : msg('browserBootBytesUnknown', {loaded: mib(bootStage.loaded)})
+    : '';
+
   return <div className={styles.linuxTerminal}>
-    <div className={`${styles.linuxSetup} ${styles.browserControls}`}>
+    {bootStage && <div className={styles.browserBootInfo}>
+      <div>
+        <Text role="status" variant="body-1">{phase === 'failed' && bootDuration === null
+          ? msg('browserBootLastStep', {step: stepLabel})
+          : bootDuration === null ? stepLabel : msg('browserBootReady', {seconds: format(bootDuration / 1000)})}</Text>
+        {bytes && phase === 'starting' && <Text color="secondary" variant="caption-2"> · {bytes}</Text>}
+      </div>
+      <Button size="l" view="flat" aria-haspopup="dialog" onClick={() => setLogOpen(true)}>{msg('browserBootDetails')}</Button>
+    </div>}
+    <Dialog open={logOpen} onClose={() => setLogOpen(false)} size="m" contentOverflow="auto" aria-labelledby={logTitle}>
+      <Dialog.Header id={logTitle} caption={msg('browserBootLog')} />
+      <Dialog.Body>
+        {bootLog.truncated && <Text as="p" color="secondary">{msg('browserBootLogTruncated')}</Text>}
+        {bootLog.text
+          ? <pre className={styles.browserBootLog} tabIndex={0}>{bootLog.text}</pre>
+          : <Text as="p" color="secondary">{msg('browserBootLogEmpty')}</Text>}
+      </Dialog.Body>
+      <Dialog.Footer textButtonCancel={msg('terminalClipboardClose')} onClickButtonCancel={() => setLogOpen(false)} />
+    </Dialog>
+    <div className={`${styles.linuxSetup} ${styles.browserControls}`} hidden={phase === 'starting' && !diskError}>
       {(phase === 'idle' || phase === 'failed') &&
         <Button size="s" view="action" onClick={start}>{msg('browserLinuxStart')}</Button>}
-      {(phase === 'starting' || phase === 'stopping') &&
-        <Text role="status">{msg(phase === 'starting' ? 'browserLinuxStarting' : 'browserLinuxStopping')}</Text>}
+      {phase === 'stopping' && <Text role="status">{msg('browserLinuxStopping')}</Text>}
       {phase === 'ready' && <>
         <Button size="s" view="outlined" disabled={install === 'done'} loading={install === 'working'}
           aria-label={msg(install === 'done' ? 'browserLinuxNodeReady' : 'browserLinuxInstall')}

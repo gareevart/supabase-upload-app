@@ -1,6 +1,8 @@
-import {createKernel, fetchRoutes, MemoryFs, opfsAvailable} from './runtime/web.mjs';
+import {ConsoleRouter, createKernel, fetchRoutes, MemoryFs, opfsAvailable} from './runtime/web.mjs';
 
 import {createProjectFs, editProject, projectSnapshot, validProjectPath} from './project-fs.mjs';
+
+import {createBootReport} from './boot-report.mjs';
 
 const projectRoot = '/workspace';
 let project, visibleProject, publishTimer, running;
@@ -81,6 +83,15 @@ function publishProject(error) {
 }
 
 async function start(seed) {
+  const boot = createBootReport(say);
+  const consoleRouter = new ConsoleRouter({
+    onKernelLine: line => boot.append(line + '\n'),
+    onUserOutput: text => boot.append(text),
+  });
+  const finishBoot = (error) => {
+    consoleRouter.flush();
+    boot.finish(error);
+  };
   try {
     if (typeof WebAssembly.Suspending !== 'function' || typeof WebAssembly.promising !== 'function') {
       say('unsupported');
@@ -88,13 +99,18 @@ async function start(seed) {
     }
     controller = new AbortController();
     const runtime = new URL('./runtime/', import.meta.url);
+    boot.step('storage');
     const opfs = await opfsAvailable();
     visibleProject = seed;
     project = createProjectFs(MemoryFs, seed);
     project.onChange(() => {
       if (publishTimer === undefined && !stopping) publishTimer = setTimeout(publishProject, 175);
     });
+    boot.step('download');
     vm = await createKernel({
+      onProgress: boot.onProgress,
+      onOutput: bytes => { if (!boot.done) consoleRouter.write(bytes); },
+      log: message => boot.append(message + '\n'),
       mounts: {[projectRoot]: project},
       kernel: new URL('unkernel.wasm', runtime).href,
       distro: new URL('ubuntu.erofs', runtime).href,
@@ -111,9 +127,14 @@ async function start(seed) {
     void vm.exited.then(result => {
       if (stopping) return;
       publishProject();
-      if (result.kind === 'halt') say('closed', true);
-      else failure(new Error('Linux exited: ' + result.kind));
+      if (result.kind === 'halt' && boot.done) say('closed', true);
+      else {
+        const error = new Error('Linux exited: ' + result.kind);
+        finishBoot(error);
+        failure(error);
+      }
     });
+    boot.step('shell');
     const identity = await vm.exec('/bin/cat', ['/etc/os-release'], {
       user: 'root', signal: controller.signal, maxBuffer: 4096,
     });
@@ -129,6 +150,7 @@ async function start(seed) {
     }});
     if (stopping) { await pty.close(); return; }
     publishProject();
+    finishBoot();
     say('ready', opfs ? 'OPFS' : 'IndexedDB');
     await pty.output.pipeTo(new WritableStream({write(bytes) {
       self.postMessage({type: 'output', detail: bytes});
@@ -136,6 +158,7 @@ async function start(seed) {
     if (!stopping) { publishProject(); say('shell-ended'); }
   } catch (error) {
     if (!stopping) {
+      finishBoot(error);
       await vm?.stop().catch(() => {});
       failure(error);
     }

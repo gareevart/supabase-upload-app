@@ -15,8 +15,10 @@ also has a pinned SHA-256 and downloads on demand.
 ## Try it
 
 1. Open `/projects/workspace`. Ubuntu starts without a click. **Start Ubuntu**
-   remains available after **Stop** or a failed boot. A new Workspace starts
-   with an empty project; existing drafts are restored. Create the first file
+   remains available after **Stop** or a failed boot. The current boot stage
+   is shown above the terminal; **Details** opens the kernel and runtime log,
+   including the latest failed attempt. The journal is not stored or uploaded.
+   A new Workspace starts with an empty project; existing drafts are restored. Create the first file
    from the file tree or directly in the terminal.
 2. Run `cat /etc/os-release` to see Ubuntu, or `apt --version`.
 3. Select **Install Node.js and npm**, then try `node -v`, `npm -v` or
@@ -57,11 +59,11 @@ On Linux x64 the build uses a pinned Debian erofs-utils package when
 `mkfs.erofs` is not installed. On other build hosts install erofs-utils first.
 The guest SDK and kernel notices are copied from the pinned npm package.
 
-## Test the filesystem integration
+## Test Workspace Linux
 
 ```sh
 npm run workspace:linux:assets
-node --test scripts/tests/workspace-linux-mount.test.mjs
+node --test scripts/tests/workspace-linux-*.test.mjs
 ```
 
 The Workspace toolbar and Explorer controls use native Gravity UI size `l`.
