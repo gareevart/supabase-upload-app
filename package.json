@@ -60,7 +60,7 @@
     "remark-gfm": "^4.0.1",
     "resend": "^4.7.0",
     "swr": "^2.3.6",
-    "unkernel": "0.3.0-261202-b033dc7",
+    "unkernel": "0.3.0-261211-8c60aa6",
     "zod": "4.1.11"
   },
   "devDependencies": {

@@ -1,10 +1,20 @@
-import {createKernel, fetchRoutes, opfsAvailable} from './runtime/web.mjs';
+import {ConsoleRouter, createKernel, fetchRoutes, MemoryFs, opfsAvailable} from './runtime/web.mjs';
 
+import {codexSandboxRoots, createProjectFs, editProject, projectSnapshot, validProjectPath} from './project-fs.mjs';
+
+import {createBootReport} from './boot-report.mjs';
+import {CODEX_VSOCK_PORT, relayCodexConnection} from './codex-bridge.mjs';
+import {codexArchivePath, codexGuestBridge, codexGuestLauncher, codexShellRc} from './codex-guest.mjs';
+
+const projectRoot = '/workspace';
+let project, visibleProject, publishTimer, running, codexRoots;
+let acknowledged = 0;
+let lastEditorChange = 0;
 const npmHost = 'npm.workspace.test';
 const ubuntuHost = 'ubuntu.workspace.test';
 const nodeHost = 'node.workspace.test';
 const nodeArchive = 'node-v24.22.3-linux-arm64.tar.gz';
-let vm, pty, installing, controller;
+let vm, pty, installing, controller, codexListener;
 let stopping = false;
 let terminalSize = {cols: 80, rows: 24};
 let pendingInput = 0;
@@ -31,7 +41,7 @@ function packageFetch(request, kind) {
     // The fixed, same-origin Ubuntu and Node endpoints need the Vercel Preview session.
     // The server mirror never forwards browser credentials upstream.
     method: request.method, credentials: kind === 'npm' ? 'omit' : 'same-origin', redirect: 'error',
-    referrerPolicy: 'no-referrer', signal: AbortSignal.any([request.signal, AbortSignal.timeout(30_000)]),
+    referrerPolicy: 'no-referrer', signal: AbortSignal.any([request.signal, AbortSignal.timeout(kind === 'npm' && path === codexArchivePath ? 180_000 : 30_000)]),
     headers: kind === 'npm' ? {Accept: request.headers.get('accept')?.includes('application/vnd.npm.install-v1+json')
       ? 'application/vnd.npm.install-v1+json' : '*/*'} : undefined,
   }).then(async response => {
@@ -66,7 +76,61 @@ function packageFetch(request, kind) {
   }).catch(() => new Response(null, {status: 502}));
 }
 
-async function start() {
+function publishProject(error) {
+  clearTimeout(publishTimer);
+  publishTimer = undefined;
+  if (!project) return;
+  visibleProject = projectSnapshot(project, visibleProject, codexRoots?.owned);
+  say('project', {snapshot: visibleProject, acknowledged, error});
+}
+
+const nodeInstaller = [
+    'export PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin',
+    'if [ ! -x /usr/local/bin/node ] || [ ! -x /usr/local/bin/npm ]; then',
+    '  scratch=$(mktemp -d)',
+    "  trap 'rm -rf \"$scratch\"' EXIT",
+    '  archive="$scratch/node.tar.gz"',
+    '  /run/kw-lower/bin/busybox wget -q -O "$archive" "http://' + nodeHost + '/' + nodeArchive + '"',
+    '  printf "%s  %s\\n" "261af2af250dfd7e9f25cf151d1b2713a0adf8f10a9ad116c4947f68627affe8" "$archive" | sha256sum -c -',
+    '  tar -xzf "$archive" --strip-components=1 -C /usr/local',
+    'fi',
+    'node -v',
+    'npm -v',
+  ].join('\n');
+
+async function prepareCodex(guest) {
+  if (!guest.vsock) return false;
+  for (const [path, contents] of [
+    ['/run/gareev-workspace-codex.sh', codexGuestLauncher],
+    ['/run/gareev-workspace-codex-bridge.cjs', codexGuestBridge],
+    ['/run/gareev-workspace-codex.bashrc', codexShellRc],
+    ['/run/gareev-workspace-install-node.sh', nodeInstaller],
+  ]) {
+    const result = await guest.exec('/bin/sh', ['-ec', 'umask 077; cat > "$1"; test -s "$1"', 'workspace-runtime', path], {
+      user: 'root', input: contents, signal: controller.signal, maxBuffer: 4096,
+    });
+    if (result.exitCode !== 0) return false;
+  }
+  codexRoots = codexSandboxRoots(project);
+  let connections = 0;
+  codexListener = guest.vsock.listen(CODEX_VSOCK_PORT, connection => {
+    if (connections >= 6) { connection.reset(); return; }
+    connections++;
+    void relayCodexConnection(connection, self.location.origin, fetch, codexRoots).finally(() => { connections--; });
+  });
+  return true;
+}
+
+async function start(seed) {
+  const boot = createBootReport(say);
+  const consoleRouter = new ConsoleRouter({
+    onKernelLine: line => boot.append(line + '\n'),
+    onUserOutput: text => boot.append(text),
+  });
+  const finishBoot = (error) => {
+    consoleRouter.flush();
+    boot.finish(error);
+  };
   try {
     if (typeof WebAssembly.Suspending !== 'function' || typeof WebAssembly.promising !== 'function') {
       say('unsupported');
@@ -74,8 +138,19 @@ async function start() {
     }
     controller = new AbortController();
     const runtime = new URL('./runtime/', import.meta.url);
+    boot.step('storage');
     const opfs = await opfsAvailable();
+    visibleProject = seed;
+    project = createProjectFs(MemoryFs, seed);
+    project.onChange(() => {
+      if (publishTimer === undefined && !stopping) publishTimer = setTimeout(publishProject, 175);
+    });
+    boot.step('download');
     vm = await createKernel({
+      onProgress: boot.onProgress,
+      onOutput: bytes => { if (!boot.done) consoleRouter.write(bytes); },
+      log: message => boot.append(message + '\n'),
+      mounts: {[projectRoot]: project},
       kernel: new URL('unkernel.wasm', runtime).href,
       distro: new URL('ubuntu.erofs', runtime).href,
       disks: [{kind: 'data', template: 'bundled', backend: opfs ? 'opfs' : 'idb', name: 'gareev-workspace-ubuntu', size: 768 * 1024 ** 2}],
@@ -89,16 +164,30 @@ async function start() {
     });
     if (stopping) return await stop();
     void vm.exited.then(result => {
-      if (!stopping) result.kind === 'halt' ? say('closed', true) : failure(new Error('Linux exited: ' + result.kind));
+      if (stopping) return;
+      publishProject();
+      if (result.kind === 'halt' && boot.done) say('closed', true);
+      else {
+        const error = new Error('Linux exited: ' + result.kind);
+        finishBoot(error);
+        failure(error);
+      }
     });
+    boot.step('shell');
     const identity = await vm.exec('/bin/cat', ['/etc/os-release'], {
       user: 'root', signal: controller.signal, maxBuffer: 4096,
     });
     if (identity.exitCode !== 0 || !/^ID=ubuntu$/m.test(identity.stdout)) {
       throw new Error('The Ubuntu guest did not boot.');
     }
-    // The data disk is intentionally separate from Workspace editor files.
-    pty = await vm.spawn('/bin/bash', ['--noprofile', '--norc', '-i'], {...terminalSize, user: 'root', signal: controller.signal, env: {
+    let codexReady = false;
+    try { codexReady = await prepareCodex(vm); }
+    catch { /* keep Ubuntu usable if the optional launcher fails */ }
+    if (!codexReady) boot.append('[Workspace] Codex launcher could not be initialized.\n');
+    if (stopping) return;
+    const shellArgs = codexReady ? ['--noprofile', '--rcfile', '/run/gareev-workspace-codex.bashrc', '-i']
+      : ['--noprofile', '--norc', '-i'];
+    pty = await vm.spawn('/bin/bash', shellArgs, {...terminalSize, user: 'root', cwd: projectRoot, signal: controller.signal, env: {
       PATH: '/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:/run/kw/bin:/root/.local/bin',
       PS1: 'ubuntu:\\w# ',
       npm_config_registry: 'http://' + npmHost + '/',
@@ -106,13 +195,16 @@ async function start() {
       npm_config_replace_registry_host: 'always',
     }});
     if (stopping) { await pty.close(); return; }
+    publishProject();
+    finishBoot();
     say('ready', opfs ? 'OPFS' : 'IndexedDB');
     await pty.output.pipeTo(new WritableStream({write(bytes) {
       self.postMessage({type: 'output', detail: bytes});
     }}));
-    if (!stopping) say('shell-ended');
+    if (!stopping) { publishProject(); say('shell-ended'); }
   } catch (error) {
     if (!stopping) {
+      finishBoot(error);
       await vm?.stop().catch(() => {});
       failure(error);
     }
@@ -122,19 +214,7 @@ async function start() {
 async function installNode() {
   if (!vm || stopping || installing) return;
   say('installing');
-  installing = vm.exec('/bin/sh', ['-ec', [
-    'export PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin',
-    'if [ ! -x /usr/local/bin/node ] || [ ! -x /usr/local/bin/npm ]; then',
-    '  scratch=$(mktemp -d)',
-    "  trap 'rm -rf \"$scratch\"' EXIT",
-    '  archive="$scratch/node.tar.gz"',
-    '  /run/kw-lower/bin/busybox wget -q -O "$archive" "http://' + nodeHost + '/' + nodeArchive + '"',
-    '  printf "%s  %s\\n" "261af2af250dfd7e9f25cf151d1b2713a0adf8f10a9ad116c4947f68627affe8" "$archive" | sha256sum -c -',
-    '  tar -xzf "$archive" --strip-components=1 -C /usr/local',
-    'fi',
-    'node -v',
-    'npm -v',
-  ].join('\n')], {user: 'root', signal: controller.signal, maxBuffer: 128 * 1024});
+  installing = vm.exec('/bin/sh', ['-ec', nodeInstaller], {user: 'root', signal: controller.signal, maxBuffer: 128 * 1024});
   try {
     const result = await installing;
     say('output-text', (result.stdout + result.stderr).replace(/\r?\n/g, '\r\n'));
@@ -152,7 +232,11 @@ async function installNode() {
 }
 
 async function stop() {
+  publishProject();
   stopping = true;
+  codexListener?.close();
+  codexListener = undefined;
+  codexRoots?.release();
   controller?.abort();
   const current = vm;
   if (!current) { say('closed', true); return; }
@@ -167,8 +251,37 @@ async function stop() {
   }
 }
 
+async function runFile(entry) {
+  if (!vm || !project || stopping || running || !validProjectPath(entry) ||
+      project.stat('/' + entry)?.type !== 'file') return;
+  const interpreter = /\.py$/i.test(entry) ? 'python3' : /\.[cm]?[jt]s$/i.test(entry) ? 'node' : null;
+  if (!interpreter) return;
+  const path = projectRoot + '/' + entry;
+  const cwd = path.slice(0, path.lastIndexOf('/'));
+  running = true;
+  say('run-state', true);
+  say('output-text', '\r\n$ ' + interpreter + ' ' + entry + '\r\n');
+  try {
+    // Upstream 9p name/size metadata may be cached for up to a second.
+    while (Date.now() - lastEditorChange < 1100 && !stopping) {
+      await new Promise(resolve => setTimeout(resolve, 1100 - (Date.now() - lastEditorChange)));
+    }
+    if (!vm || stopping) return;
+    const result = await vm.exec('/bin/sh', ['-c', 'exec "$@"', 'workspace-run', interpreter, path], {
+      cwd, user: 'root', env: {PATH: '/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin'},
+      signal: AbortSignal.any([controller.signal, AbortSignal.timeout(60_000)]), maxBuffer: 128 * 1024,
+    });
+    say('output-text', (result.stdout + result.stderr).replace(/\r?\n/g, '\r\n') + '\r\n[exit ' + result.exitCode + ']\r\n');
+  } catch (error) {
+    if (!stopping) say('output-text', '\r\n' + String(error) + '\r\n');
+  } finally {
+    running = false;
+    say('run-state', false);
+  }
+}
+
 self.onmessage = ({data}) => {
-  if (data.type === 'start' && !controller) void start();
+  if (data.type === 'start' && !controller) void start(data.project);
   if (data.type === 'input' && pty && !stopping && typeof data.value === 'string' &&
       data.value.length <= 32768 && pendingInput < 64) {
     pendingInput += 1;
@@ -179,7 +292,20 @@ self.onmessage = ({data}) => {
     terminalSize = {cols: data.cols, rows: data.rows};
     if (pty && !stopping) pty.resize(data.cols, data.rows);
   }
+  if (data.type === 'edit-project' && project && !stopping) {
+    acknowledged = data.id;
+    try {
+      editProject(project, data.edit);
+      lastEditorChange = Date.now();
+      if (data.edit.kind === 'mkdir') visibleProject.folders.push(data.edit.path);
+      if (data.edit.kind === 'write' && data.edit.before === null) visibleProject.files.push({name: data.edit.path});
+      publishProject();
+    } catch (error) {
+      publishProject(String(error.message || error));
+    }
+  }
+  if (data.type === 'run-file') void runFile(data.entry);
   if (data.type === 'install-node') void installNode();
-  if (data.type === 'sync' && vm && !stopping) void vm.sync().catch(() => {});
+  if (data.type === 'sync' && vm && !stopping) { publishProject(); void vm.sync().catch(() => {}); }
   if (data.type === 'stop' && !stopping) void stop();
 };

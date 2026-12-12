@@ -58,7 +58,7 @@ export default function WorkspaceTree({ paths, folders, selected, collapsed, dis
 
   return <UIKitNormalizedList
     list={list}
-    size="m"
+    size="xl"
     className={styles.files}
     mapItemDataToContentProps={({ path, kind }) => ({
       title: leafName(path),

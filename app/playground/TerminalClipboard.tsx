@@ -1,7 +1,8 @@
 'use client';
 
 import {useEffect, useId, useRef, useState} from 'react';
-import {Button, Dialog, Text} from '@gravity-ui/uikit';
+import {Button, Dialog, Icon, Text} from '@gravity-ui/uikit';
+import {ArrowRightToSquare, Copy} from '@gravity-ui/icons';
 import type {Terminal} from '@xterm/xterm';
 import {MAX_TERMINAL_PASTE, prepareTerminalPaste, terminalText} from '@/lib/playground/terminal-clipboard';
 import type {MessageKey} from './messages';
@@ -93,8 +94,14 @@ export default function TerminalClipboard({getTerminal, enabled, msg}: Props) {
   }
 
   return <>
-    <Button size="s" view="flat" disabled={!enabled} onClick={() => open('paste')}>{msg('terminalPaste')}</Button>
-    <Button size="s" view="flat" disabled={!enabled} onClick={() => open('copy')}>{msg('terminalCopy')}</Button>
+    <Button size="s" view="flat" className={styles.clipboardButton} aria-label={msg('terminalPaste')}
+      title={msg('terminalPaste')} disabled={!enabled} onClick={() => open('paste')}>
+      <Icon data={ArrowRightToSquare} size={16} /><span className={styles.clipboardLabel}>{msg('terminalPaste')}</span>
+    </Button>
+    <Button size="s" view="flat" className={styles.clipboardButton} aria-label={msg('terminalCopy')}
+      title={msg('terminalCopy')} disabled={!enabled} onClick={() => open('copy')}>
+      <Icon data={Copy} size={16} /><span className={styles.clipboardLabel}>{msg('terminalCopy')}</span>
+    </Button>
     <Dialog open={mode !== null} onClose={close} size="s" className={styles.terminalClipboardDialog} contentOverflow="auto" aria-labelledby={labelId}
       initialFocus={mode === 'paste' ? textarea : undefined}>
       {mode && <>
