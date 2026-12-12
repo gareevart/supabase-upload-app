@@ -69,6 +69,9 @@ export default function BrowserLinuxTerminal({
 
   useEffect(() => {
     mounted.current = true;
+    // Defer one task so React's development effect replay can cancel the
+    // first boot before it opens the persistent Ubuntu disk.
+    const autoStart = window.setTimeout(start, 0);
     const sync = () => {
       if (document.visibilityState === 'hidden') worker.current?.postMessage({type: 'sync'});
     };
@@ -77,6 +80,7 @@ export default function BrowserLinuxTerminal({
     window.addEventListener('pagehide', pageHide);
     return () => {
       mounted.current = false;
+      window.clearTimeout(autoStart);
       document.removeEventListener('visibilitychange', sync);
       window.removeEventListener('pagehide', pageHide);
       shutdown(false);

@@ -618,3 +618,15 @@ it('recognizes the existing API quota error after the Workspace rename', () => {
   expect(translateRunError((key) => key, 'Playground quota unavailable. No run was started.'))
     .toBe('playground.quotaUnavailable');
 });
+
+it('opens Browser Linux without a click when enabled and restores the existing editor draft', async () => {
+  sessionStorage.setItem('gareev-playground-files-v2', JSON.stringify({
+    entry: 'saved.txt', files: [{name: 'saved.txt', content: 'saved before boot'}], folders: [],
+  }));
+  render(<Playground browserLinuxEnabled />, {wrapper: Providers});
+  expect(screen.getByRole('textbox', {name: 'saved.txt'})).toHaveValue('saved before boot');
+  // JSDOM has no JSPI runtime. Reaching this state proves the terminal
+  // checked for support on mount, without pressing Start or selecting a mode.
+  expect(await screen.findByText('This browser cannot run Ubuntu (WebAssembly JSPI is required).')).toBeInTheDocument();
+  expect(screen.getByRole('button', {name: 'Quick commands'})).toBeEnabled();
+});

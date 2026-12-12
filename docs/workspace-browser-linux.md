@@ -1,7 +1,7 @@
 # Workspace Browser Linux pilot: Ubuntu
 
-Use **Browser Linux** in the Workspace terminal to open Ubuntu on the
-same project shown in the editor. Cloud preview and the cloud runner
+Opening Workspace automatically boots **Browser Linux** on the same
+project shown in the editor. Cloud preview and the cloud runner
 remain available. Production Browser Linux is off unless the server setting
 `WORKSPACE_BROWSER_LINUX` is exactly `1`.
 
@@ -14,7 +14,8 @@ also has a pinned SHA-256 and downloads on demand.
 
 ## Try it
 
-1. Open `/projects/workspace`, choose **Terminal → Browser Linux → Start Ubuntu**.
+1. Open `/projects/workspace`. Ubuntu starts without a click. **Start Ubuntu**
+   remains available after **Stop** or a failed boot.
 2. Run `cat /etc/os-release` to see Ubuntu, or `apt --version`.
 3. Select **Install Node.js and npm**, then try `node -v`, `npm -v` or
    `npm create @gravity-ui`. The first install downloads about 58 MB.

@@ -138,7 +138,8 @@ export default function Playground({ linuxPreviewEnabled = true, browserLinuxEna
   );
 
   useEffect(() => {
-    if (linuxPreviewEnabled && lastLinuxSession()) { setLinuxMode(true); setLinuxActive(true); }
+    const resumeCloudLinux = linuxPreviewEnabled && !!lastLinuxSession();
+    if (resumeCloudLinux) { setLinuxMode(true); setLinuxActive(true); }
     const draft = cached<Workspace & { expires?: number }>(DRAFT);
     if (draft && (draft.expires === undefined || draft.expires > Date.now())) {
       const restored = parseWorkspaceDraft(draft); // Drafts can be edited even above the run limit.
@@ -158,13 +159,20 @@ export default function Playground({ linuxPreviewEnabled = true, browserLinuxEna
       cache(LEGACY_DRAFT, null);
     }
     const active = cached<Preview>(ACTIVE);
-    if (active?.kind === 'preview' && isSandboxPreviewUrl(active.previewUrl) && Date.parse(active.expiresAt) > Date.now()) {
+    const resumePreview = active?.kind === 'preview' && isSandboxPreviewUrl(active.previewUrl) && Date.parse(active.expiresAt) > Date.now();
+    if (browserLinuxEnabled && !resumeCloudLinux && (!resumePreview || active.source === 'html')) {
+      // Restore the draft before mounting the Linux terminal so its first
+      // boot seeds /workspace from the restored files, not the starter.
+      setBrowserLinuxMode(true);
+      setMobilePane('terminal');
+    }
+    if (resumePreview) {
       setPreview(active);
       setMobilePane('preview');
       setMode(active.source === 'html' ? 'files' : 'github');
       if (active.source === 'html') setShowTerminal(false);
     } else cache(ACTIVE, null);
-  }, [linuxPreviewEnabled]);
+  }, [browserLinuxEnabled, linuxPreviewEnabled]);
 
   useEffect(() => {
     if (!preview) return;
@@ -544,7 +552,8 @@ export default function Playground({ linuxPreviewEnabled = true, browserLinuxEna
       onUpdate={(value) => {
         setMode(value);
         if (value === 'github') { setLinuxMode(false); setBrowserLinuxMode(false); }
-        setMobilePane(value === 'github' ? 'files' : 'editor');
+        else if (browserLinuxEnabled) { setBrowserLinuxMode(true); setShowTerminal(true); }
+        setMobilePane(value === 'github' ? 'files' : browserLinuxEnabled ? 'terminal' : 'editor');
         setMobileMenuOpen(false);
       }} aria-label={msg('source')}
       options={[{ value: 'files', content: msg('workspace') }, { value: 'github', content: 'GitHub / Vite' }]} />;
