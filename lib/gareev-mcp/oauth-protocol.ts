@@ -4,7 +4,12 @@ export const origin = 'https://gareev.work';
 export const resource = origin + '/mcp';
 export const base = origin + '/mcp/oauth';
 export const discovery = origin + '/.well-known/oauth-protected-resource/mcp';
-export const callback = 'https://claude.ai/api/mcp/auth_callback';
+// Registration never accepts a caller-supplied name or an arbitrary return URL.
+export const clients = [
+  {prefix: 'claude', name: 'Claude', callback: 'https://claude.ai/api/mcp/auth_callback'},
+  {prefix: 'dss', name: 'Design Self Service', callback: 'https://ui-builder-static.gareev-da.chatgpt.site/'},
+] as const;
+type App = typeof clients[number];
 export const scope = 'mcp:read';
 export const accessSeconds = 600;
 export const cookie = '__Host-gareev-mcp-consent';
@@ -16,12 +21,12 @@ export const opaque = /^gmcp_[A-Za-z0-9_-]{43}$/;
 export const compact = /^[A-Za-z0-9_-]{43}$/;
 export const noStore = {'cache-control': 'no-store', 'referrer-policy': 'no-referrer', 'x-content-type-options': 'nosniff'};
 // HTML form navigations with no-referrer send Origin: null even to the same site.
-export const consentDocumentHeaders = {
+export const consentDocumentHeaders = ({callback}: App) => ({
   ...noStore,
   'content-type': 'text/html; charset=utf-8',
   'referrer-policy': 'same-origin',
   'content-security-policy': `default-src 'none'; style-src 'unsafe-inline'; form-action 'self' ${callback}; frame-ancestors 'none'; base-uri 'none'`,
-};
+});
 export const json = (data: object, status = 200) => Response.json(data, {status, headers: noStore});
 export const error = (name: string, status = 400) => json({error: name}, status);
 export const redirect = (location: string) => new Response(null, {status: 303, headers: {...noStore, location}});
@@ -48,30 +53,34 @@ function equal(a: string, b: string) {
   const x = Buffer.from(a), y = Buffer.from(b);
   return x.length === y.length && timingSafeEqual(x, y);
 }
-export function newClient() {
+export function newClient(app: App) {
   const id = b64(18);
-  return `claude_${id}.${mac('client', [id, callback])}`;
+  // Keep the existing signature format for previously registered Claude clients.
+  return `${app.prefix}_${id}.${mac('client', [id, app.callback])}`;
 }
-export function validClient(client: string) {
-  const m = /^claude_([\w-]{24})\.([\w-]{43})$/.exec(client);
-  return Boolean(m && equal(m[2], mac('client', [m[1], callback])));
+export function registeredApp(client: string) {
+  const m = /^([a-z]+)_([\w-]{24})\.([\w-]{43})$/.exec(client);
+  if (!m) return null;
+  const app = clients.find(entry => entry.prefix === m[1]);
+  return app && equal(m[3], mac('client', [m[2], app.callback])) ? app : null;
 }
 
 export function parseAuthorization(params: URLSearchParams) {
   const client = params.get('client_id') ?? '';
+  const app = registeredApp(client);
   const state = params.get('state') ?? '';
   const challenge = params.get('code_challenge') ?? '';
   const requested = (params.get('scope') || scope).split(/ +/);
   const target = params.get('resource');
-  if (new Set(params.keys()).size !== [...params].length || !validClient(client)
-    || params.get('redirect_uri') !== callback || params.get('response_type') !== 'code'
+  if (new Set(params.keys()).size !== [...params].length || !app
+    || params.get('redirect_uri') !== app.callback || params.get('response_type') !== 'code'
     || params.get('code_challenge_method') !== 'S256' || !compact.test(challenge)
     || !state || state.length > 1024 || requested.some((s) => s !== scope && s !== 'offline_access')
     || target !== null && target !== resource) return null;
   // Older clients may omit resource; this issuer never issues tokens for any other resource.
   const canonical = new URLSearchParams({client_id:client, state, code_challenge:challenge,
-    code_challenge_method:'S256', response_type:'code', redirect_uri:callback, resource, scope});
-  return {client, state, challenge, canonical};
+    code_challenge_method:'S256', response_type:'code', redirect_uri:app.callback, resource, scope});
+  return {client, app, state, challenge, canonical};
 }
 
 export const consentNonce = () => Date.now() + '.' + b64();

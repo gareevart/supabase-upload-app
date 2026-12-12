@@ -1,4 +1,4 @@
-import {accessSeconds, callback, compact, error, form, json, opaque, pkce, resource, scope, validClient, verifierPattern} from '@/lib/gareev-mcp/oauth-protocol';
+import {accessSeconds, compact, error, form, json, opaque, pkce, resource, scope, registeredApp, verifierPattern} from '@/lib/gareev-mcp/oauth-protocol';
 import {rotate} from '@/lib/gareev-mcp/oauth-store';
 
 // Only fixed labels: no callback, credentials, request content, or account identifiers in logs.
@@ -13,7 +13,8 @@ export async function POST(request: Request) {
   try { values = await form(request); } catch { return reject('invalid_request'); }
   try {
     const client = values.get('client_id') ?? '';
-    if (request.headers.has('authorization') || values.has('client_secret') || !validClient(client)) return reject('invalid_client');
+    const app = registeredApp(client);
+    if (request.headers.has('authorization') || values.has('client_secret') || !app) return reject('invalid_client');
     if (values.has('resource') && values.get('resource') !== resource) return reject('invalid_target');
     if (values.has('scope') && (values.get('scope') || '').split(/ +/).some((s) => s !== scope && s !== 'offline_access')) return reject('invalid_scope');
     let credential: string, challenge: string | null = null;
@@ -21,7 +22,7 @@ export async function POST(request: Request) {
       case 'authorization_code': {
         credential = values.get('code') ?? '';
         const verifier = values.get('code_verifier') ?? '';
-        if (values.get('redirect_uri') !== callback || !compact.test(credential)
+        if (values.get('redirect_uri') !== app.callback || !compact.test(credential)
           || !verifierPattern.test(verifier)) return reject('invalid_grant');
         challenge = pkce(verifier);
         break;

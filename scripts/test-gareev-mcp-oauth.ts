@@ -1,6 +1,6 @@
 import {before, test} from 'node:test';
 import assert from 'node:assert/strict';
-import {callback, consentDocumentHeaders, consentMac, consentNonce, discovery, newClient, parseAuthorization, pkce, redirect, resource, resourceMetadata, scope, serverMetadata, validConsent} from '../lib/gareev-mcp/oauth-protocol';
+import {clients, consentDocumentHeaders, consentMac, consentNonce, discovery, newClient, parseAuthorization, pkce, redirect, resource, resourceMetadata, scope, serverMetadata, validConsent} from '../lib/gareev-mcp/oauth-protocol';
 import {authorizeMcpOAuth} from '../lib/gareev-mcp/oauth-store';
 import {mcpHandler} from '../lib/gareev-mcp/http';
 import {buildGareevMcp} from '../lib/gareev-mcp/db';
@@ -8,6 +8,8 @@ import {POST as register} from '../app/mcp/oauth/register/route';
 import {POST as token} from '../app/mcp/oauth/token/route';
 import {POST as revoke} from '../app/mcp/oauth/revoke/route';
 
+const [claude, editor] = clients;
+const callback = claude.callback;
 const uid = '00000000-0000-4000-8000-000000000042';
 const verifier = 'a'.repeat(43), code = 'a'.repeat(43);
 const formRequest = (url:string, fields:Record<string,string>) => new Request(url,{method:'POST',body:new URLSearchParams(fields)});
@@ -31,7 +33,7 @@ test('discovery links the exact canonical resource to a PKCE-only OAuth server',
   assert.doesNotMatch((await h(mcpRequest('https://www.gareev.work/mcp'))).headers.get('www-authenticate') ?? '',/resource_metadata/);
 });
 
-test('registration accepts only Claude’s exact callback and a public PKCE client', async () => {
+test('registration accepts one approved callback for a public PKCE client', async () => {
   const req = (a:object) => new Request(serverMetadata.registration_endpoint,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(a)});
   const a = await register(req({redirect_uris:[callback],token_endpoint_auth_method:'none'}));
   assert.equal(a.status,201);
@@ -39,14 +41,22 @@ test('registration accepts only Claude’s exact callback and a public PKCE clie
   assert.equal(client.client_secret,undefined);
   const b = await register(req({redirect_uris:[callback]}));
   assert.notEqual((await b.json()).client_id,client.client_id);
-  for (const bad of [{redirect_uris:[callback+'/']},{redirect_uris:[callback,'https://example.org']},
+  const dss = await register(req({redirect_uris:[editor.callback],client_name:"Claude",token_endpoint_auth_method:"none"}));
+  assert.equal(dss.status,201);
+  const record = await dss.json();
+  assert.equal(record.client_name,'Design Self Service');
+  assert.deepEqual(record.redirect_uris,[editor.callback]);
+  assert.equal(record.client_secret,undefined);
+  assert.equal(editor.callback, 'https://ui-builder-static.gareev-da.chatgpt.site/');
+  for (const bad of [{redirect_uris:[editor.callback+'extra']},{redirect_uris:[editor.callback+'?query']},
+    {redirect_uris:[callback,editor.callback]},{redirect_uris:[editor.callback.slice(0,-1)]},{redirect_uris:[callback+'/']},{redirect_uris:[callback,'https://example.org']},
     {redirect_uris:[callback],token_endpoint_auth_method:'client_secret_post'}]) {
     assert.equal((await register(req(bad))).status,400);
   }
 });
 
 test('authorization and consent bind the intended client, redirect, scope, PKCE, browser, request, and user', () => {
-  const input = {client_id:newClient(),redirect_uri:callback,state:'csrf-state',code_challenge:pkce(verifier),
+  const input = {client_id:newClient(claude),redirect_uri:callback,state:'csrf-state',code_challenge:pkce(verifier),
     code_challenge_method:'S256',resource,response_type:'code',scope};
   const access = parseAuthorization(new URLSearchParams(input))!;
   const query = access.canonical.toString(), nonce = consentNonce();
@@ -64,8 +74,27 @@ test('authorization and consent bind the intended client, redirect, scope, PKCE,
   assert.equal(parseAuthorization(new URLSearchParams(query+'&state=another')),null);
 });
 
-test('token exchange enforces the audience, proof of possession, one-use code, and rotating refresh',async() => {
-  const oldFetch=globalThis.fetch, client=newClient();
+test('authorization and token exchange reject another registered application’s callback',async () => {
+  for (const app of clients) {
+    const other = app === claude ? editor : claude;
+    const client = newClient(app);
+    const request = {client_id:client, redirect_uri:app.callback, state:'xyz', response_type:'code',
+      code_challenge:pkce(verifier),code_challenge_method:'S256',resource,scope};
+    const auth = parseAuthorization(new URLSearchParams(request))!;
+    assert.equal(auth.app, app);
+    assert.equal(auth.canonical.get('redirect_uri'), app.callback);
+    assert.equal(parseAuthorization(new URLSearchParams({...request,redirect_uri:other.callback})),null);
+    const swapped = client.replace(app.prefix+'_',other.prefix+'_');
+    assert.equal(parseAuthorization(new URLSearchParams({...request,client_id:swapped,redirect_uri:other.callback})),null);
+    const response = await token(formRequest(serverMetadata.token_endpoint,
+      {grant_type:'authorization_code',client_id:client,code,code_verifier:verifier,redirect_uri:other.callback,resource}));
+    assert.equal(response.status,400);
+    assert.equal((await response.json()).error,'invalid_grant');
+  }
+});
+
+for (const app of clients) test(app.name+' token exchange enforces the audience, PKCE, one-use code, and rotating refresh',async() => {
+  const oldFetch=globalThis.fetch, client=newClient(app);
   let refreshHash:string|undefined, exchangeCount=0, revoked=false;
   const hash = (await import('../lib/gareev-mcp/oauth-protocol')).digest;
   globalThis.fetch=async (input, init) => {
@@ -86,7 +115,7 @@ test('token exchange enforces the audience, proof of possession, one-use code, a
     return Response.json(true);
   };
   try {
-    const codeFields={grant_type:'authorization_code',client_id:client,code,code_verifier:verifier,redirect_uri:callback,resource};
+    const codeFields={grant_type:'authorization_code',client_id:client,code,code_verifier:verifier,redirect_uri:app.callback,resource};
     const doToken=(fields:Record<string,string>)=>token(formRequest(serverMetadata.token_endpoint,fields));
     assert.equal((await doToken({...codeFields,resource:'https://example.org'})).status,400);
     assert.equal((await doToken({...codeFields,code_verifier:'b'.repeat(43)})).status,400);
@@ -138,10 +167,12 @@ test('OAuth only lists four read-only tools; no CLI key downgrade, other host, o
 });
 
 
-test('consent preserves browser POST Origin without exposing referrers to Claude', () => {
-  assert.equal(consentDocumentHeaders['referrer-policy'], 'same-origin');
-  const directives=consentDocumentHeaders['content-security-policy'].split('; ');
+for (const app of clients) test(app.name+' consent uses its own callback and preserves browser POST Origin', () => {
+  const callback = app.callback;
+  const headers = consentDocumentHeaders(app);
+  assert.equal(headers['referrer-policy'], 'same-origin');
+  const directives=headers['content-security-policy'].split('; ');
   assert.deepEqual(directives.filter((v)=>v.startsWith('form-action ')), [`form-action 'self' ${callback}`]);
-  assert.equal(consentDocumentHeaders['cache-control'], 'no-store');
+  assert.equal(headers['cache-control'], 'no-store');
   assert.equal(redirect(callback).headers.get('referrer-policy'), 'no-referrer');
 });

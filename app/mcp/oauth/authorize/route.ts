@@ -1,6 +1,6 @@
 import {createServerClient, type CookieOptions} from '@supabase/ssr';
 import {cookies} from 'next/headers';
-import {callback, consentDocumentHeaders, consentMac, consentNonce, cookie, error, form, origin, parseAuthorization, redirect, validConsent} from '@/lib/gareev-mcp/oauth-protocol';
+import {consentDocumentHeaders, consentMac, consentNonce, cookie, error, form, origin, parseAuthorization, redirect, validConsent} from '@/lib/gareev-mcp/oauth-protocol';
 import {createCode, isMcpAdmin} from '@/lib/gareev-mcp/oauth-store';
 
 export const dynamic = 'force-dynamic';
@@ -25,8 +25,8 @@ const escape = (s: string) => s.replace(/[&<>"']/g,(c) => ({
   '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;',
 })[c] ?? c);
 
-function clientRedirect(state: string, result: {code:string} | {error:string}) {
-  const url = new URL(callback);
+function clientRedirect({app, state}: NonNullable<ReturnType<typeof parseAuthorization>>, result: {code:string} | {error:string}) {
+  const url = new URL(app.callback);
   url.search = new URLSearchParams({...result,state}).toString();
   return redirect(url.href);
 }
@@ -41,15 +41,16 @@ export async function GET(request: Request) {
     const query = access.canonical.toString();
     const {jar,user} = await session();
     if (!user) return redirect(origin+'/auth?'+new URLSearchParams({mcp_request:query}));
-    if (!await isMcpAdmin(user.id)) return clientRedirect(access.state,{error:'access_denied'});
+    if (!await isMcpAdmin(user.id)) return clientRedirect(access,{error:'access_denied'});
     const nonce = consentNonce();
     jar.set(cookie,consentMac(user.id,query,nonce),{...csrfOptions,maxAge:300});
     const ru = /^ru\b/i.test(request.headers.get('accept-language') ?? '');
+    const name = escape(access.app.name);
     const copy = ru ? {
-      title:'Подключить Claude к Gareev?', access:'Claude сможет читать список твоих записей и черновиков, метаданные рассылок, группы и изображения. Он не сможет публиковать, отправлять письма или менять данные.',
+      title:`Подключить ${name} к Gareev?`, access:`${name} сможет читать список ваших записей и черновиков, метаданные рассылок, группы и изображения. Публикация, отправка писем и изменение данных будут недоступны.`,
       account:'Аккаунт', approve:'Разрешить чтение', deny:'Отмена',
     } : {
-      title:'Connect Claude to Gareev?', access:'Claude can read your list of posts and drafts, newsletter metadata, groups, and images. It cannot publish, send email, or change data.',
+      title:`Connect ${name} to Gareev?`, access:`${name} can read your list of posts and drafts, newsletter metadata, groups, and images. It cannot publish, send email, or change data.`,
       account:'Account', approve:'Allow read access', deny:'Cancel',
     };
     return new Response(`<!doctype html><html lang="${ru?'ru':'en'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><title>${copy.title}</title><style>
@@ -57,7 +58,7 @@ export async function GET(request: Request) {
       <body><main><h1>${copy.title}</h1><p>${copy.access}</p><p>${copy.account}: <strong>${escape(user.email ?? '')}</strong></p>
       <form method="post" action="/mcp/oauth/authorize"><input type="hidden" name="request" value="${escape(query)}"><input type="hidden" name="nonce" value="${nonce}">
       <button type="submit" name="decision" value="deny">${copy.deny}</button><button type="submit" name="decision" value="approve">${copy.approve}</button></form></main></body></html>`,{
-      headers:consentDocumentHeaders,
+      headers:consentDocumentHeaders(access.app),
     });
   } catch { return error('server_error',503); }
 }
@@ -74,7 +75,7 @@ export async function POST(request: Request) {
     const {jar,user} = await session();
     if (!user || !validConsent(user.id,access.canonical.toString(),nonce,jar.get(cookie)?.value ?? '')) return error('access_denied',403);
     jar.set(cookie,'',{...csrfOptions,maxAge:0});
-    if (decision === 'deny' || !await isMcpAdmin(user.id)) return clientRedirect(access.state,{error:'access_denied'});
-    return clientRedirect(access.state,{code:await createCode(user.id,access.client,access.challenge,nonce)});
+    if (decision === 'deny' || !await isMcpAdmin(user.id)) return clientRedirect(access,{error:'access_denied'});
+    return clientRedirect(access,{code:await createCode(user.id,access.client,access.challenge,nonce)});
   } catch { return error('server_error',503); }
 }
