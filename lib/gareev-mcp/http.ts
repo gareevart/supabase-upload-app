@@ -1,27 +1,33 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
 
-import { discovery, opaque, origin as oauthOrigin, scope } from './oauth-protocol';
+import { clientCors, discovery, opaque, origin as oauthOrigin, scope } from './oauth-protocol';
 
 const origins = new Set(['https://gareev.work', 'https://www.gareev.work']);
 const MAX_REQUEST_BYTES = 512_000;
 export const MCP_KEY_NAME = 'Gareev MCP';
 
-export type Identity = { userId: string; access?: 'oauth-read' };
+export type Identity = { userId: string; access?: 'oauth-read' } | { access: 'public-read' };
 type Authorization = { status: 401 | 403 | 503 } | { identity: Identity };
 
 export function mcpHandler(
   authorize: (key: string) => Promise<Authorization>,
   build: (identity: Identity) => McpServer,
-  authorizeOAuth?: (token: string) => Promise<Authorization>,
+  authorizeOAuth?: (token: string, browserOrigin?: string) => Promise<Authorization>,
 ) {
   return async (request: Request): Promise<Response> => {
     const fail = (status: number, error: string, headers: HeadersInit = {}) =>
       Response.json({ error }, { status, headers: { 'cache-control': 'no-store', ...headers } });
     const origin = request.headers.get('origin');
-    if (origin !== null && !origins.has(origin)) return fail(403, 'Origin not allowed.');
     const oauth = authorizeOAuth && new URL(request.url).origin === oauthOrigin;
-    const challenge = (invalid = false) => ({ 'www-authenticate': oauth
+    const external = origin !== null && !origins.has(origin);
+    // A third-party browser may discover OAuth or use its own reader token.
+    // Keep all API keys and personal grants restricted to the original origins.
+    if (external && (!oauth || request.headers.has('x-api-key') ||
+        (request.headers.has('authorization') && !/^Bearer gpub_/i.test(request.headers.get('authorization')!)))) {
+      return fail(403, 'Origin not allowed.');
+    }
+    const challenge = (invalid = false) => ({ ...clientCors, 'www-authenticate': oauth
       ? `Bearer realm="gareev-mcp", resource_metadata="${discovery}", scope="${scope}"${invalid ? ', error="invalid_token"' : ''}`
       : 'Bearer realm="gareev-mcp"' });
     const authorization = request.headers.get('authorization');
@@ -46,14 +52,15 @@ export function mcpHandler(
     }
 
     let auth: Authorization;
-    try { auth = isOAuth ? await authorizeOAuth!(bearer!) : await authorize(key!); }
+    try { auth = isOAuth ? await authorizeOAuth!(bearer!,external ? origin : undefined) : await authorize(key!); }
     catch { return fail(503, 'Authentication unavailable.'); }
     if ('status' in auth) {
       if (auth.status === 401) return fail(401, isOAuth ? 'OAuth token is invalid, revoked or expired.' : 'API key is invalid, revoked or expired.', challenge(true));
-      if (auth.status === 403) return fail(403, isOAuth ? 'An administrator account is required.' : 'An administrator key named Gareev MCP is required.');
+      if (auth.status === 403) return fail(403, isOAuth ? 'This account or client is not authorized.' : 'An administrator key named Gareev MCP is required.');
       return fail(503, 'Authentication unavailable.');
     }
 
+    if (external && auth.identity.access !== 'public-read') return fail(403,'Origin not allowed.');
     let parsedBody: unknown;
     const reader = request.body?.getReader();
     if (!reader) return fail(400, 'JSON body required.');
@@ -86,14 +93,17 @@ export function mcpHandler(
     try {
       await server.connect(transport);
       const response = await transport.handleRequest(request, { parsedBody });
+      const headers = new Headers(response.headers);
+      if (auth.identity.access === 'public-read') {
+        for (const [key,value] of Object.entries(clientCors)) headers.set(key,value);
+      }
+      headers.set('cache-control','no-store');
       if (!response.body) {
         await server.close();
-        return new Response(null, { status: response.status, headers: { 'cache-control': 'no-store' } });
+        return new Response(null, { status: response.status, headers });
       }
       // JSON-only mode: consume the response before closing the per-request transport.
       const body = await response.arrayBuffer();
-      const headers = new Headers(response.headers);
-      headers.set('cache-control', 'no-store');
       headers.set('x-content-type-options', 'nosniff');
       await server.close();
       return new Response(body, { status: response.status, headers });

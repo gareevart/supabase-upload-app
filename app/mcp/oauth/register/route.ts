@@ -1,4 +1,4 @@
-import {clients, error, json, newClient, registration} from '@/lib/gareev-mcp/oauth-protocol';
+import {registrationApp, error, json, newClient, registration} from '@/lib/gareev-mcp/oauth-protocol';
 
 export async function POST(request: Request) {
   let input: unknown;
@@ -7,7 +7,7 @@ export async function POST(request: Request) {
   const fields = input as Record<string, unknown>;
   const uris = fields.redirect_uris;
   if (!Array.isArray(uris) || uris.length !== 1) return error('invalid_redirect_uri');
-  const app = clients.find(entry => entry.callback === uris[0]);
+  const app = registrationApp(uris[0]);
   if (!app) return error('invalid_redirect_uri');
   if (fields.token_endpoint_auth_method !== undefined && fields.token_endpoint_auth_method !== 'none') return error('invalid_client_metadata');
   if (fields.response_types !== undefined && (!Array.isArray(fields.response_types)
@@ -20,3 +20,4 @@ export async function POST(request: Request) {
       grant_types:['authorization_code','refresh_token'], response_types:['code']}, 201);
   } catch { return error('server_error',503); }
 }
+export {clientOptions as OPTIONS} from '@/lib/gareev-mcp/oauth-protocol';

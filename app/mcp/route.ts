@@ -10,3 +10,4 @@ const handle = mcpHandler(authorizeMcp, buildGareevMcp, authorizeMcpOAuth);
 export const POST = handle;
 export const GET = handle;
 export const DELETE = handle;
+export {clientOptions as OPTIONS} from '@/lib/gareev-mcp/oauth-protocol';

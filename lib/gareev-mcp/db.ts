@@ -3,6 +3,7 @@ import { createClient } from '@supabase/supabase-js';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import type { Database } from '../types';
+import { buildPublicMcp } from './publications';
 import { MCP_KEY_NAME, type Identity } from './http';
 
 function database() {
@@ -42,7 +43,9 @@ const failure = (text = 'The requested data is unavailable.') => ({
 const result = ({ data, error }: { data: unknown; error: unknown }) =>
   error ? failure() : json(data);
 
-export function buildGareevMcp({ userId, access }: Identity) {
+export function buildGareevMcp(identity: Identity) {
+  if (identity.access === 'public-read') return buildPublicMcp();
+  const {userId, access} = identity;
   const isOAuth = access === 'oauth-read';
   const db = database();
   const server = new McpServer({ name: 'gareev-app-mcp', version: '2.1.0' });

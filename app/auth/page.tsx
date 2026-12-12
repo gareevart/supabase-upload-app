@@ -115,9 +115,7 @@ export default function Login() {
     return () => window.clearTimeout(timer);
   }, [canResendAt]);
 
-  function start(action: NonNullable<typeof pending>) {
-    if (inFlight.current) return false;
-    inFlight.current = true;
+  function rememberMcpConsent() {
     // Only resume the fixed local consent route; never accept an arbitrary return URL.
     const request = new URLSearchParams(window.location.search).get('mcp_request');
     if (request && request.length <= 4096) {
@@ -127,6 +125,12 @@ export default function Login() {
         // A browser that disables session storage can still use stand-alone sign-in.
       }
     }
+  }
+
+  function start(action: NonNullable<typeof pending>) {
+    if (inFlight.current) return false;
+    inFlight.current = true;
+    rememberMcpConsent();
     setPending(action);
     setError(null);
     return true;
@@ -319,7 +323,7 @@ export default function Login() {
             </Button>
             <div className="signup">
               <Text variant="subheader-1">{labels.signUpHint}</Text>
-              <Link className="link g-color-text_color_secondary" href="/auth/signup">{labels.signUp}</Link>
+              <Link className="link g-color-text_color_secondary" href="/auth/signup" onClick={rememberMcpConsent}>{labels.signUp}</Link>
             </div>
           </>
         )}

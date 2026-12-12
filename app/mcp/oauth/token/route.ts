@@ -1,4 +1,4 @@
-import {accessSeconds, compact, error, form, json, opaque, pkce, resource, scope, registeredApp, verifierPattern} from '@/lib/gareev-mcp/oauth-protocol';
+import {accessSeconds, codePattern, error, form, json, refreshPattern, pkce, resource, scope, registeredApp, verifierPattern} from '@/lib/gareev-mcp/oauth-protocol';
 import {rotate} from '@/lib/gareev-mcp/oauth-store';
 
 // Only fixed labels: no callback, credentials, request content, or account identifiers in logs.
@@ -22,14 +22,14 @@ export async function POST(request: Request) {
       case 'authorization_code': {
         credential = values.get('code') ?? '';
         const verifier = values.get('code_verifier') ?? '';
-        if (values.get('redirect_uri') !== app.callback || !compact.test(credential)
+        if (values.get('redirect_uri') !== app.callback || !codePattern.test(credential)
           || !verifierPattern.test(verifier)) return reject('invalid_grant');
         challenge = pkce(verifier);
         break;
       }
       case 'refresh_token':
         credential = values.get('refresh_token') ?? '';
-        if (!opaque.test(credential)) return reject('invalid_grant');
+        if (!refreshPattern.test(credential)) return reject('invalid_grant');
         break;
       default: return reject('unsupported_grant_type');
     }
@@ -38,3 +38,4 @@ export async function POST(request: Request) {
       token_type:'Bearer', expires_in:accessSeconds, scope}) : reject('invalid_grant');
   } catch { return reject('server_error',503); }
 }
+export {clientOptions as OPTIONS} from '@/lib/gareev-mcp/oauth-protocol';
