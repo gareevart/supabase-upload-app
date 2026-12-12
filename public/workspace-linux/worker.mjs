@@ -1,18 +1,20 @@
 import {ConsoleRouter, createKernel, fetchRoutes, MemoryFs, opfsAvailable} from './runtime/web.mjs';
 
-import {createProjectFs, editProject, projectSnapshot, validProjectPath} from './project-fs.mjs';
+import {codexSandboxRoots, createProjectFs, editProject, projectSnapshot, validProjectPath} from './project-fs.mjs';
 
 import {createBootReport} from './boot-report.mjs';
+import {CODEX_VSOCK_PORT, relayCodexConnection} from './codex-bridge.mjs';
+import {codexArchivePath, codexGuestBridge, codexGuestLauncher, codexShellRc} from './codex-guest.mjs';
 
 const projectRoot = '/workspace';
-let project, visibleProject, publishTimer, running;
+let project, visibleProject, publishTimer, running, codexRoots;
 let acknowledged = 0;
 let lastEditorChange = 0;
 const npmHost = 'npm.workspace.test';
 const ubuntuHost = 'ubuntu.workspace.test';
 const nodeHost = 'node.workspace.test';
 const nodeArchive = 'node-v24.22.3-linux-arm64.tar.gz';
-let vm, pty, installing, controller;
+let vm, pty, installing, controller, codexListener;
 let stopping = false;
 let terminalSize = {cols: 80, rows: 24};
 let pendingInput = 0;
@@ -39,7 +41,7 @@ function packageFetch(request, kind) {
     // The fixed, same-origin Ubuntu and Node endpoints need the Vercel Preview session.
     // The server mirror never forwards browser credentials upstream.
     method: request.method, credentials: kind === 'npm' ? 'omit' : 'same-origin', redirect: 'error',
-    referrerPolicy: 'no-referrer', signal: AbortSignal.any([request.signal, AbortSignal.timeout(30_000)]),
+    referrerPolicy: 'no-referrer', signal: AbortSignal.any([request.signal, AbortSignal.timeout(kind === 'npm' && path === codexArchivePath ? 180_000 : 30_000)]),
     headers: kind === 'npm' ? {Accept: request.headers.get('accept')?.includes('application/vnd.npm.install-v1+json')
       ? 'application/vnd.npm.install-v1+json' : '*/*'} : undefined,
   }).then(async response => {
@@ -78,8 +80,45 @@ function publishProject(error) {
   clearTimeout(publishTimer);
   publishTimer = undefined;
   if (!project) return;
-  visibleProject = projectSnapshot(project, visibleProject);
+  visibleProject = projectSnapshot(project, visibleProject, codexRoots?.owned);
   say('project', {snapshot: visibleProject, acknowledged, error});
+}
+
+const nodeInstaller = [
+    'export PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin',
+    'if [ ! -x /usr/local/bin/node ] || [ ! -x /usr/local/bin/npm ]; then',
+    '  scratch=$(mktemp -d)',
+    "  trap 'rm -rf \"$scratch\"' EXIT",
+    '  archive="$scratch/node.tar.gz"',
+    '  /run/kw-lower/bin/busybox wget -q -O "$archive" "http://' + nodeHost + '/' + nodeArchive + '"',
+    '  printf "%s  %s\\n" "261af2af250dfd7e9f25cf151d1b2713a0adf8f10a9ad116c4947f68627affe8" "$archive" | sha256sum -c -',
+    '  tar -xzf "$archive" --strip-components=1 -C /usr/local',
+    'fi',
+    'node -v',
+    'npm -v',
+  ].join('\n');
+
+async function prepareCodex(guest) {
+  if (!guest.vsock) return false;
+  for (const [path, contents] of [
+    ['/run/gareev-workspace-codex.sh', codexGuestLauncher],
+    ['/run/gareev-workspace-codex-bridge.cjs', codexGuestBridge],
+    ['/run/gareev-workspace-codex.bashrc', codexShellRc],
+    ['/run/gareev-workspace-install-node.sh', nodeInstaller],
+  ]) {
+    const result = await guest.exec('/bin/sh', ['-ec', 'umask 077; cat > "$1"', 'workspace-runtime', path], {
+      user: 'root', stdin: contents, signal: controller.signal, maxBuffer: 4096,
+    });
+    if (result.exitCode !== 0) return false;
+  }
+  codexRoots = codexSandboxRoots(project);
+  let connections = 0;
+  codexListener = guest.vsock.listen(CODEX_VSOCK_PORT, connection => {
+    if (connections >= 6) { connection.reset(); return; }
+    connections++;
+    void relayCodexConnection(connection, self.location.origin, fetch, codexRoots).finally(() => { connections--; });
+  });
+  return true;
 }
 
 async function start(seed) {
@@ -141,7 +180,13 @@ async function start(seed) {
     if (identity.exitCode !== 0 || !/^ID=ubuntu$/m.test(identity.stdout)) {
       throw new Error('The Ubuntu guest did not boot.');
     }
-    pty = await vm.spawn('/bin/bash', ['--noprofile', '--norc', '-i'], {...terminalSize, user: 'root', cwd: projectRoot, signal: controller.signal, env: {
+    let codexReady = false;
+    try { codexReady = await prepareCodex(vm); }
+    catch { boot.append('[Workspace] Codex launcher could not be initialized.\n'); }
+    if (stopping) return;
+    const shellArgs = codexReady ? ['--noprofile', '--rcfile', '/run/gareev-workspace-codex.bashrc', '-i']
+      : ['--noprofile', '--norc', '-i'];
+    pty = await vm.spawn('/bin/bash', shellArgs, {...terminalSize, user: 'root', cwd: projectRoot, signal: controller.signal, env: {
       PATH: '/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:/run/kw/bin:/root/.local/bin',
       PS1: 'ubuntu:\\w# ',
       npm_config_registry: 'http://' + npmHost + '/',
@@ -168,19 +213,7 @@ async function start(seed) {
 async function installNode() {
   if (!vm || stopping || installing) return;
   say('installing');
-  installing = vm.exec('/bin/sh', ['-ec', [
-    'export PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin',
-    'if [ ! -x /usr/local/bin/node ] || [ ! -x /usr/local/bin/npm ]; then',
-    '  scratch=$(mktemp -d)',
-    "  trap 'rm -rf \"$scratch\"' EXIT",
-    '  archive="$scratch/node.tar.gz"',
-    '  /run/kw-lower/bin/busybox wget -q -O "$archive" "http://' + nodeHost + '/' + nodeArchive + '"',
-    '  printf "%s  %s\\n" "261af2af250dfd7e9f25cf151d1b2713a0adf8f10a9ad116c4947f68627affe8" "$archive" | sha256sum -c -',
-    '  tar -xzf "$archive" --strip-components=1 -C /usr/local',
-    'fi',
-    'node -v',
-    'npm -v',
-  ].join('\n')], {user: 'root', signal: controller.signal, maxBuffer: 128 * 1024});
+  installing = vm.exec('/bin/sh', ['-ec', nodeInstaller], {user: 'root', signal: controller.signal, maxBuffer: 128 * 1024});
   try {
     const result = await installing;
     say('output-text', (result.stdout + result.stderr).replace(/\r?\n/g, '\r\n'));
@@ -200,6 +233,9 @@ async function installNode() {
 async function stop() {
   publishProject();
   stopping = true;
+  codexListener?.close();
+  codexListener = undefined;
+  codexRoots?.release();
   controller?.abort();
   const current = vm;
   if (!current) { say('closed', true); return; }

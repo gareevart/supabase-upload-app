@@ -19,6 +19,20 @@ test('preserves Linux edits on conflict, and never follows or recursively delete
   assert.equal(fs.readlink('/src/root.txt'), '/etc/passwd');
 });
 
+test('new project inodes belong to the guest user without widening their mode', () => {
+  const fs = createProjectFs(MemoryFs, {files: seed.files, folders: ['src/nested']});
+  fs.create('/src/nested/guest', 0o600);
+  for (const path of ['/', '/src', '/src/nested', '/main.js', '/src/nested/guest']) {
+    const attr = fs.getattr(path);
+    assert.equal(attr.uid, 0);
+    assert.equal(attr.gid, 0);
+    assert.equal(attr.mode & 0o022, 0);
+  }
+  fs.setattr('/main.js', {uid: 1234, gid: 1234});
+  fs.writeFile('/main.js', 'change');
+  assert.equal(fs.getattr('/main.js').uid, 1234);
+});
+
 test('Ubuntu and the editor read and mutate the same mounted project', {timeout: 30_000}, async () => {
   const fs = createProjectFs(MemoryFs, seed);
   const runtime = new URL('../../public/workspace-linux/runtime/', import.meta.url);

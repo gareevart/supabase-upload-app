@@ -14,7 +14,41 @@ export function validProjectPath(path) {
 }
 
 export function createProjectFs(MemoryFs, seed) {
-  const fs = new MemoryFs();
+  // The Workspace PTY runs as guest UID 0. MemoryFs defaults to UID 1000,
+  // which is unmapped inside its Codex user namespace. Give new Workspace
+  // inodes the guest owner, without broadening modes or changing other mounts.
+  class WorkspaceFs extends MemoryFs {
+    constructor() {
+      super();
+      this.assignGuestOwner('/');
+    }
+    assignGuestOwner(path) {
+      this.setattr(path, {uid: 0, gid: 0});
+    }
+    create(path, mode) {
+      const file = super.create(path, mode);
+      this.assignGuestOwner(path);
+      return file;
+    }
+    mkdir(path, mode) {
+      super.mkdir(path, mode);
+      this.assignGuestOwner(path);
+    }
+    mkdirp(path, options) {
+      let current = '';
+      for (const part of path.split('/').filter(Boolean)) {
+        current += '/' + part;
+        if (!this.stat(current)) this.mkdir(current, options?.mode ?? 0o755);
+      }
+      return super.mkdirp(path, options);
+    }
+    writeFile(path, content, options) {
+      const before = this.stat(path);
+      super.writeFile(path, content, options);
+      if (before?.type !== 'file') this.assignGuestOwner(path);
+    }
+  }
+  const fs = new WorkspaceFs();
   for (const path of seed.folders) {
     if (validProjectPath(path)) fs.mkdirp('/' + path);
   }
@@ -24,7 +58,7 @@ export function createProjectFs(MemoryFs, seed) {
   return fs;
 }
 
-export function projectSnapshot(fs, known = {files: [], folders: []}) {
+export function projectSnapshot(fs, known = {files: [], folders: []}, internalEmptyRoots = new Map()) {
   const files = [], folders = [];
   const visible = new Set([...known.folders, ...known.files.map(({name}) => name)]);
   const seen = new Set();
@@ -35,6 +69,8 @@ export function projectSnapshot(fs, known = {files: [], folders: []}) {
     sorted.sort((a, b) => Number(visible.has(b.path)) - Number(visible.has(a.path)) || a.path.localeCompare(b.path));
     for (const {name, type, path} of sorted) {
       if (!validProjectPath(path) || (excluded.has(name) && !visible.has(path))) continue;
+      if (!dir && type === 'dir' && internalEmptyRoots.has(path) &&
+        fs.getattr('/' + path).ino === internalEmptyRoots.get(path) && !fs.readdir('/' + path).length) continue;
       const key = path.normalize('NFC').toLowerCase();
       if (seen.has(key)) { limited = true; continue; }
       if (type === 'dir') {
@@ -129,4 +165,44 @@ export function editProject(fs, edit) {
     default:
       throw new Error('Unknown project edit');
   }
+}
+
+
+// Codex bind-mounts these reserved locations read-only. bubblewrap cannot
+// create a missing target inside the 9p mount after it enters its namespace.
+// Provide only missing, empty mountpoints for the lifetime of one Codex run.
+export function codexSandboxRoots(fs) {
+  const owned = new Map();
+  let busy = false;
+  function release() {
+    for (const [name, inode] of owned) {
+      const path = '/' + name;
+      const current = fs.stat(path);
+      if (current?.type === 'dir' && current.ino === inode && !fs.readdir(path).length) {
+        fs.remove(path, true);
+      }
+    }
+    owned.clear();
+    busy = false;
+  }
+  return {
+    owned,
+    acquire() {
+      if (busy) return false;
+      busy = true;
+      try {
+        for (const name of ['.git', '.agents', '.codex', '.aws']) {
+          const path = '/' + name;
+          if (fs.stat(path)) continue;
+          fs.mkdir(path, 0o755);
+          owned.set(name, fs.getattr(path).ino);
+        }
+        return true;
+      } catch {
+        release();
+        return false;
+      }
+    },
+    release,
+  };
 }

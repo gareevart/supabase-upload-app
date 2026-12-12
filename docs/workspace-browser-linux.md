@@ -70,3 +70,26 @@ The Workspace toolbar and Explorer controls use native Gravity UI size `l`.
 Explorer uses the native Normalized List size `xl` for its file and folder
 rows. Keep component sizes and visual tokens at their defaults unless an
 override is approved; adapt the surrounding layout instead.
+
+## Try Codex in the Ubuntu terminal
+
+Sign in to the Workspace site and import an OpenAI API key in **Profile → API
+Keys** if you haven't done so. Then enter `codex` in Ubuntu. The command opens
+Codex in `/workspace`, the same folder shown in the editor.
+
+The first launch downloads the pinned ARM64 package from npm (about 152 MiB)
+and installs Node.js if it is missing. It verifies the official archive checksum.
+Nothing is installed when Ubuntu starts. Codex uses its bundled bubblewrap
+sandbox with Workspace write access and asks for approval when it needs to
+escalate. The temporary empty sandbox mountpoints are not shown in the editor.
+
+Only local text coding tools are enabled. A loopback helper sends inference
+over vsock to the signed-in Workspace server, which forwards streaming
+Responses requests to OpenAI using your saved key. The key never enters Linux.
+There is no general internet access or site-key fallback. Usage is billed to
+the OpenAI project attached to your key, subject to that project's limits.
+There is also a small per-instance burst guard on the Workspace server.
+
+Enabled in Preview and local development. Production requires a separate
+`WORKSPACE_CODEX=1` opt-in. The existing import-key table is used; no new
+database migration is required.
