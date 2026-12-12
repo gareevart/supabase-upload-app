@@ -643,7 +643,7 @@ export default function Playground({ linuxPreviewEnabled = true, browserLinuxEna
               </div>
               {renderBudget(mobileBudgetTitleId)}
             </div>}>
-            <Button className={styles.mobileMore} size="m" view="flat" aria-label={msg('moreOptions')}>
+            <Button className={styles.mobileMore} size="l" view="flat" aria-label={msg('moreOptions')}>
               <Button.Icon><Icon data={Ellipsis} size={18} /></Button.Icon>
             </Button>
           </Popover>
@@ -651,22 +651,22 @@ export default function Playground({ linuxPreviewEnabled = true, browserLinuxEna
             <Text variant="caption-1" color="secondary" className={styles.htmlNotice}>{msg('htmlPublicNotice')}</Text>
           )}
           {preview ? (
-            <Button className={styles.primaryAction} view="outlined" size="m" loading={busy} aria-label={msg('stopPreview')} onClick={() => void stop()}>
+            <Button className={styles.primaryAction} view="outlined" size="l" loading={busy} aria-label={msg('stopPreview')} onClick={() => void stop()}>
               <Button.Icon><Icon data={Square} size={16} /></Button.Icon>
               <span className={styles.desktopActionText}>{msg('stopPreview')}</span>
               <span className={styles.mobileActionText}>{msg('mobileStop')}</span>
             </Button>
           ) : (mode === 'github' || activeFile) ? (
             <ActionTooltip title={runLabel} hotkey="mod+enter">
-              <Button className={styles.primaryAction} view="action" size="m" aria-label={runLabel} disabled={runDisabled} loading={busy} onClick={() => void run()}>
+              <Button className={styles.primaryAction} view="action" size="l" aria-label={runLabel} disabled={runDisabled} loading={busy} onClick={() => void run()}>
                 <Button.Icon><Icon data={PlayFill} size={16} /></Button.Icon>
                 <span className={styles.desktopActionText}>{msg(mode === 'github' ? 'importAndRunShort' : 'run')}</span>
                 <span className={styles.mobileActionText}>{msg('run')}</span>
               </Button>
             </ActionTooltip>
           ) : visibleMobilePane === 'terminal' && (
-            <Button className={styles.mobileNewFile} size="m" view="action" disabled={workspaceLocked} onClick={openNewFile}>
-              <Button.Icon className={styles.mobileNewFileIcon}><Icon data={FilePlus} size={16} /></Button.Icon>
+            <Button className={styles.mobileNewFile} size="l" view="action" disabled={workspaceLocked} onClick={openNewFile}>
+              <Button.Icon><Icon data={FilePlus} size={16} /></Button.Icon>
               {msg('newFile')}
             </Button>
           )}
@@ -924,7 +924,7 @@ function MobilePaneButton({ icon, label, active, onClick }: {
   active: boolean;
   onClick: () => void;
 }) {
-  return <Button className={styles.mobilePaneButton} view="flat" size="m" selected={active}
+  return <Button view="flat" size="l" selected={active}
     aria-label={label} title={label} onClick={onClick}>
     <Button.Icon><Icon data={icon} size={18} /></Button.Icon>
   </Button>;

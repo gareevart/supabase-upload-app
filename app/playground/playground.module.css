@@ -169,44 +169,17 @@
 @media (max-width: 767px) {
   .shell { min-height: 16rem; }
   .activityTools, .desktopBudget, .htmlNotice, .editArea > .tabs, .desktopActionText { display: none; }
-  .activity {
-    --workspace-control-height: 44px;
-    --workspace-pane-size: 40px;
-    flex-wrap: nowrap;
-    gap: 4px;
-    padding: 4px 8px;
-  }
+  .activity { flex-wrap: nowrap; gap: 4px; padding: 4px 8px; }
   .mobilePanels, .toolbarActions { display: flex; flex-wrap: nowrap; align-items: center; }
   .mobilePanels {
     flex: none;
-    padding: 2px;
-    border-radius: 10px;
+    padding-inline: 2px;
+    border-radius: var(--g-border-radius-l);
     background: var(--g-color-base-generic);
   }
-  .mobilePanels .mobilePaneButton {
-    --g-button-height: var(--workspace-pane-size);
-    --g-button-padding: 0px;
-    --g-button-border-radius: 8px;
-    flex: 0 0 var(--workspace-pane-size);
-    min-width: var(--workspace-pane-size);
-  }
-  .mobilePanels .mobilePaneButton:not([aria-pressed='true']) { --g-button-text-color: var(--g-color-text-secondary); }
   .toolbarActions { gap: 4px; }
   .mobileMore, .toolbarActions .mobileNewFile { display: inline-flex; }
   .mobileActionText { display: inline; }
-  .toolbarActions .mobileMore, .toolbarActions .primaryAction, .toolbarActions .mobileNewFile {
-    --g-button-height: var(--workspace-control-height);
-    --g-button-border-radius: 10px;
-    min-width: var(--workspace-control-height);
-    flex: none;
-    align-items: center;
-  }
-  .toolbarActions .primaryAction, .toolbarActions .mobileNewFile {
-    --g-button-padding: 10px;
-    --g-button-font-size: 13px;
-    --g-button-icon-space: 16px;
-    --g-button-icon-offset: 6px;
-  }
   .mobileMenu { width: min(296px, calc(100vw - 24px)); }
   .mobileMenu .budgetPopover { width: auto; }
   .mobileSource { padding: 12px 16px; display: grid; gap: 8px; border-bottom: 1px solid var(--g-color-line-generic); }
@@ -257,10 +230,6 @@
   .statusbar[data-size-limit='true'] { display: flex; }
   .statusbar[data-size-limit='true'] > div:last-child,
   .statusbar[data-size-limit='true'] > div:first-child > :not([role='alert']) { display: none; }
-}
-
-@media (max-width: 350px) {
-  .mobileNewFileIcon { display: none; }
 }
 
 @media (max-width: 460px) {

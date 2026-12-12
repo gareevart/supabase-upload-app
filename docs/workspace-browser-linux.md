@@ -63,3 +63,7 @@ The guest SDK and kernel notices are copied from the pinned npm package.
 npm run workspace:linux:assets
 node --test scripts/tests/workspace-linux-mount.test.mjs
 ```
+
+The Workspace toolbar uses native Gravity UI size `l`. Keep component sizes
+and visual tokens at their defaults unless an override is approved; adapt
+the surrounding layout instead.
