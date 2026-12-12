@@ -62,9 +62,10 @@
 .activity { border-bottom: 1px solid var(--line); min-height: 44px; padding: 4px 11px; box-sizing: border-box; }
 .activityTools { gap: 3px; }
 .workbench { min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); }
-.workbench[data-explorer='true'] { grid-template-columns: 236px minmax(0, 1fr); }
+.workbench[data-explorer='true'] { grid-template-columns: 272px minmax(0, 1fr); }
 .explorer { min-height: 0; min-width: 0; overflow: auto; border-right: 1px solid var(--line); }
 .sideHeading, .terminalHead { display: flex; justify-content: space-between; align-items: center; min-height: 36px; padding: 0 12px; }
+.sideHeading { flex-wrap: wrap; gap: 4px 8px; }
 .sideHeading h2, .terminalHead h2 { text-transform: uppercase; letter-spacing: .04em; }
 .fileActions { display: flex; align-items: center; gap: 2px; }
 .treeLocation { display: flex; align-items: center; min-width: 0; gap: 6px; padding: 0 8px 4px; }
@@ -190,11 +191,6 @@
   .shell[data-mobile-pane='files'] .explorer { display: block; }
   .shell[data-mobile-pane='files'] .editArea { display: none; }
   .sideHeading { min-height: 46px; padding-inline: 8px; }
-  .files [role='treeitem'] { height: 44px; }
-  .fileActions button, .createFile button, .treeLocation button { --g-button-height: 44px; }
-  .fileActions button { min-width: 44px; }
-  .createFile { gap: 8px; align-items: center; }
-  .createFile :global(.g-text-input) { --g-text-input-height: 44px; }
 
   .editArea[data-terminal] { grid-template-rows: auto auto minmax(0, 1fr); }
   .mobileFile {
@@ -211,7 +207,7 @@
   .shell[data-mobile-pane='preview'][data-mode='files'] .editorPane,
   .shell[data-mobile-pane='preview'] .blank { display: none; }
   .shell[data-mobile-pane='preview'] .htmlPreview { display: grid; }
-  .canvas :global(.cm-editor), .terminalForm :global(input), .createFile :global(input), .repoForm :global(input),
+  .canvas :global(.cm-editor), .terminalForm :global(input), .repoForm :global(input),
   .gravitySetup :global(input), .gravitySetup :global(select) { font-size: 16px; }
 
   .terminalPanel { display: none; }

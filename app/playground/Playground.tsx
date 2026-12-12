@@ -695,17 +695,17 @@ export default function Playground({ linuxPreviewEnabled = true, browserLinuxEna
           {mode === 'files' ? (
             <>
               <div className={styles.treeLocation} {...explorerDrag.root}>
-                <Button size="xs" view="flat" selected={selectedFolder === ''} disabled={busy}
+                <Button size="l" view="flat" selected={selectedFolder === ''} disabled={busy}
                   onClick={() => { cancelNameAction(); setSelectedFolder(''); }}>{msg('projectRoot')}</Button>
                 {currentFolder && <Text variant="caption-2" color="secondary" ellipsis title={currentFolder}>/{currentFolder}</Text>}
               </div>
               {nameAction && <form className={styles.createFile} onSubmit={submitName}>
-                <TextInput key={nameAction.kind} autoFocus size="s"
+                <TextInput key={nameAction.kind} autoFocus size="l"
                   controlProps={{ maxLength: MAX_NAME_BYTES, 'aria-label': msg(nameAction.kind === 'rename' ? 'newName' : nameAction.kind === 'folder' ? 'folderName' : 'filename') }}
                   placeholder={msg(nameAction.kind === 'rename' ? 'newName' : nameAction.kind === 'folder' ? 'folderName' : 'filename')}
                   value={newFileName} disabled={workspaceLocked} onUpdate={(value) => { setNewFileName(value); setFileError(null); }}
                   onKeyDown={(event) => { if (event.key === 'Escape') cancelNameAction(); }} />
-                <Button type="submit" view="normal" size="s" disabled={workspaceLocked}>{msg(nameAction.kind === 'rename' ? 'saveName' : 'create')}</Button>
+                <Button type="submit" view="normal" size="l" disabled={workspaceLocked}>{msg(nameAction.kind === 'rename' ? 'saveName' : 'create')}</Button>
               </form>}
               {fileError && <div className={styles.fileError} role="alert"><Text color="danger" variant="caption-2">
                 {msg(fileError, { count: fileError === 'tooManyFolders' ? MAX_FOLDERS : MAX_FILES })}</Text></div>}
@@ -937,7 +937,7 @@ function TreeAction({ icon, label, disabled, action }: {
   action: () => void;
 }) {
   return <ActionTooltip title={label}>
-    <Button view="flat" size="s" aria-label={label} disabled={disabled} onClick={action}>
+    <Button view="flat" size="l" aria-label={label} disabled={disabled} onClick={action}>
       <Icon data={icon} size={14} />
     </Button>
   </ActionTooltip>;
