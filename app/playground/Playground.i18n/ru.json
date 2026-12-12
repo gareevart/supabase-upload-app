@@ -157,6 +157,7 @@
   "playground.browserBootLastStep": "Последний этап: {step}",
   "playground.browserBootReady": "Ubuntu запустилась за {seconds} с",
   "playground.browserBootDetails": "Подробнее",
+  "playground.browserBootCollapse": "Свернуть",
   "playground.browserBootLog": "Журнал загрузки Ubuntu",
   "playground.browserBootLogEmpty": "Сообщений пока нет.",
   "playground.browserBootLogTruncated": "Показаны последние сообщения загрузки.",

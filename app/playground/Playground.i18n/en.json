@@ -157,6 +157,7 @@
   "playground.browserBootLastStep": "Last step: {step}",
   "playground.browserBootReady": "Ubuntu started in {seconds} s",
   "playground.browserBootDetails": "Details",
+  "playground.browserBootCollapse": "Hide details",
   "playground.browserBootLog": "Ubuntu boot log",
   "playground.browserBootLogEmpty": "No messages yet.",
   "playground.browserBootLogTruncated": "Only the most recent boot messages are shown.",
