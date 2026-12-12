@@ -3,6 +3,8 @@
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 
+const codexArchivePath = '/@openai/codex/-/codex-0.177.4-linux-arm64.tgz';
+
 const workerSource = readFileSync('public/workspace-linux/worker.mjs', 'utf8')
   .replace(/^import .*?;\r?\n/gm, '')
   .replaceAll('import.meta.url', '"https://preview.example/workspace-linux/worker.mjs"');
@@ -17,7 +19,7 @@ function openWorker() {
     return new Response('fixture', {status: 200});
   });
   const packageFetch = vm.runInNewContext(workerSource + '\npackageFetch', {
-    self: {location: {origin: 'https://preview.example'}}, URL, Response, Headers, AbortSignal, Blob, fetch: request,
+    self: {location: {origin: 'https://preview.example'}}, URL, Response, Headers, AbortSignal, Blob, fetch: request, codexArchivePath,
   }) as (input: Request, kind: 'ubuntu' | 'node' | 'npm') => Promise<Response> | Response;
   return {packageFetch, request};
 }
@@ -47,4 +49,14 @@ test('the Ubuntu bridge rejects paths outside the fixed mirror', async () => {
   const {packageFetch, request} = openWorker();
   expect((await packageFetch(new Request('http://ubuntu.workspace.test/ubuntu-ports/dists/%2Fother'), 'ubuntu')).status).toBe(404);
   expect(request).not.toHaveBeenCalled();
+});
+
+
+test('the Codex archive is streamed from the anonymous registry', async () => {
+  const {packageFetch, request} = openWorker();
+  const response = await packageFetch(new Request('http://npm.workspace.test' + codexArchivePath), 'npm');
+  expect(response.status).toBe(200);
+  expect(await response.text()).toBe('fixture');
+  expect(request).toHaveBeenCalledWith('https://registry.npmjs.org' + codexArchivePath,
+    expect.objectContaining({credentials: 'omit', redirect: 'error'}));
 });
