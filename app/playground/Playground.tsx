@@ -766,10 +766,10 @@ export default function Playground({ linuxPreviewEnabled = true, browserLinuxEna
                 </TabPanel>
               ) : (
                 <div className={styles.blank}>
-                  <PlaceholderContainer size="s" align="center" image={<Icon data={Code} size={24} />}
+                  <PlaceholderContainer size="s" direction="column" align="center" image={<Icon data={Code} size={24} />}
                     title={msg(workspace.files.length ? 'noFileOpen' : 'emptyWorkspace')}
                     description={msg(workspace.files.length ? 'noFileHint' : 'emptyWorkspaceHint')}
-                    actions={[{ text: msg('newFile'), disabled: workspaceLocked, onClick: openNewFile }]} />
+                    actions={[{ text: msg('newFile'), view: 'action', size: 'm', disabled: workspaceLocked, onClick: openNewFile }]} />
                 </div>
               ))}
               {htmlPreview && (
