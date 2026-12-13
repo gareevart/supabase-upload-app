@@ -14,7 +14,7 @@ import {
   ActionTooltip, Alert, Button, Dialog, Icon, Label, PlaceholderContainer, Popover, Progress,
   SegmentedRadioGroup, Select, Spin, Tab, TabList, TabPanel, TabProvider, Text, TextInput,
 } from '@gravity-ui/uikit';
-import { ArrowRight, ArrowUpRightFromSquare, Code, Ellipsis, Eye, FilePlus, FolderPlus, FolderOpen, Pencil, PlayFill, Square, Terminal, TrashBin } from '@gravity-ui/icons';
+import { ArrowLeft, ArrowRight, ArrowUpRightFromSquare, Code, Ellipsis, Eye, FilePlus, FolderPlus, FolderOpen, Pencil, PlayFill, Square, Terminal, TrashBin } from '@gravity-ui/icons';
 import { useI18n } from '@/app/contexts/I18nContext';
 import { PageActionBar } from '@/shared/ui/PageActionBar';
 import { translatePlayground, translateRunError, type MessageKey } from './messages';
@@ -37,7 +37,6 @@ const DRAFT = 'gareev-playground-files-v2';
 const LEGACY_DRAFT = 'gareev-playground-draft-v1';
 const ACTIVE = 'gareev-playground-run-v1';
 const DRAFT_TTL = 60 * 60 * 1000;
-const GRAVITY_EXAMPLE = 'https://github.com/gravity-ui/gravity-ui-vite-example';
 type MobilePane = 'editor' | 'files' | 'terminal' | 'preview';
 type Preview = { kind: 'preview'; source?: 'html'; previewUrl: string; expiresAt: string; runId: string };
 type ScriptOutput = { output: string; installLogs?: string; exitCode: number; entry: string };
@@ -67,9 +66,8 @@ export default function Playground({ linuxPreviewEnabled = true, browserLinuxEna
   const budgetTitleId = useId();
   const mobileBudgetTitleId = useId();
   const msg = (key: MessageKey, params?: Record<string, string | number>) => translatePlayground(t, key, params);
-  const [mobilePane, setMobilePane] = useState<MobilePane>('editor');
+  const [mobilePane, setMobilePane] = useState<MobilePane>('files');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [mode, setMode] = useState<'files' | 'github'>('files');
   const [workspace, setWorkspace] = useState<Workspace>(DEFAULT_WORKSPACE);
   const persistentBrowserDraft = useRef(false);
   const workspaceRef = useRef(workspace);
@@ -82,8 +80,6 @@ export default function Playground({ linuxPreviewEnabled = true, browserLinuxEna
   const [moveNode, setMoveNode] = useState<WorkspaceNode | null>(null);
   const [destination, setDestination] = useState('');
   const [moveError, setMoveError] = useState<MessageKey | null>(null);
-  const [showExplorer, setShowExplorer] = useState(true);
-  const [showTerminal, setShowTerminal] = useState(true);
   const [linuxMode, setLinuxMode] = useState(false);
   const [browserLinuxMode, setBrowserLinuxMode] = useState(false);
   const [browserPhase, setBrowserPhase] = useState('idle');
@@ -106,8 +102,6 @@ export default function Playground({ linuxPreviewEnabled = true, browserLinuxEna
   const terminalInput = useRef<HTMLInputElement>(null);
   const nextTerminalId = useRef(0);
   const [pendingDelete, setPendingDelete] = useState<WorkspaceNode | null>(null);
-  const [repo, setRepo] = useState('');
-  const [directory, setDirectory] = useState('');
   const [preview, setPreview] = useState<Preview | null>(null);
   const [busy, setBusy] = useState(false);
   const [previewError, setPreviewError] = useState<MessageKey | null>(null);
@@ -120,7 +114,7 @@ export default function Playground({ linuxPreviewEnabled = true, browserLinuxEna
   const htmlPreview = preview?.source === 'html' ? preview : null;
   const activeFile = workspace.files.find((file) => file.name === workspace.entry);
   const canRun = activeFile && runnableKind(activeFile.name);
-  const runInBrowser = mode === 'files' && browserLinuxMode && (canRun === 'node' || canRun === 'python');
+  const runInBrowser = browserLinuxMode && (canRun === 'node' || canRun === 'python');
   const npmRun = canRun === 'node' && workspace.files.some(({ name }) =>
     leafName(name) === 'package-lock.json' && (!parentPath(name) || includesPath(parentPath(name), workspace.entry)));
   const target: WorkspaceNode | null = selectedFolder !== null
@@ -133,7 +127,7 @@ export default function Playground({ linuxPreviewEnabled = true, browserLinuxEna
   const tooLarge = bytes > MAX_CODE_BYTES;
   const budgetBlocked = budget !== null && (
     !budget.enabled ||
-    budget.remainingSeconds < (mode === 'github' || canRun === 'html' ? PREVIEW_MS : WORKSPACE_MS) / 1_000 ||
+    budget.remainingSeconds < (canRun === 'html' ? PREVIEW_MS : WORKSPACE_MS) / 1_000 ||
     (budget.active && !preview)
   );
 
@@ -160,17 +154,16 @@ export default function Playground({ linuxPreviewEnabled = true, browserLinuxEna
     }
     const active = cached<Preview>(ACTIVE);
     const resumePreview = active?.kind === 'preview' && isSandboxPreviewUrl(active.previewUrl) && Date.parse(active.expiresAt) > Date.now();
-    if (browserLinuxEnabled && !resumeCloudLinux && (!resumePreview || active.source === 'html')) {
+    if (browserLinuxEnabled && !resumeCloudLinux) {
       // Restore the draft before mounting the Linux terminal so its first
       // boot seeds /workspace from the restored files, not the starter.
       setBrowserLinuxMode(true);
       setMobilePane('terminal');
     }
+    if (resumeCloudLinux) setMobilePane('terminal');
     if (resumePreview) {
       setPreview(active);
-      setMobilePane('preview');
-      setMode(active.source === 'html' ? 'files' : 'github');
-      if (active.source === 'html') setShowTerminal(false);
+      setMobilePane(active.source === 'html' ? 'preview' : 'terminal');
     } else cache(ACTIVE, null);
   }, [browserLinuxEnabled, linuxPreviewEnabled]);
 
@@ -184,7 +177,6 @@ export default function Playground({ linuxPreviewEnabled = true, browserLinuxEna
         cache(ACTIVE, null);
         setPreviewError('previewExpired');
         setMobilePane('terminal');
-        setShowTerminal(true);
       }
     };
     tick();
@@ -228,7 +220,7 @@ export default function Playground({ linuxPreviewEnabled = true, browserLinuxEna
   useEffect(() => {
     const body = terminalBody.current;
     if (body) body.scrollTop = body.scrollHeight;
-  }, [showTerminal, transcript, runningCommand, previewError]);
+  }, [mobilePane, transcript, runningCommand, previewError]);
 
   function appendTerminal(entry: TerminalEntry) {
     const id = nextTerminalId.current++;
@@ -296,7 +288,6 @@ export default function Playground({ linuxPreviewEnabled = true, browserLinuxEna
 
   function openNewFile() {
     if (workspaceLocked) return;
-    setShowExplorer(true);
     setMobilePane('files');
     startNameAction({kind: 'file', parent: currentFolder});
   }
@@ -322,7 +313,7 @@ export default function Playground({ linuxPreviewEnabled = true, browserLinuxEna
   }
 
   const explorerDrag = useWorkspaceDrag({
-    disabled: workspaceLocked || !showExplorer || mode !== 'files',
+    disabled: workspaceLocked || mobilePane === 'terminal',
     collapsed,
     canMove: (node, parent) => !('error' in relocateWorkspaceNode(workspace, node, parent, leafName(node.path))),
     onMove: moveWorkspaceNode,
@@ -343,21 +334,19 @@ export default function Playground({ linuxPreviewEnabled = true, browserLinuxEna
     event?.preventDefault();
     if (runInBrowser) {
       if (!browserReady || browserRunning || workspaceLocked || preview) return;
-      setShowTerminal(true);
       setMobilePane('terminal');
       browserProject.current?.run(workspaceRef.current.entry);
       return;
     }
-    if (workspaceLocked || linuxActive || preview || gravitySetup || budgetBlocked || (mode === 'files' && (!canRun || tooLarge))) return;
+    if (workspaceLocked || linuxActive || preview || gravitySetup || budgetBlocked || (!canRun || tooLarge)) return;
     setBusy(true);
-    if (canRun !== 'html' || mode === 'github') setMobilePane('terminal');
-    setShowTerminal(canRun !== 'html' || mode === 'github');
+    if (canRun !== 'html') setMobilePane('terminal');
     setPreviewError(null);
     let logs = '';
     try {
       const response = await playgroundFetch('/api/playground', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(mode === 'github' ? { mode, repo, directory } : { mode, entry: workspace.entry, files: workspace.files,
+        body: JSON.stringify({ mode: 'files', entry: workspace.entry, files: workspace.files,
           ...(workspace.folders.length ? { folders: workspace.folders } : {}) }),
       });
       const data = await response.json();
@@ -377,7 +366,6 @@ export default function Playground({ linuxPreviewEnabled = true, browserLinuxEna
       const message = issue instanceof Error ? issue.message : '';
       appendTerminal({ logs, error: { runError: message } });
       setMobilePane('terminal');
-      setShowTerminal(true);
     } finally {
       setBusy(false);
       refreshBudget((version) => version + 1);
@@ -467,7 +455,6 @@ export default function Playground({ linuxPreviewEnabled = true, browserLinuxEna
       if (command.kind === 'create') {
         setTerminalCwd(joinPath(cwd, command.folder));
         setSelectedFolder(null);
-        setShowExplorer(true);
         reveal(next.entry);
       }
       appendTerminal({ command: prompt, logs });
@@ -489,25 +476,23 @@ export default function Playground({ linuxPreviewEnabled = true, browserLinuxEna
       if (response.status === 401) {
         setPreviewError('signInToRun');
         setMobilePane('terminal');
-        setShowTerminal(true);
         return;
       }
       if (!response.ok && response.status !== 404) throw new Error();
       setPreview(null);
       cache(ACTIVE, null);
-      setMobilePane(mode === 'github' ? 'files' : 'editor');
+      setMobilePane('editor');
     } catch {
       setPreviewError('stopFailed');
       setMobilePane('terminal');
-      setShowTerminal(true);
     } finally {
       setBusy(false);
       refreshBudget((version) => version + 1);
     }
   }
 
-  const runDisabled = runInBrowser ? !browserReady || browserRunning || workspaceLocked || !!preview : workspaceLocked || linuxActive || !!gravitySetup || budgetBlocked || (mode === 'files' ? tooLarge || !canRun : !repo.trim());
-  const runLabel = mode === 'github' ? msg('importAndRun') : canRun ? msg('runFile', { name: activeFile.name }) : msg(activeFile ? 'notRunnable' : 'runUnselected');
+  const runDisabled = runInBrowser ? !browserReady || browserRunning || workspaceLocked || !!preview : workspaceLocked || linuxActive || !!gravitySetup || budgetBlocked || tooLarge || !canRun;
+  const runLabel = canRun ? msg('runFile', { name: activeFile.name }) : msg(activeFile ? 'notRunnable' : 'runUnselected');
   const runtime = budget ? msg('runtime', {
     hours: Math.floor(budget.remainingSeconds / 3600),
     minutes: String(Math.floor(budget.remainingSeconds % 3600 / 60)).padStart(2, '0'),
@@ -518,10 +503,10 @@ export default function Playground({ linuxPreviewEnabled = true, browserLinuxEna
   const budgetTone = !budget || budget.remainingSeconds >= 2 * 3600 ? 'success'
     : budget.remainingSeconds >= 3600 ? 'warning' : 'danger';
   const previewExpired = preview ? `${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, '0')}` : null;
-  const canViewPreview = !!(preview || linuxPort);
+  const canViewPreview = !!(htmlPreview || linuxPort);
   const visibleMobilePane = mobilePane === 'preview' && !canViewPreview
-    ? mode === 'github' ? 'files' : 'editor' : mobilePane;
-  const recordCodeEdit = useTypingNavigation(mode === 'files' && visibleMobilePane === 'editor' && !!activeFile);
+    ? activeFile ? 'editor' : 'files' : mobilePane;
+  const recordCodeEdit = useTypingNavigation(visibleMobilePane === 'editor' && !!activeFile);
   const language = !activeFile ? msg('noFile') : !canRun ? msg('plainText') : canRun === 'python' ? 'Python' : canRun === 'html' ? 'HTML'
     : /\.[cm]?ts$/i.test(activeFile.name) ? 'TypeScript' : 'JavaScript';
 
@@ -552,18 +537,6 @@ export default function Playground({ linuxPreviewEnabled = true, browserLinuxEna
     setSelectedFolder((folder) => folder && !next.folders.includes(folder) ? null : folder);
     if (!keepEntry) reveal(entry);
     return saved;
-  }
-
-  function renderSource() {
-    return <SegmentedRadioGroup size="m" value={mode} disabled={workspaceLocked || linuxActive || browserActive || !!preview || !!gravitySetup}
-      onUpdate={(value) => {
-        setMode(value);
-        if (value === 'github') { setLinuxMode(false); setBrowserLinuxMode(false); }
-        else if (browserLinuxEnabled) { setBrowserLinuxMode(true); setShowTerminal(true); }
-        setMobilePane(value === 'github' ? 'files' : browserLinuxEnabled ? 'terminal' : 'editor');
-        setMobileMenuOpen(false);
-      }} aria-label={msg('source')}
-      options={[{ value: 'files', content: msg('workspace') }, { value: 'github', content: 'GitHub / Vite' }]} />;
   }
 
   function renderBudget(titleId: string) {
@@ -597,7 +570,7 @@ export default function Playground({ linuxPreviewEnabled = true, browserLinuxEna
   }
 
   return (
-    <div className={styles.shell} data-mobile-pane={visibleMobilePane} data-mode={mode}>
+    <div className={styles.shell} data-mobile-pane={visibleMobilePane}>
       <h1 className={styles.a11yHeading}>{msg('title')}</h1>
       <PageActionBar
         ariaLabel={msg('actions')}
@@ -607,27 +580,13 @@ export default function Playground({ linuxPreviewEnabled = true, browserLinuxEna
       />
       <div className={styles.activity}>
         <div className={styles.activityTools}>
-          {renderSource()}
-          <Button view="flat" size="s" selected={showExplorer} aria-expanded={showExplorer}
-            onClick={() => setShowExplorer(!showExplorer)}><Icon data={FolderOpen} size={14} /> {msg('explorer')}</Button>
-          <Button view="flat" size="s" selected={showTerminal} aria-expanded={showTerminal}
-            aria-controls="playground-terminal" onClick={() => setShowTerminal(!showTerminal)}>
-            <Icon data={Terminal} size={14} /> {msg('terminal')}
-          </Button>
-        </div>
-        <div className={styles.mobilePanels} role="group" aria-label={msg('mobilePanels')}>
-          {mode === 'files' && (
-            <MobilePaneButton icon={Code} label={msg('mobileCode')} active={visibleMobilePane === 'editor'}
-              onClick={() => setMobilePane('editor')} />
-          )}
-          <MobilePaneButton icon={FolderOpen} label={msg(mode === 'files' ? 'mobileFiles' : 'repo')}
-            active={visibleMobilePane === 'files'} onClick={() => setMobilePane('files')} />
-          <MobilePaneButton icon={Terminal} label={msg('mobileTerminal')} active={visibleMobilePane === 'terminal'}
-            onClick={() => { setMobilePane('terminal'); setShowTerminal(true); }} />
-          {canViewPreview && (
-            <MobilePaneButton icon={Eye} label={msg('preview')} active={visibleMobilePane === 'preview'}
-              onClick={() => setMobilePane('preview')} />
-          )}
+          <SegmentedRadioGroup size="l" aria-label={msg('mobilePanels')}
+            value={visibleMobilePane === 'terminal' ? 'terminal' : 'files'}
+            onUpdate={(value) => setMobilePane(value === 'terminal' ? 'terminal' : 'files')}
+            options={[
+              {value: 'files', content: msg('mobileFiles')},
+              {value: 'terminal', content: msg('mobileTerminal')},
+            ]} />
         </div>
         <div className={styles.toolbarActions}>
           <Popover trigger="click" placement="bottom-end" offset={8} content={renderBudget(budgetTitleId)}>
@@ -637,47 +596,40 @@ export default function Playground({ linuxPreviewEnabled = true, browserLinuxEna
           </Popover>
           <Popover trigger="click" placement="bottom-end" offset={8} open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}
             content={<div className={styles.mobileMenu}>
-              <div className={styles.mobileSource}>
-                <Text as="h2" variant="subheader-2">{msg('source')}</Text>
-                {renderSource()}
-              </div>
               {renderBudget(mobileBudgetTitleId)}
             </div>}>
             <Button className={styles.mobileMore} size="l" view="flat" aria-label={msg('moreOptions')}>
               <Button.Icon><Icon data={Ellipsis} size={18} /></Button.Icon>
             </Button>
           </Popover>
-          {mode === 'files' && canRun === 'html' && !preview && (
+          {canRun === 'html' && !preview && (
             <Text variant="caption-1" color="secondary" className={styles.htmlNotice}>{msg('htmlPublicNotice')}</Text>
           )}
+          {canViewPreview && visibleMobilePane !== 'preview' && <MobilePaneButton icon={Eye} label={msg('preview')}
+            onClick={() => setMobilePane('preview')} />}
           {preview ? (
             <Button className={styles.primaryAction} view="outlined" size="l" loading={busy} aria-label={msg('stopPreview')} onClick={() => void stop()}>
               <Button.Icon><Icon data={Square} size={16} /></Button.Icon>
               <span className={styles.desktopActionText}>{msg('stopPreview')}</span>
               <span className={styles.mobileActionText}>{msg('mobileStop')}</span>
             </Button>
-          ) : (mode === 'github' || activeFile) ? (
+          ) : activeFile && visibleMobilePane !== 'terminal' ? (
             <ActionTooltip title={runLabel} hotkey="mod+enter">
               <Button className={styles.primaryAction} view="action" size="l" aria-label={runLabel} disabled={runDisabled} loading={busy} onClick={() => void run()}>
                 <Button.Icon><Icon data={PlayFill} size={16} /></Button.Icon>
-                <span className={styles.desktopActionText}>{msg(mode === 'github' ? 'importAndRunShort' : 'run')}</span>
+                <span className={styles.desktopActionText}>{msg('run')}</span>
                 <span className={styles.mobileActionText}>{msg('run')}</span>
               </Button>
             </ActionTooltip>
-          ) : visibleMobilePane === 'terminal' && (
-            <Button className={styles.mobileNewFile} size="l" view="action" disabled={workspaceLocked} onClick={openNewFile}>
-              <Button.Icon><Icon data={FilePlus} size={16} /></Button.Icon>
-              {msg('newFile')}
-            </Button>
-          )}
+          ) : null}
         </div>
       </div>
 
-      <div className={styles.workbench} data-explorer={showExplorer}>
-        {(showExplorer || mobilePane === 'files') && <aside className={styles.explorer} aria-label={msg('explorer')}>
+      <div className={styles.workbench} data-view={visibleMobilePane === 'terminal' ? 'terminal' : 'files'}>
+        <aside className={styles.explorer} aria-label={msg('explorer')} hidden={visibleMobilePane === 'terminal'}>
           <div className={styles.sideHeading}>
-            <Text as="h2" variant="caption-2">{msg(mode === 'files' ? 'explorer' : 'repo')}</Text>
-            {mode === 'files' && <div className={styles.fileActions}>
+            <Text as="h2" variant="caption-2">{msg('explorer')}</Text>
+            <div className={styles.fileActions}>
               <TreeAction icon={FilePlus} label={msg('newFile')} disabled={workspaceLocked}
                 action={openNewFile} />
               <TreeAction icon={FolderPlus} label={msg('newFolder')} disabled={workspaceLocked}
@@ -690,73 +642,58 @@ export default function Playground({ linuxPreviewEnabled = true, browserLinuxEna
                 <TreeAction icon={TrashBin} label={msg('deleteNode')} disabled={workspaceLocked}
                   action={() => { cancelNameAction(); setPendingDelete(target); }} />
               </>}
-            </div>}
+            </div>
           </div>
-          {mode === 'files' ? (
-            <>
-              <div className={styles.treeLocation} {...explorerDrag.root}>
-                <Button size="l" view="flat" selected={selectedFolder === ''} disabled={busy}
-                  onClick={() => { cancelNameAction(); setSelectedFolder(''); }}>{msg('projectRoot')}</Button>
-                {currentFolder && <Text variant="caption-2" color="secondary" ellipsis title={currentFolder}>/{currentFolder}</Text>}
-              </div>
-              {nameAction && <form className={styles.createFile} onSubmit={submitName}>
-                <TextInput key={nameAction.kind} autoFocus size="l"
-                  controlProps={{ maxLength: MAX_NAME_BYTES, 'aria-label': msg(nameAction.kind === 'rename' ? 'newName' : nameAction.kind === 'folder' ? 'folderName' : 'filename') }}
-                  placeholder={msg(nameAction.kind === 'rename' ? 'newName' : nameAction.kind === 'folder' ? 'folderName' : 'filename')}
-                  value={newFileName} disabled={workspaceLocked} onUpdate={(value) => { setNewFileName(value); setFileError(null); }}
-                  onKeyDown={(event) => { if (event.key === 'Escape') cancelNameAction(); }} />
-                <Button type="submit" view="normal" size="l" disabled={workspaceLocked}>{msg(nameAction.kind === 'rename' ? 'saveName' : 'create')}</Button>
-              </form>}
-              {fileError && <div className={styles.fileError} role="alert"><Text color="danger" variant="caption-2">
-                {msg(fileError, { count: fileError === 'tooManyFolders' ? MAX_FOLDERS : MAX_FILES })}</Text></div>}
-              <WorkspaceTree paths={filePaths} folders={workspace.folders} selected={target?.path ?? ''} collapsed={collapsed}
-                disabled={busy} label={msg('filesList')} dragRow={explorerDrag.row} onExpand={setFolderOpen} onPick={(node) => {
-                  cancelNameAction();
-                  if (node.kind === 'file') pickFile(node.path);
-                  else {
-                    setSelectedFolder(node.path);
-                    setFolderOpen(node.path, selectedFolder !== node.path || collapsed.includes(node.path));
-                  }
-                }} />
-              {!workspace.files.length && !workspace.folders.length && !nameAction &&
-                <Text as="p" className={styles.sidebarNote} color="secondary" variant="caption-2">{msg('addFileHint')}</Text>}
-            </>
-          ) : (
-            <form className={styles.repoForm} onSubmit={run}>
-              <label><Text variant="caption-2" color="secondary">{msg('publicRepo')}</Text>
-                <TextInput type="url" size="m" controlProps={{ required: true }} placeholder="https://github.com/owner/repo"
-                  value={repo} disabled={busy || !!preview} onUpdate={setRepo} />
-              </label>
-              <label><Text variant="caption-2" color="secondary">{msg('appFolder')}</Text>
-                <TextInput size="m" placeholder={msg('appFolderPlaceholder')} value={directory}
-                  disabled={busy || !!preview} onUpdate={setDirectory} />
-              </label>
-              <Button view="outlined" size="s" disabled={busy || !!preview} onClick={() => { setRepo(GRAVITY_EXAMPLE); setDirectory(''); }}>
-                {msg('gravityExample')}
-              </Button>
-              <Text as="p" variant="caption-2" color="secondary">{msg('repoHint')}</Text>
-            </form>
-          )}
-        </aside>}
+          <div className={styles.treeLocation} {...explorerDrag.root}>
+            <Button size="l" view="flat" selected={selectedFolder === ''} disabled={busy}
+              onClick={() => { cancelNameAction(); setSelectedFolder(''); }}>{msg('projectRoot')}</Button>
+            {currentFolder && <Text variant="caption-2" color="secondary" ellipsis title={currentFolder}>/{currentFolder}</Text>}
+          </div>
+          {nameAction && <form className={styles.createFile} onSubmit={submitName}>
+            <TextInput key={nameAction.kind} autoFocus size="l"
+              controlProps={{ maxLength: MAX_NAME_BYTES, 'aria-label': msg(nameAction.kind === 'rename' ? 'newName' : nameAction.kind === 'folder' ? 'folderName' : 'filename') }}
+              placeholder={msg(nameAction.kind === 'rename' ? 'newName' : nameAction.kind === 'folder' ? 'folderName' : 'filename')}
+              value={newFileName} disabled={workspaceLocked} onUpdate={(value) => { setNewFileName(value); setFileError(null); }}
+              onKeyDown={(event) => { if (event.key === 'Escape') cancelNameAction(); }} />
+            <Button type="submit" view="normal" size="l" disabled={workspaceLocked}>{msg(nameAction.kind === 'rename' ? 'saveName' : 'create')}</Button>
+          </form>}
+          {fileError && <div className={styles.fileError} role="alert"><Text color="danger" variant="caption-2">
+            {msg(fileError, { count: fileError === 'tooManyFolders' ? MAX_FOLDERS : MAX_FILES })}</Text></div>}
+          <WorkspaceTree paths={filePaths} folders={workspace.folders} selected={target?.path ?? ''} collapsed={collapsed}
+            disabled={busy} label={msg('filesList')} dragRow={explorerDrag.row} onExpand={setFolderOpen} onPick={(node) => {
+              cancelNameAction();
+              if (node.kind === 'file') pickFile(node.path);
+              else {
+                setSelectedFolder(node.path);
+                setFolderOpen(node.path, selectedFolder !== node.path || collapsed.includes(node.path));
+              }
+            }} />
+          {!workspace.files.length && !workspace.folders.length && !nameAction &&
+            <Text as="p" className={styles.sidebarNote} color="secondary" variant="caption-2">{msg('addFileHint')}</Text>}
+        </aside>
 
-        <TabProvider value={mode === 'files' ? workspace.entry : 'preview'} onUpdate={(name) => { if (mode === 'files') pickFile(name); }}>
-          <section className={styles.editArea} aria-label={msg(mode === 'files' ? 'editor' : 'preview')} data-terminal={showTerminal} data-terminal-setup={showTerminal && !!gravitySetup} data-linux={showTerminal && (linuxMode || browserLinuxMode)}>
-            {mode === 'files' && activeFile && <div className={styles.mobileFile}>
-              <FileBadge name={activeFile.name} />
-              <Text variant="body-1" ellipsis title={activeFile.name}>{activeFile.name}</Text>
-            </div>}
-            {mode === 'files' && canRun === 'html' && !preview && <Text as="p" variant="caption-1" color="secondary" className={styles.mobileHtmlNotice}>
+        <TabProvider value={workspace.entry} onUpdate={pickFile}>
+          <section className={styles.editArea} aria-label={msg('editor')} hidden={visibleMobilePane === 'terminal'}>
+            <div className={styles.mobileFile}>
+              <Button size="l" view="flat" aria-label={msg('mobileFiles')} onClick={() => setMobilePane('files')}>
+                <Button.Icon><Icon data={ArrowLeft} size={16} /></Button.Icon>
+              </Button>
+              {visibleMobilePane === 'preview' ? <Text variant="body-1">{msg('preview')}</Text> : activeFile && <>
+                <FileBadge name={activeFile.name} />
+                <Text variant="body-1" ellipsis title={activeFile.name}>{activeFile.name}</Text>
+              </>}
+            </div>
+            {canRun === 'html' && !preview && <Text as="p" variant="caption-1" color="secondary" className={styles.mobileHtmlNotice}>
               {msg('htmlPublicNotice')}
             </Text>}
-            {(mode === 'github' || workspace.files.length > 0) && <TabList className={styles.tabs} aria-label={msg(mode === 'files' ? 'editorTabs' : 'previewTabs')} contentOverflow="scroll" size="m">
-              {mode === 'files' && workspace.files.map((file) => (
+            {workspace.files.length > 0 && <TabList className={styles.tabs} aria-label={msg('editorTabs')} contentOverflow="scroll" size="m">
+              {workspace.files.map((file) => (
                 <Tab key={file.name} value={file.name} disabled={busy} aria-label={file.name} title={file.name}
                   icon={<span aria-hidden="true"><FileBadge name={file.name} /></span>}>{leafName(file.name)}</Tab>
               ))}
-              {mode === 'github' && <Tab value="preview" icon={<Icon data={Code} size={14} />}>{msg('preview')}</Tab>}
             </TabList>}
             <div className={styles.canvas} data-html-preview={!!(htmlPreview || linuxPort)}>
-              {mode === 'files' && (activeFile ? (
+              {activeFile ? (
                 <TabPanel value={activeFile.name} className={styles.editorPane}>
                   <CodeEditor name={activeFile.name} value={activeFile.content} disabled={workspaceLocked} onChange={updateFile} onRun={() => void run()} />
                 </TabPanel>
@@ -767,7 +704,7 @@ export default function Playground({ linuxPreviewEnabled = true, browserLinuxEna
                     description={msg(workspace.files.length ? 'noFileHint' : 'emptyWorkspaceHint')}
                     actions={[{ text: msg('newFile'), view: 'action', size: 'm', disabled: workspaceLocked, onClick: openNewFile }]} />
                 </div>
-              ))}
+              )}
               {htmlPreview && (
                 <section className={styles.htmlPreview} aria-label={msg('htmlPreview')}>
                   <div className={styles.htmlPreviewHeader}>
@@ -795,102 +732,88 @@ export default function Playground({ linuxPreviewEnabled = true, browserLinuxEna
                     title={msg('linuxDevPreview')} src={linuxPort.url} referrerPolicy="no-referrer" />
                 </section>
               )}
-              {mode === 'github' && (
-                <TabPanel value="preview" className={styles.editorPane}>
-                  {preview ? (
-                    <iframe className={styles.preview} sandbox="allow-scripts allow-same-origin" title={msg('sandboxPreview')}
-                      src={preview.previewUrl} referrerPolicy="no-referrer" />
-                  ) : (
-                    <div className={styles.blank}>
-                      <PlaceholderContainer size="s" align="center" image={<Icon data={Code} size={24} />}
-                        title={msg('noApp')} description={msg('noAppHint')} />
-                    </div>
-                  )}
-                </TabPanel>
-              )}
             </div>
-            {(showTerminal || linuxMode || browserLinuxMode || mobilePane === 'terminal') && (
-              <section id="playground-terminal" className={styles.terminalPanel} aria-label={msg('terminal')}
-                aria-busy={busy} data-browser-active={browserActive} hidden={!showTerminal && mobilePane !== 'terminal'}>
-                <div className={styles.terminalHead}>
-                  <Text as="h2" variant="caption-2">{msg('terminal')}</Text>
-                  <div className={styles.terminalActions}>
-                    {mode === 'files' && browserLinuxEnabled && !linuxMode && !browserActive &&
-                      <Button view={browserFallback ? 'outlined' : 'flat'} size="s" disabled={busy || !!preview || !!gravitySetup || linuxActive}
-                        onClick={() => setBrowserLinuxMode(value => !value)}>
-                        {msg(browserFallback ? 'browserLinuxFallback' : browserLinuxMode ? 'linuxQuick' : 'browserLinux')}
-                      </Button>}
-                    {mode === 'files' && linuxPreviewEnabled && !browserLinuxMode && <Button view="flat" size="s" disabled={busy || !!preview || !!gravitySetup || linuxActive}
-                      onClick={() => setLinuxMode((value) => !value)}>{msg(linuxMode ? 'linuxQuick' : 'linuxTerminal')}</Button>}
-                    {preview && !htmlPreview && <Button href={preview.previewUrl} target="_blank" rel="noopener noreferrer" view="flat" size="s">
-                      {msg('open')} <Icon data={ArrowUpRightFromSquare} size={12} />
-                    </Button>}
-                    {!linuxMode && !browserLinuxMode && <Button view="flat" size="s" disabled={busy || (!transcript.length && !previewError)}
-                      onClick={clearTerminal}>{msg('clear')}</Button>}
-                  </div>
-                </div>
-                {browserLinuxMode && mode === 'files' ? <BrowserLinuxTerminal msg={msg} workspace={workspace}
-                  onSync={importLinuxWorkspace} onPhase={setBrowserPhase} onRunning={setBrowserRunning} projectControl={browserProject} /> : linuxMode ? (
-                  <LinuxTerminal workspace={workspace} published={!!linuxPort} blocked={!!(terminalBudgetBlocked || preview || busy || tooLarge)}
-                    msg={msg} onActive={setLinuxActive} onClosing={setLinuxClosing} editQueue={linuxEditQueue} onSync={importLinuxWorkspace} onPort={setLinuxPort} onBudget={refreshLinuxBudget} />
-                ) : gravitySetup ? (
-                  <GravitySetupForm setup={gravitySetup} error={gravityError ? msg(gravityError) : undefined} msg={msg}
-                    onUpdate={(next) => { setGravitySetup(next); setGravityError(null); }}
-                    onCancel={() => {
-                      setGravitySetup(null);
-                      setGravityError(null);
-                      requestAnimationFrame(() => terminalInput.current?.focus());
-                    }}
-                    onSubmit={submitGravitySetup} />
-                ) : <>
-                  <div ref={terminalBody} className={styles.terminalBody} role="log" aria-label={msg('terminalHistory')}>
-                    {!transcript.length && !preview && !busy && !previewError &&
-                      <Text as="p" color="secondary" variant="body-1">{msg(mode === 'files' ? 'terminalHelp' : 'emptyRepoTerminal')}</Text>}
-                    {transcript.map(({ id, command, logs, error, script }) => (
-                      <div className={styles.terminalEntry} key={id}>
-                        {command && <pre>{command}</pre>}
-                        {logs && <pre>{logs}</pre>}
-                        {script && <>
-                          {typeof script.installLogs === 'string' && <>
-                            <Text as="p" variant="caption-2">{msg('dependenciesInstalled')}</Text>
-                            {script.installLogs && <pre>{script.installLogs}</pre>}
-                            <Text as="p" variant="caption-2">{msg('scriptOutput')}</Text>
-                        </>}
-                        <Label size="xs" theme={script.exitCode === 0 ? 'success' : 'danger'}>{msg('exitCode', { name: script.entry, code: script.exitCode })}</Label>
-                        <pre>{script.output || msg('noOutput')}</pre>
-                      </>}
-                      {error && <Alert theme="danger" message={'key' in error ? msg(error.key, error.params) : translateRunError(t, error.runError)} />}
-                    </div>
-                  ))}
-                  {runningCommand && <pre>{runningCommand}</pre>}
-                  {busy && !preview && <span role="status" className={styles.running}><Spin size="xs" /> {
-                    msg(runningCommand ? 'terminalRunning' : mode === 'github' ? 'importing' : npmRun ? 'installingAndRunning' : 'starting')
-                  }</span>}
-                  {previewError && <Alert theme="danger" message={msg(previewError)} />}
-                  {preview && <Label size="xs" theme="success">{msg('expires', { time: previewExpired ?? '' })}</Label>}
-                </div>
-                {mode === 'files' && <form className={styles.terminalForm} onSubmit={runTerminal}>
-                  <code>/{terminalCwd} $</code>
-                  <TextInput controlRef={terminalInput} value={terminalCommand} onUpdate={setTerminalCommand}
-                    disabled={busy || !!preview} placeholder="npm create @gravity-ui" autoComplete="off"
-                    controlProps={{ maxLength: 320, 'aria-label': msg('terminalCommand') }} />
-                  <Button type="submit" view="action" disabled={busy || !!preview || !terminalCommand.trim()}>{msg('run')}</Button>
-                </form>}
-                </>}
-              </section>
-            )}
           </section>
         </TabProvider>
+
+        <section id="playground-terminal" className={styles.terminalPanel} aria-label={msg('terminal')}
+          aria-busy={busy} data-browser-active={browserActive} hidden={visibleMobilePane !== 'terminal'}>
+          <div className={styles.terminalHead}>
+            <Text as="h2" variant="caption-2">{msg('terminal')}</Text>
+            <div className={styles.terminalActions}>
+              {browserLinuxEnabled && !linuxMode && !browserActive &&
+                <Button view={browserFallback ? 'outlined' : 'flat'} size="s" disabled={busy || !!preview || !!gravitySetup || linuxActive}
+                  onClick={() => setBrowserLinuxMode(value => !value)}>
+                  {msg(browserFallback ? 'browserLinuxFallback' : browserLinuxMode ? 'linuxQuick' : 'browserLinux')}
+                </Button>}
+              {linuxPreviewEnabled && !browserLinuxMode && <Button view="flat" size="s" disabled={busy || !!preview || !!gravitySetup || linuxActive}
+                onClick={() => setLinuxMode((value) => !value)}>{msg(linuxMode ? 'linuxQuick' : 'linuxTerminal')}</Button>}
+              {preview && !htmlPreview && <Button href={preview.previewUrl} target="_blank" rel="noopener noreferrer" view="flat" size="s">
+                {msg('open')} <Icon data={ArrowUpRightFromSquare} size={12} />
+              </Button>}
+              {!linuxMode && !browserLinuxMode && <Button view="flat" size="s" disabled={busy || (!transcript.length && !previewError)}
+                onClick={clearTerminal}>{msg('clear')}</Button>}
+            </div>
+          </div>
+          {browserLinuxMode ? <BrowserLinuxTerminal msg={msg} workspace={workspace}
+            onSync={importLinuxWorkspace} onPhase={setBrowserPhase} onRunning={setBrowserRunning} projectControl={browserProject} /> : linuxMode ? (
+            <LinuxTerminal workspace={workspace} published={!!linuxPort} blocked={!!(terminalBudgetBlocked || preview || busy || tooLarge)}
+              msg={msg} onActive={setLinuxActive} onClosing={setLinuxClosing} editQueue={linuxEditQueue} onSync={importLinuxWorkspace} onPort={setLinuxPort} onBudget={refreshLinuxBudget} />
+          ) : gravitySetup ? (
+            <GravitySetupForm setup={gravitySetup} error={gravityError ? msg(gravityError) : undefined} msg={msg}
+              onUpdate={(next) => { setGravitySetup(next); setGravityError(null); }}
+              onCancel={() => {
+                setGravitySetup(null);
+                setGravityError(null);
+                requestAnimationFrame(() => terminalInput.current?.focus());
+              }}
+              onSubmit={submitGravitySetup} />
+          ) : <>
+            <div ref={terminalBody} className={styles.terminalBody} role="log" aria-label={msg('terminalHistory')}>
+              {!transcript.length && !preview && !busy && !previewError &&
+                <Text as="p" color="secondary" variant="body-1">{msg('terminalHelp')}</Text>}
+              {transcript.map(({ id, command, logs, error, script }) => (
+                <div className={styles.terminalEntry} key={id}>
+                  {command && <pre>{command}</pre>}
+                  {logs && <pre>{logs}</pre>}
+                  {script && <>
+                    {typeof script.installLogs === 'string' && <>
+                      <Text as="p" variant="caption-2">{msg('dependenciesInstalled')}</Text>
+                      {script.installLogs && <pre>{script.installLogs}</pre>}
+                      <Text as="p" variant="caption-2">{msg('scriptOutput')}</Text>
+                  </>}
+                  <Label size="xs" theme={script.exitCode === 0 ? 'success' : 'danger'}>{msg('exitCode', { name: script.entry, code: script.exitCode })}</Label>
+                  <pre>{script.output || msg('noOutput')}</pre>
+                </>}
+                {error && <Alert theme="danger" message={'key' in error ? msg(error.key, error.params) : translateRunError(t, error.runError)} />}
+              </div>
+            ))}
+            {runningCommand && <pre>{runningCommand}</pre>}
+            {busy && !preview && <span role="status" className={styles.running}><Spin size="xs" /> {
+              msg(runningCommand ? 'terminalRunning' : npmRun ? 'installingAndRunning' : 'starting')
+            }</span>}
+            {previewError && <Alert theme="danger" message={msg(previewError)} />}
+            {preview && <Label size="xs" theme="success">{msg('expires', { time: previewExpired ?? '' })}</Label>}
+          </div>
+          <form className={styles.terminalForm} onSubmit={runTerminal}>
+            <code>/{terminalCwd} $</code>
+            <TextInput controlRef={terminalInput} value={terminalCommand} onUpdate={setTerminalCommand}
+              disabled={busy || !!preview} placeholder="npm create @gravity-ui" autoComplete="off"
+              controlProps={{ maxLength: 320, 'aria-label': msg('terminalCommand') }} />
+            <Button type="submit" view="action" disabled={busy || !!preview || !terminalCommand.trim()}>{msg('run')}</Button>
+          </form>
+          </>}
+        </section>
       </div>
 
-      <footer className={styles.statusbar} data-size-limit={tooLarge && mode === 'files'} aria-label={msg('workspaceStatus')}>
+      <footer className={styles.statusbar} data-size-limit={tooLarge} aria-label={msg('workspaceStatus')}>
         <div>
-          <Label theme="utility" size="xxs">{mode === 'files' ? msg('draft') : 'Vercel Sandbox'}</Label>
-          {tooLarge && mode === 'files' && <span role="alert"><Text color="danger">{msg('sizeLimit')}</Text></span>}
-          {mode === 'files' && activeFile && <Button view="flat" size="xs" aria-label={msg('deleteActive')}
+          <Label theme="utility" size="xxs">{msg('draft')}</Label>
+          {tooLarge && <span role="alert"><Text color="danger">{msg('sizeLimit')}</Text></span>}
+          {activeFile && <Button view="flat" size="xs" aria-label={msg('deleteActive')}
             disabled={workspaceLocked} onClick={() => setPendingDelete({ path: activeFile.name, kind: 'file' })}><Icon data={TrashBin} size={13} /></Button>}
         </div>
-        <div>{mode === 'files' && activeFile && <><Text variant="caption-2">{language}</Text><Text variant="caption-2">UTF-8</Text><Text variant="caption-2">{canRun ? msg('runShortcut') : ''}</Text></>}</div>
+        <div>{activeFile && <><Text variant="caption-2">{language}</Text><Text variant="caption-2">UTF-8</Text><Text variant="caption-2">{canRun ? msg('runShortcut') : ''}</Text></>}</div>
       </footer>
       <Dialog open={!!pendingDelete} onClose={() => setPendingDelete(null)} size="s" initialFocus="cancel">
         <Dialog.Header caption={msg(pendingDelete?.kind === 'folder' ? 'deleteFolderQuestion' : 'deleteQuestion')} />
@@ -918,13 +841,12 @@ export default function Playground({ linuxPreviewEnabled = true, browserLinuxEna
   );
 }
 
-function MobilePaneButton({ icon, label, active, onClick }: {
+function MobilePaneButton({ icon, label, onClick }: {
   icon: React.ComponentProps<typeof Icon>['data'];
   label: string;
-  active: boolean;
   onClick: () => void;
 }) {
-  return <Button view="flat" size="l" selected={active}
+  return <Button view="flat" size="l"
     aria-label={label} title={label} onClick={onClick}>
     <Button.Icon><Icon data={icon} size={18} /></Button.Icon>
   </Button>;

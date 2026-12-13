@@ -1,8 +1,8 @@
 'use client';
 
 import {useEffect, useId, useRef, useState, type MutableRefObject} from 'react';
-import {Button, Icon, Text} from '@gravity-ui/uikit';
-import {ArrowDownToLine, Check} from '@gravity-ui/icons';
+import {ActionTooltip, Button, Icon, Text} from '@gravity-ui/uikit';
+import {ArrowDownToLine, Check, CircleInfo} from '@gravity-ui/icons';
 import type {Terminal} from '@xterm/xterm';
 import {useI18n} from '@/app/contexts/I18nContext';
 import {parseWorkspaceDraft, type Workspace} from '@/lib/playground/workspace';
@@ -262,19 +262,16 @@ export default function BrowserLinuxTerminal({
       : msg('browserBootBytesUnknown', {loaded: mib(bootStage.loaded)})
     : '';
 
+  const bootSummary = phase === 'failed' && bootDuration === null
+    ? msg('browserBootLastStep', {step: stepLabel})
+    : bootDuration === null ? stepLabel : msg('browserBootReady', {seconds: format(bootDuration / 1000)});
+  const detailsLabel = msg(logOpen ? 'browserBootCollapse' : 'browserBootDetails');
+
   return <div className={styles.linuxTerminal}>
-    {bootStage && <div className={styles.browserBootInfo}>
-      <div>
-        <Text role="status" variant="body-1">{phase === 'failed' && bootDuration === null
-          ? msg('browserBootLastStep', {step: stepLabel})
-          : bootDuration === null ? stepLabel : msg('browserBootReady', {seconds: format(bootDuration / 1000)})}</Text>
-        {bytes && phase === 'starting' && <Text color="secondary" variant="caption-2"> · {bytes}</Text>}
-      </div>
-      <Button size="l" view="flat" aria-expanded={logOpen} aria-controls={logId} onClick={() => setLogOpen(open => !open)}>
-        {msg(logOpen ? 'browserBootCollapse' : 'browserBootDetails')}
-      </Button>
-    </div>}
-    <div className={`${styles.linuxSetup} ${styles.browserControls}`} hidden={phase === 'starting' && !diskError}>
+    <div className={`${styles.linuxSetup} ${styles.browserControls}`}>
+      {bootStage && phase === 'starting' && <Text role="status" className={styles.browserBootStage} variant="body-1">
+        {bootSummary}{bytes && ` · ${bytes}`}
+      </Text>}
       {(phase === 'idle' || phase === 'failed') &&
         <Button size="s" view="action" onClick={start}>{msg('browserLinuxStart')}</Button>}
       {phase === 'stopping' && <Text role="status">{msg('browserLinuxStopping')}</Text>}
@@ -308,10 +305,18 @@ export default function BrowserLinuxTerminal({
         }}>{msg('browserProjectDownload')}</Button>
       </>}
       {phase === 'idle' && <Text variant="caption-2" color="secondary">{msg('browserLinuxHint')}</Text>}
+      {bootStage && <ActionTooltip title={detailsLabel}>
+        <Button className={styles.browserBootDetails} size="l" view="flat" aria-label={detailsLabel}
+          aria-expanded={logOpen} aria-controls={logId} onClick={() => setLogOpen(open => !open)}>
+          <Button.Icon><Icon data={CircleInfo} size={16} /></Button.Icon>
+        </Button>
+      </ActionTooltip>}
+
     </div>
     {bootStage && <section id={logId} className={styles.browserBootJournal} aria-labelledby={logTitle} hidden={!logOpen}>
       {logOpen && <>
         <Text as="h3" id={logTitle} variant="subheader-1">{msg('browserBootLog')}</Text>
+        <Text variant="body-1">{bootSummary}</Text>
         {bootLog.truncated && <Text as="p" color="secondary">{msg('browserBootLogTruncated')}</Text>}
         {bootLog.text
           ? <pre className={styles.browserBootLog} tabIndex={0}>{bootLog.text}</pre>

@@ -114,6 +114,7 @@ it('does not switch files while a run is in progress', () => {
   act(() => list.focus());
   fireEvent.click(screen.getByRole('button', { name: 'Run helper.ts' }));
 
+  fireEvent.click(screen.getByRole('radio', { name: 'Files' }));
   const main = within(list).getByRole('treeitem', { name: 'main.js' });
   expect(main).toHaveAttribute('aria-disabled', 'true');
   fireEvent.click(main);
@@ -172,14 +173,24 @@ it('renames folders and confirms recursive deletion while preserving other files
   expect(screen.queryByRole('treeitem', { name: '.gitignore' })).not.toBeInTheDocument();
 });
 
-it('keeps unsent files when switching to the independent GitHub import mode', () => {
+it('switches between Files and a full terminal without discarding the draft or remounting the terminal', () => {
   render(<Playground />, { wrapper: Providers });
   addFile('custom.py');
   fireEvent.change(screen.getByRole('textbox', { name: 'custom.py' }), { target: { value: 'print(1)' } });
-  fireEvent.click(screen.getByRole('radio', { name: 'GitHub / Vite' }));
-  expect(screen.getByRole('button', { name: 'Import and run' })).toBeInTheDocument();
-  fireEvent.click(screen.getByRole('radio', { name: 'Workspace' }));
+  expect(screen.queryByRole('radio', { name: 'GitHub / Vite' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('region', { name: 'Terminal' })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('radio', { name: 'Terminal' }));
+  const terminal = screen.getByRole('region', { name: 'Terminal' });
+  expect(terminal.parentElement).toHaveAttribute('data-view', 'terminal');
+  expect(screen.queryByRole('tree')).not.toBeInTheDocument();
+  expect(screen.queryByRole('textbox', { name: 'custom.py' })).not.toBeInTheDocument();
+  fireEvent.change(within(terminal).getByRole('textbox', { name: 'Terminal command' }), {target: {value: 'npm install'}});
+  fireEvent.click(screen.getByRole('radio', { name: 'Files' }));
+  expect(screen.getByRole('tree')).toBeInTheDocument();
   expect(screen.getByRole('textbox', { name: 'custom.py' })).toHaveValue('print(1)');
+  fireEvent.click(screen.getByRole('radio', { name: 'Terminal' }));
+  expect(screen.getByRole('region', { name: 'Terminal' })).toBe(terminal);
+  expect(within(terminal).getByRole('textbox', { name: 'Terminal command' })).toHaveValue('npm install');
 });
 
 it('displays the shared quota and disables Run when it runs out', async () => {
@@ -224,6 +235,7 @@ it('does not block Run or Terminal on a legacy zero count when runtime is availa
   expect(await screen.findByRole('progressbar')).toHaveAttribute('aria-valuetext', '4h 56m 40s');
   fireEvent.click(screen.getByRole('button', { name: 'Shared Workspace runtime' }));
   expect(screen.getByRole('button', { name: 'Run main.js' })).toBeEnabled();
+  fireEvent.click(screen.getByRole('radio', { name: 'Terminal' }));
   const terminal = within(screen.getByRole('region', { name: 'Terminal' }));
   fireEvent.change(terminal.getByRole('textbox', { name: 'Terminal command' }), { target: { value: 'npm install react' } });
   fireEvent.click(terminal.getByRole('button', { name: 'Run' }));
@@ -245,7 +257,7 @@ it('uses the post action bar and translates the workspace, dialogs and existing 
   expect(crumb).toHaveAttribute('href', '/projects');
   expect(crumb.closest('.page-action-bar')).toBeInTheDocument();
   expect(screen.getByRole('heading', { level: 1, name: 'Workspace' })).toBeInTheDocument();
-  expect(screen.getByRole('radio', { name: 'Рабочая область' })).toBeInTheDocument();
+  expect(screen.getByRole('radio', { name: 'Файлы' })).toBeInTheDocument();
   expect(screen.getByRole('tree', { name: 'Файлы рабочей области' })).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Удалить открытый файл' }));
   expect(await screen.findByText('Удалить main.js из рабочей области? Это действие нельзя отменить.')).toBeInTheDocument();
@@ -285,7 +297,7 @@ it('runs an HTML file, keeps the editor open, restores the preview on reload, an
   view.unmount();
   render(<Playground />, { wrapper: Providers });
   expect(screen.getByTitle('HTML preview')).toBeInTheDocument();
-  expect(screen.getByRole('radio', { name: 'Workspace' })).toBeChecked();
+  expect(screen.getByRole('radio', { name: 'Files' })).toBeChecked();
   fireEvent.click(screen.getByRole('button', { name: 'Stop preview' }));
   expect(await screen.findByRole('button', { name: 'Run pages/index.html' })).toBeInTheDocument();
   expect(screen.queryByTitle('HTML preview')).not.toBeInTheDocument();
@@ -437,6 +449,7 @@ it('runs npm create from the terminal and opens imported Gravity UI files in the
     ok: true, json: async () => ({ kind: 'terminal', output: 'added packages', exitCode: 0, changes }),
   });
   render(<Playground />, { wrapper: Providers });
+  fireEvent.click(screen.getByRole('radio', { name: 'Terminal' }));
   const panel = within(screen.getByRole('region', { name: 'Terminal' }));
   fireEvent.change(panel.getByRole('textbox', { name: 'Terminal command' }), { target: { value: 'npm create @gravity-ui' } });
   fireEvent.click(panel.getByRole('button', { name: 'Run' }));
@@ -453,8 +466,9 @@ it('runs npm create from the terminal and opens imported Gravity UI files in the
   fireEvent.click(setup.getByRole('checkbox', { name: 'Frontend' }));
   expect(setup.queryByRole('checkbox', { name: 'React' })).not.toBeInTheDocument();
   fireEvent.click(setup.getByRole('button', { name: 'Create and install' }));
+  expect(await panel.findByText(/added packages/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('radio', { name: 'Files' }));
   expect(await screen.findByRole('textbox', { name: 'gravity-app/entries/app.tsx' })).toHaveValue(changes.files[2].content);
-  expect(panel.getByText(/added packages/)).toBeInTheDocument();
   expect(JSON.parse((playgroundFetch as jest.Mock).mock.calls[0][1].body)).toEqual({
     mode: 'npm', command: 'npm create @gravity-ui', manifests: [],
     setup: { folder: 'gravity-app', language: 'js', frontend: false, styles: false, react: false, backend: true },
@@ -473,8 +487,6 @@ it('keeps Run output and npm commands in the same Terminal history and clears bo
     }) });
   render(<Playground />, { wrapper: Providers });
   expect(screen.queryByRole('button', { name: 'Console' })).not.toBeInTheDocument();
-  const terminal = screen.getByRole('button', { name: 'Terminal' });
-  fireEvent.click(terminal);
   expect(screen.queryByRole('region', { name: 'Terminal' })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Run main.js' }));
   expect(await screen.findByText('script ran')).toBeInTheDocument();
@@ -494,6 +506,7 @@ it('keeps Run output and npm commands in the same Terminal history and clears bo
 
 it('cancels the Gravity UI setup without starting npm', () => {
   render(<Playground />, { wrapper: Providers });
+  fireEvent.click(screen.getByRole('radio', { name: 'Terminal' }));
   const terminal = within(screen.getByRole('region', { name: 'Terminal' }));
   fireEvent.change(terminal.getByRole('textbox', { name: 'Terminal command' }), {
     target: { value: 'npm create @gravity-ui -- --out demo' },
@@ -520,23 +533,21 @@ it.each([
   expect(await screen.findByText(notice)).toBeInTheDocument();
 });
 
-it('opens the mobile editor first, returns to code from Files, and brings run output into view', async () => {
+it('starts with the file tree, opens the editor, and brings Run output into the terminal', async () => {
   (playgroundFetch as jest.Mock).mockResolvedValue({
     ok: true, json: async () => ({ kind: 'output', output: '42', exitCode: 0 }),
   });
   render(<Playground />, { wrapper: Providers });
   const shell = screen.getByRole('heading', { name: 'Workspace' }).closest('[data-mobile-pane]');
-  const panels = within(screen.getByRole('group', { name: 'Panels' }));
-  expect(shell).toHaveAttribute('data-mobile-pane', 'editor');
-  fireEvent.click(panels.getByRole('button', { name: 'Files' }));
+  const panels = within(screen.getByRole('radiogroup', { name: 'Panels' }));
   expect(shell).toHaveAttribute('data-mobile-pane', 'files');
   fireEvent.click(screen.getByRole('treeitem', { name: 'main.js' }));
   expect(shell).toHaveAttribute('data-mobile-pane', 'editor');
   fireEvent.click(screen.getByRole('button', { name: 'Run main.js' }));
   expect(shell).toHaveAttribute('data-mobile-pane', 'terminal');
   expect(await screen.findByText('42')).toBeInTheDocument();
-  fireEvent.click(panels.getByRole('button', { name: 'Code' }));
-  expect(shell).toHaveAttribute('data-mobile-pane', 'editor');
+  fireEvent.click(panels.getByRole('radio', { name: 'Files' }));
+  expect(shell).toHaveAttribute('data-mobile-pane', 'files');
 });
 
 describe('mobile navigation while editing code', () => {
@@ -571,6 +582,7 @@ describe('mobile navigation while editing code', () => {
     expect(screen.getByLabelText('Workspace actions')).toContainElement(screen.getByRole('link', { name: 'Projects' }));
     advance(5_000);
     expect(document.body).not.toHaveClass(hidden);
+    fireEvent.click(screen.getByRole('treeitem', { name: 'main.js' }));
     edit('1');
     advance(4_999);
     expect(document.body).not.toHaveClass(hidden);
@@ -590,11 +602,13 @@ describe('mobile navigation while editing code', () => {
 
   it('clears navigation timers when leaving code or the page', () => {
     const view = render(<Playground />, { wrapper: Providers });
+    fireEvent.click(screen.getByRole('treeitem', { name: 'main.js' }));
     edit('1');
-    fireEvent.click(screen.getByRole('button', { name: 'Show terminal' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Terminal' }));
     advance(5_000);
     expect(document.body).not.toHaveClass(hidden);
-    fireEvent.click(screen.getByRole('button', { name: 'Code' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Files' }));
+    fireEvent.click(screen.getByRole('treeitem', { name: 'main.js' }));
     edit('12');
     advance(5_000);
     expect(document.body).toHaveClass(hidden);
@@ -604,6 +618,7 @@ describe('mobile navigation while editing code', () => {
 
   it('restores navigation on switching to desktop and ignores desktop typing', () => {
     render(<Playground />, { wrapper: Providers });
+    fireEvent.click(screen.getByRole('treeitem', { name: 'main.js' }));
     edit('1');
     advance(5_000);
     expect(document.body).toHaveClass(hidden);
@@ -627,13 +642,13 @@ it('opens Browser Linux without a click when enabled and restores the existing e
     entry: 'saved.txt', files: [{name: 'saved.txt', content: 'saved before boot'}], folders: [],
   }));
   render(<Playground browserLinuxEnabled />, {wrapper: Providers});
-  expect(screen.getByRole('textbox', {name: 'saved.txt'})).toHaveValue('saved before boot');
+  expect(screen.getByRole('radio', {name: 'Terminal'})).toBeChecked();
   // JSDOM has no JSPI runtime. Reaching this state proves the terminal
   // checked for support on mount, without pressing Start or selecting a mode.
   expect(await screen.findByText('This browser cannot run Ubuntu (WebAssembly JSPI is required).')).toBeInTheDocument();
-  expect(screen.getByRole('textbox', {name: 'saved.txt'})).toBeEnabled();
   fireEvent.click(screen.getByRole('button', {name: 'Use quick commands'}));
   expect(screen.getByRole('textbox', {name: 'Terminal command'})).toBeEnabled();
+  fireEvent.click(screen.getByRole('radio', { name: 'Files' }));
   expect(screen.getByRole('textbox', {name: 'saved.txt'})).toHaveValue('saved before boot');
 });
 
