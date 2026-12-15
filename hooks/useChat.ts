@@ -143,11 +143,13 @@ export const useChat = (chatId: string) => {
     mutationFn: async ({
       content,
       attachments,
-      useWidgetMode
+      useWidgetMode,
+      openAiModel,
     }: {
       content: string;
       attachments?: FileAttachment[];
       useWidgetMode?: boolean;
+      openAiModel?: string;
     }) => {
       setIsMessageSending(true);
       try {
@@ -343,7 +345,8 @@ export const useChat = (chatId: string) => {
           enrichedContent,
           systemPrompt,
           messageHistory, // Pass message history for context
-          Boolean(useWidgetMode)
+          Boolean(useWidgetMode),
+          openAiModel
         );
 
         if (error) {
@@ -385,7 +388,7 @@ export const useChat = (chatId: string) => {
             text: msg.content
           }));
 
-          const newTitle = await generateChatTitle(allMessages);
+          const newTitle = await generateChatTitle(allMessages, openAiModel);
 
           if (newTitle && newTitle !== "Новый чат") {
             updateChatTitle.mutate(newTitle);

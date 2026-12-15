@@ -36,10 +36,10 @@
   "chatView.createChat": "Create chat",
   "chatView.createChatTooltip": "Create new chat",
   "chatView.deleteIrreversible": "Are you sure you want to delete this chat? This action cannot be undone.",
-  "chatView.personalOpenAiModel": "Ordinary chat uses the OpenAI key saved in your profile and is charged to your OpenAI project. Widget generation keeps the existing model.",
+  "chatView.personalOpenAiModel": "This chat's model is saved in this browser. Requests use the OpenAI key in your profile and are charged to your OpenAI project. Widget generation keeps the existing model.",
   "chatView.openaiCredentialUnavailable": "Could not read your OpenAI key. Try again later or replace it in Profile → API Keys.",
   "chatView.openaiInvalidKey": "OpenAI rejected your key. Replace or remove it in Profile → API Keys.",
-  "chatView.openaiModelAccess": "Your key cannot use the configured OpenAI chat model. Check its project permissions or replace it in Profile → API Keys.",
+  "chatView.openaiModelAccess": "Your key cannot use the selected OpenAI model. Choose another model or check your project's permissions.",
   "chatView.openaiQuota": "OpenAI declined the request because of a rate or quota limit. Check the linked project’s usage and billing, or try again later.",
   "chatView.openaiUnavailable": "OpenAI did not respond. Try again later; no other provider was used.",
   "chatView.openaiEmptyResponse": "OpenAI returned no text. Try a shorter request."

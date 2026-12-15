@@ -49,7 +49,8 @@ export const useChatCompletion = () => {
     prompt: string,
     systemPrompt?: string,
     messageContext?: MessageContext[],
-    widgetMode?: boolean
+    widgetMode?: boolean,
+    openAiModel?: string
   ): Promise<ChatCompletionResponse> => {
     setIsGenerating(true);
     setError(null);
@@ -72,6 +73,7 @@ export const useChatCompletion = () => {
           systemPrompt: systemPrompt || DEFAULT_SYSTEM_PROMPT,
           messageContext: messageContext || [],
           model: selectedModel,
+          openAiModel,
           widgetMode: Boolean(widgetMode),
         })
       });
@@ -113,14 +115,16 @@ export const useChatCompletion = () => {
     return generateText(text, IMPROVE_TEXT_PROMPT);
   };
 
-  const generateChatTitle = async (messages: MessageContext[]): Promise<string> => {
+  const generateChatTitle = async (messages: MessageContext[], openAiModel?: string): Promise<string> => {
     if (messages.length === 0) return "Новый чат";
 
     try {
       const { text } = await generateText(
         "Сгенерируй короткий и информативный заголовок для чата на основе этих сообщений.",
         "Ты эксперт по классификации и маркировке текстов. Твоя задача - создать краткий и точный заголовок до 5 слов для диалога на основе его содержания. Не используй кавычки в заголовке.",
-        messages.slice(0, 3) // Используем первые 3 сообщения для контекста
+        messages.slice(0, 3), // Используем первые 3 сообщения для контекста
+        false,
+        openAiModel
       );
 
       return text.trim().replace(/^["']|["']$/g, ''); // Удаляем кавычки в начале и конце, если они есть
