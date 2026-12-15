@@ -465,7 +465,8 @@ body.command-menu-open .navigation {
     display: block;
     position: fixed;
     inset: 0 0 auto;
-    height: max(1px, env(safe-area-inset-top, 0px));
+    /* Reach WebKit's inset sampling point and the solid-color path (>10px). */
+    height: max(12px, env(safe-area-inset-top, 0px));
     background-color: var(--navigation-sheet-backdrop-tint);
     pointer-events: none;
     z-index: 1500;
