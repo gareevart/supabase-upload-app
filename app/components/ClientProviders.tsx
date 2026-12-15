@@ -28,7 +28,7 @@ function getInitialTheme(): Theme {
   return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
 }
 
-function ThemeManager({ children }: { children: React.ReactNode }) {
+function ThemeManager({ children, navigationSheetOpen }: { children: React.ReactNode; navigationSheetOpen: boolean }) {
   const [theme, setTheme] = useState<Theme>(getInitialTheme);
 
   useEffect(() => {
@@ -80,10 +80,15 @@ function ThemeManager({ children }: { children: React.ReactNode }) {
     root.classList.remove('g-root_theme_light', 'g-root_theme_dark');
     root.classList.add(theme === 'dark' ? 'g-root_theme_dark' : 'g-root_theme_light');
     root.style.colorScheme = theme;
+  }, [theme]);
 
+  useEffect(() => {
     const desktopQuery = window.matchMedia('(min-width: 768px)');
     const applyThemeColor = () => {
-      const token = desktopQuery.matches ? '--g-color-base-float-announcement' : '--g-color-base-background';
+      const useSheetTint = !desktopQuery.matches && navigationSheetOpen;
+      const token = useSheetTint
+        ? '--navigation-sheet-backdrop-tint'
+        : desktopQuery.matches ? '--g-color-base-float-announcement' : '--g-color-base-background';
       let color = desktopQuery.matches
         ? (theme === 'dark' ? 'rgb(67, 63, 67)' : 'rgb(240, 243, 245)')
         : (theme === 'dark' ? 'rgb(16, 16, 16)' : 'rgb(255, 255, 255)');
@@ -106,7 +111,7 @@ function ThemeManager({ children }: { children: React.ReactNode }) {
     applyThemeColor();
     desktopQuery.addEventListener('change', applyThemeColor);
     return () => desktopQuery.removeEventListener('change', applyThemeColor);
-  }, [theme]);
+  }, [theme, navigationSheetOpen]);
 
   return <ThemeWrapper theme={theme}>{children}</ThemeWrapper>;
 }
@@ -139,9 +144,12 @@ function MobilePageTransition({ children }: { children: React.ReactNode }) {
   );
 }
 
-function AppFrame({ children }: { children: React.ReactNode }) {
+function AppFrame({ children, sheetInMotion, onSheetMotionChange }: {
+  children: React.ReactNode;
+  sheetInMotion: boolean;
+  onSheetMotionChange: (open: boolean) => void;
+}) {
   const mainRef = useRef<HTMLElement>(null);
-  const [sheetInMotion, setSheetInMotion] = useState(false);
 
   const prepareNavigationSheet = useCallback(() => {
     const main = mainRef.current;
@@ -153,7 +161,8 @@ function AppFrame({ children }: { children: React.ReactNode }) {
 
   return (
     <>
-      <Navigation onSheetWillOpen={prepareNavigationSheet} onSheetMotionChange={setSheetInMotion} />
+      <Navigation onSheetWillOpen={prepareNavigationSheet} onSheetMotionChange={onSheetMotionChange} />
+      {sheetInMotion && <div className="navigation-sheet-status-bar-tint" aria-hidden="true" />}
       <main ref={mainRef} className="main-content py-6" data-navigation-sheet-pushed={sheetInMotion || undefined}>
         <MobilePageTransition>{children}</MobilePageTransition>
         <Analytics />
@@ -164,14 +173,16 @@ function AppFrame({ children }: { children: React.ReactNode }) {
 }
 
 export default function ClientProviders({ children }: { children: React.ReactNode }) {
+  const [sheetInMotion, setSheetInMotion] = useState(false);
+
   return (
     <QueryClientProvider client={queryClient}>
       <SWRConfig value={{ dedupingInterval: 5 * 60 * 1000, revalidateOnFocus: false, revalidateOnReconnect: false, errorRetryCount: 3, errorRetryInterval: 1000, provider: () => new Map() }}>
         <AuthProvider>
           <ModelSelectionProvider>
             <I18nProvider>
-              <ThemeManager>
-                <AppFrame>{children}</AppFrame>
+              <ThemeManager navigationSheetOpen={sheetInMotion}>
+                <AppFrame sheetInMotion={sheetInMotion} onSheetMotionChange={setSheetInMotion}>{children}</AppFrame>
               </ThemeManager>
             </I18nProvider>
           </ModelSelectionProvider>

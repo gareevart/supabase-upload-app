@@ -445,7 +445,32 @@ body.command-menu-open .navigation {
   initial-value: 0px;
 }
 
+.navigation-sheet-status-bar-tint {
+  display: none;
+}
+
 @media (max-width: 767px) {
+  :root {
+    /* The visible gutter color: the 25% black veil over #313237. */
+    --navigation-sheet-backdrop-tint: #252629;
+  }
+
+  html:has(.main-content[data-navigation-sheet-pushed]) {
+    background-color: var(--navigation-sheet-backdrop-tint);
+  }
+
+  /* WebKit can extend a solid fixed edge into the system chrome. Unlike the
+     fading backdrop, this strip remains opaque and doesn't intercept taps. */
+  .navigation-sheet-status-bar-tint {
+    display: block;
+    position: fixed;
+    inset: 0 0 auto;
+    height: max(1px, env(safe-area-inset-top, 0px));
+    background-color: var(--navigation-sheet-backdrop-tint);
+    pointer-events: none;
+    z-index: 1500;
+  }
+
   body {
     --navigation-sheet-enter: 280ms;
     --navigation-sheet-exit: 220ms;
