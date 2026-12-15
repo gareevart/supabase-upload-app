@@ -216,5 +216,14 @@
   "playground.projectSaved": "Сохранено в аккаунте",
   "playground.projectOffline": "Не удалось синхронизировать с аккаунтом",
   "playground.projectPartial": "Файлы сохранены · архив Linux слишком большой",
-  "playground.projectConflict": "Другая сессия сохранилась первой · изменения остались на устройстве"
+  "playground.projectConflict": "Другая сессия сохранилась первой · изменения остались на устройстве",
+  "playground.collabJoin": "Редактировать вместе",
+  "playground.collabLeave": "Выйти из сессии",
+  "playground.collabRecover": "Скачать черновик и выйти",
+  "playground.collabJoining": "Подключение…",
+  "playground.collabReady": "Совместная сессия",
+  "playground.collabOffline": "Нет связи · правки остаются в этой вкладке",
+  "playground.collabConflict": "Файл изменился вне сессии · скачай черновик",
+  "playground.collabLimit": "Лимит совместного файла · скачай черновик",
+  "playground.collabSocket": "Подключение к обновлениям…"
 }

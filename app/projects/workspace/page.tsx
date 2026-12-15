@@ -8,6 +8,7 @@ export const metadata: Metadata = {
 };
 
 export default function WorkspacePage() {
-  return <Playground accountPersistence linuxPreviewEnabled={process.env.VERCEL_ENV !== 'production'}
+  return <Playground accountPersistence
+    collaborationEnvironment={process.env.VERCEL_ENV !== 'production' ? 'preview' : process.env.WORKSPACE_COLLABORATION === '1' ? 'production' : undefined} linuxPreviewEnabled={process.env.VERCEL_ENV !== 'production'}
     browserLinuxEnabled={process.env.VERCEL_ENV !== 'production' || process.env.WORKSPACE_BROWSER_LINUX === '1'} />;
 }

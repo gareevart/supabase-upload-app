@@ -359,6 +359,10 @@ self.onmessage = ({data}) => {
   }
   if (data.type === 'run-file') void runFile(data.entry);
   if (data.type === 'install-node') void installNode();
+  if (data.type === 'capture-project' && project && cloudBackup && !stopping) {
+    archiveEpoch++;
+    scheduleArchive(0);
+  }
   if (data.type === 'sync' && vm && !stopping) { publishProject(); void publishArchive(); void vm.sync().catch(() => {}); }
   if (data.type === 'stop' && !stopping) void stop();
 };
