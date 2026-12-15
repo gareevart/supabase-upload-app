@@ -7,6 +7,7 @@ import type {Terminal} from '@xterm/xterm';
 import {useI18n} from '@/app/contexts/I18nContext';
 import {parseWorkspaceDraft, type Workspace} from '@/lib/playground/workspace';
 import type {BrowserProject} from './browser-project';
+import type {ProjectBackup} from '@/lib/playground/project-storage';
 import type {MessageKey} from './messages';
 import TerminalClipboard from './TerminalClipboard';
 import styles from './playground.module.css';
@@ -28,9 +29,14 @@ const defaultSize = {cols: 80, rows: 24};
 
 export default function BrowserLinuxTerminal({
   msg, workspace, onSync, onPhase, onRunning, projectControl,
+  archive, cloudBackup, onBackup, onRestoreError,
 }: {
   msg: Msg;
   workspace: Workspace;
+  archive: string | null;
+  cloudBackup: boolean;
+  onBackup: (backup: ProjectBackup) => void;
+  onRestoreError: () => void;
   onSync: (next: Workspace) => boolean;
   onPhase: (phase: Progress) => void;
   onRunning: (running: boolean) => void;
@@ -55,8 +61,8 @@ export default function BrowserLinuxTerminal({
   const [detail, setDetail] = useState('');
   const lastEdit = useRef(0);
   const pending = useRef<{id: number; draft: Workspace}[]>([]);
-  const callbacks = useRef({workspace, onSync, onPhase, onRunning});
-  callbacks.current = {workspace, onSync, onPhase, onRunning};
+  const callbacks = useRef({workspace, onSync, onPhase, onRunning, onBackup, onRestoreError, archive, cloudBackup});
+  callbacks.current = {workspace, onSync, onPhase, onRunning, onBackup, onRestoreError, archive, cloudBackup};
   const [limited, setLimited] = useState(false);
   const [saveError, setSaveError] = useState(false);
   const [recovery, setRecovery] = useState<Workspace | null>(null);
@@ -182,6 +188,18 @@ export default function BrowserLinuxTerminal({
           go('idle');
           return;
         }
+        if (type === 'project-backup') {
+          const {snapshot, acknowledged, archive, limited} = value as {
+            snapshot: Pick<Workspace, 'files' | 'folders'>;
+            acknowledged: number; archive: string | null; limited: boolean;
+          };
+          const entry = snapshot.files[0]?.name ?? '';
+          const workspace = parseWorkspaceDraft({...snapshot, entry});
+          if (workspace && !pending.current.some(edit => edit.id > acknowledged)) {
+            callbacks.current.onBackup({workspace, archive, limited});
+          }
+        }
+        if (type === 'project-restore-error') callbacks.current.onRestoreError();
         if (!mounted.current) return;
         if (type === 'boot-stage' && value && typeof value === 'object' && 'step' in value &&
           typeof value.step === 'string' && Object.hasOwn(bootLabels, value.step)) {
@@ -249,7 +267,8 @@ export default function BrowserLinuxTerminal({
           if (lifecycle.current === 'ready' && worker.current === active) active.postMessage({type: 'run-file', entry});
         },
       };
-      active.postMessage({type: 'start', project: callbacks.current.workspace});
+      active.postMessage({type: 'start', project: callbacks.current.workspace,
+        archive: callbacks.current.archive, cloudBackup: callbacks.current.cloudBackup});
     } catch { go('failed'); }
   }
 

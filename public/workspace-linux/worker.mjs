@@ -2,12 +2,15 @@ import {ConsoleRouter, createKernel, fetchRoutes, MemoryFs, opfsAvailable} from 
 
 import {codexSandboxRoots, createProjectFs, editProject, projectSnapshot, validProjectPath} from './project-fs.mjs';
 
+import {archiveProject, isDependencyPath, isGeneratedProjectPath, restoreProject} from './project-archive.mjs';
 import {createBootReport} from './boot-report.mjs';
 import {CODEX_VSOCK_PORT, relayCodexConnection} from './codex-bridge.mjs';
 import {codexArchivePath, codexGuestBridge, codexGuestLauncher, codexShellRc} from './codex-guest.mjs';
 
 const projectRoot = '/workspace';
 let project, visibleProject, publishTimer, running, codexRoots;
+let cloudBackup = false, archiveTimer, archiving;
+let archiveEpoch = 0, publishedArchive = 0;
 let acknowledged = 0;
 let lastEditorChange = 0;
 const npmHost = 'npm.workspace.test';
@@ -84,6 +87,35 @@ function publishProject(error) {
   say('project', {snapshot: visibleProject, acknowledged, error});
 }
 
+function scheduleArchive(delay = 650) {
+  if (!cloudBackup || !project || publishedArchive === archiveEpoch) return;
+  clearTimeout(archiveTimer);
+  archiveTimer = setTimeout(publishArchive, delay);
+}
+
+function publishArchive() {
+  if (archiving) return archiving;
+  if (!cloudBackup || !project || publishedArchive === archiveEpoch) return Promise.resolve();
+  archiving = writeArchive().finally(() => { archiving = undefined; });
+  return archiving;
+}
+
+async function writeArchive() {
+  const version = archiveEpoch;
+  const ack = acknowledged;
+  const snapshot = projectSnapshot(project, visibleProject, codexRoots?.owned);
+  snapshot.files = snapshot.files.filter(({name}) => !isGeneratedProjectPath(project, name));
+  snapshot.folders = snapshot.folders.filter(path => !isGeneratedProjectPath(project, path));
+  let archive = null, limited = false;
+  try { archive = await archiveProject(project, codexRoots?.owned, snapshot); }
+  catch { limited = true; /* Save the editable tree even if the ancillary files exceed their budget. */ }
+  if (archiveEpoch === version) {
+    publishedArchive = version;
+    say('project-backup', {snapshot, acknowledged: ack, archive, limited});
+  }
+  if (archiveEpoch !== version) scheduleArchive(0);
+}
+
 const nodeInstaller = [
     'export PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin',
     'if [ ! -x /usr/local/bin/node ] || [ ! -x /usr/local/bin/npm ]; then',
@@ -121,7 +153,7 @@ async function prepareCodex(guest) {
   return true;
 }
 
-async function start(seed) {
+async function start(seed, archive, saveInCloud) {
   const boot = createBootReport(say);
   const consoleRouter = new ConsoleRouter({
     onKernelLine: line => boot.append(line + '\n'),
@@ -141,8 +173,27 @@ async function start(seed) {
     boot.step('storage');
     const opfs = await opfsAvailable();
     visibleProject = seed;
-    project = createProjectFs(MemoryFs, seed);
-    project.onChange(() => {
+    cloudBackup = saveInCloud === true;
+    if (cloudBackup && archive) {
+      try {
+        const disk = createProjectFs(MemoryFs, seed);
+        await restoreProject(disk, archive);
+        project = disk;
+      } catch {
+        cloudBackup = false; // Never replace a failed restore with a partial backup.
+        say('project-restore-error');
+      }
+    }
+    project ??= createProjectFs(MemoryFs, seed);
+    if (!archive && cloudBackup && (seed.files.length || seed.folders.length)) {
+      archiveEpoch++;
+      scheduleArchive();
+    }
+    project.onChange(({path, to}) => {
+      if (cloudBackup && !stopping && (!isDependencyPath(path) || (to && !isDependencyPath(to)))) {
+        archiveEpoch++;
+        scheduleArchive();
+      }
       if (publishTimer === undefined && !stopping) publishTimer = setTimeout(publishProject, 175);
     });
     boot.step('download');
@@ -234,6 +285,8 @@ async function installNode() {
 async function stop() {
   publishProject();
   stopping = true;
+  await publishArchive();
+  await publishArchive();
   codexListener?.close();
   codexListener = undefined;
   codexRoots?.release();
@@ -281,7 +334,7 @@ async function runFile(entry) {
 }
 
 self.onmessage = ({data}) => {
-  if (data.type === 'start' && !controller) void start(data.project);
+  if (data.type === 'start' && !controller) void start(data.project, data.archive, data.cloudBackup);
   if (data.type === 'input' && pty && !stopping && typeof data.value === 'string' &&
       data.value.length <= 32768 && pendingInput < 64) {
     pendingInput += 1;
@@ -306,6 +359,6 @@ self.onmessage = ({data}) => {
   }
   if (data.type === 'run-file') void runFile(data.entry);
   if (data.type === 'install-node') void installNode();
-  if (data.type === 'sync' && vm && !stopping) { publishProject(); void vm.sync().catch(() => {}); }
+  if (data.type === 'sync' && vm && !stopping) { publishProject(); void publishArchive(); void vm.sync().catch(() => {}); }
   if (data.type === 'stop' && !stopping) void stop();
 };

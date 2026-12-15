@@ -210,5 +210,11 @@
   "playground.browserProjectLimit": "В дереве видны поддерживаемые текстовые файлы: до 100 файлов и 1 МБ. Остальные файлы доступны в Linux.",
   "playground.browserProjectSave": "Не удалось сохранить черновик в браузере.",
   "playground.browserProjectConflict": "Тот же файл или папка изменились в Linux. Черновик редактора можно скачать.",
-  "playground.browserProjectDownload": "Скачать черновик редактора"
+  "playground.browserProjectDownload": "Скачать черновик редактора",
+  "playground.projectLoading": "Загрузка проекта…",
+  "playground.projectSaving": "Сохранение…",
+  "playground.projectSaved": "Сохранено в аккаунте",
+  "playground.projectOffline": "Не удалось синхронизировать с аккаунтом",
+  "playground.projectPartial": "Файлы сохранены · архив Linux слишком большой",
+  "playground.projectConflict": "Другая сессия сохранилась первой · изменения остались на устройстве"
 }
