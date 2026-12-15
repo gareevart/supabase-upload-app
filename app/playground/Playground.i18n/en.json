@@ -210,5 +210,11 @@
   "playground.browserProjectLimit": "The file tree shows supported text files only, up to 100 files and 1 MB. Other files are still available in Linux.",
   "playground.browserProjectSave": "Workspace could not save this draft in the browser.",
   "playground.browserProjectConflict": "Linux changed the same file or folder. The editor draft is available to download.",
-  "playground.browserProjectDownload": "Download editor draft"
+  "playground.browserProjectDownload": "Download editor draft",
+  "playground.projectLoading": "Loading project…",
+  "playground.projectSaving": "Saving…",
+  "playground.projectSaved": "Saved to account",
+  "playground.projectOffline": "Cloud save unavailable",
+  "playground.projectPartial": "Files saved · Linux backup too large",
+  "playground.projectConflict": "Another session saved first · changes kept on this device"
 }

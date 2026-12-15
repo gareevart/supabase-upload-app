@@ -9,6 +9,7 @@ import { workspaceChanges, type LinuxChange } from '@/lib/playground/linux-works
 import LinuxTerminal, { lastLinuxSession } from './LinuxTerminal';
 import WorkspaceTree, { FileBadge } from './WorkspaceTree';
 import { useWorkspaceDrag } from './useWorkspaceDrag';
+import {useWorkspaceBackup} from './useWorkspaceBackup';
 import { useTypingNavigation } from './useTypingNavigation';
 import {
   ActionTooltip, Alert, Button, Dialog, Icon, Label, PlaceholderContainer, Popover, Progress,
@@ -59,8 +60,8 @@ function cache(key: string, value: unknown) {
   } catch { return false; }
 }
 
-export default function Playground({ linuxPreviewEnabled = true, browserLinuxEnabled = false }: {
-  linuxPreviewEnabled?: boolean; browserLinuxEnabled?: boolean;
+export default function Playground({ linuxPreviewEnabled = true, browserLinuxEnabled = false, accountPersistence = false }: {
+  linuxPreviewEnabled?: boolean; browserLinuxEnabled?: boolean; accountPersistence?: boolean;
 }) {
   const { t } = useI18n();
   const budgetTitleId = useId();
@@ -70,6 +71,9 @@ export default function Playground({ linuxPreviewEnabled = true, browserLinuxEna
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [workspace, setWorkspace] = useState<Workspace>(DEFAULT_WORKSPACE);
   const persistentBrowserDraft = useRef(false);
+  const [projectLoaded, setProjectLoaded] = useState(!accountPersistence);
+  const backup = useWorkspaceBackup(accountPersistence);
+  const loadAccountProject = backup.load;
   const workspaceRef = useRef(workspace);
   workspaceRef.current = workspace;
   const [newFileName, setNewFileName] = useState('');
@@ -110,7 +114,7 @@ export default function Playground({ linuxPreviewEnabled = true, browserLinuxEna
   const [budgetStatus, setBudgetStatus] = useState<'loading' | 'ready' | 'unavailable'>('loading');
   const [budgetRefresh, refreshBudget] = useState(0);
   const refreshLinuxBudget = useCallback(() => refreshBudget((version) => version + 1), []);
-  const workspaceLocked = busy || linuxClosing || (browserActive && !browserReady);
+  const workspaceLocked = !projectLoaded || busy || linuxClosing || (browserActive && !browserReady);
   const htmlPreview = preview?.source === 'html' ? preview : null;
   const activeFile = workspace.files.find((file) => file.name === workspace.entry);
   const canRun = activeFile && runnableKind(activeFile.name);
@@ -132,14 +136,15 @@ export default function Playground({ linuxPreviewEnabled = true, browserLinuxEna
   );
 
   useEffect(() => {
+    const controller = new AbortController();
+    let local = DEFAULT_WORKSPACE;
     const resumeCloudLinux = linuxPreviewEnabled && !!lastLinuxSession();
-    if (resumeCloudLinux) { setLinuxMode(true); setLinuxActive(true); }
     const draft = cached<Workspace & { expires?: number }>(DRAFT);
     if (draft && (draft.expires === undefined || draft.expires > Date.now())) {
       const restored = parseWorkspaceDraft(draft); // Drafts can be edited even above the run limit.
       if (restored) {
         persistentBrowserDraft.current = draft.expires === undefined;
-        setWorkspace(restored);
+        local = restored;
       }
     } else {
       cache(DRAFT, null);
@@ -147,25 +152,34 @@ export default function Playground({ linuxPreviewEnabled = true, browserLinuxEna
       const restored = legacy && legacy.expires > Date.now() ? parseRunInput({ mode: 'javascript', code: legacy.code }) : null;
       if (restored?.mode === 'files' && legacy) {
         const migrated = { files: restored.files, entry: restored.entry, folders: [] };
-        setWorkspace(migrated);
+        local = migrated;
         cache(DRAFT, { ...migrated, expires: legacy.expires });
       }
       cache(LEGACY_DRAFT, null);
     }
-    const active = cached<Preview>(ACTIVE);
-    const resumePreview = active?.kind === 'preview' && isSandboxPreviewUrl(active.previewUrl) && Date.parse(active.expiresAt) > Date.now();
-    if (browserLinuxEnabled && !resumeCloudLinux) {
-      // Restore the draft before mounting the Linux terminal so its first
-      // boot seeds /workspace from the restored files, not the starter.
-      setBrowserLinuxMode(true);
-      setMobilePane('terminal');
-    }
-    if (resumeCloudLinux) setMobilePane('terminal');
-    if (resumePreview) {
-      setPreview(active);
-      setMobilePane(active.source === 'html' ? 'preview' : 'terminal');
-    } else cache(ACTIVE, null);
-  }, [browserLinuxEnabled, linuxPreviewEnabled]);
+    const boot = (restored: Workspace) => {
+      if (controller.signal.aborted) return;
+      setWorkspace(restored);
+      setProjectLoaded(true);
+      if (resumeCloudLinux) { setLinuxMode(true); setLinuxActive(true); }
+      const active = cached<Preview>(ACTIVE);
+      const resumePreview = active?.kind === 'preview' && isSandboxPreviewUrl(active.previewUrl) &&
+        Date.parse(active.expiresAt) > Date.now();
+      if (browserLinuxEnabled && !resumeCloudLinux) {
+        // Seed the shared Linux mount only after loading the project.
+        setBrowserLinuxMode(true);
+        setMobilePane('terminal');
+      }
+      if (resumeCloudLinux) setMobilePane('terminal');
+      if (resumePreview) {
+        setPreview(active);
+        setMobilePane(active.source === 'html' ? 'preview' : 'terminal');
+      } else cache(ACTIVE, null);
+    };
+    if (accountPersistence) void loadAccountProject(local, controller.signal).then(boot);
+    else boot(local);
+    return () => controller.abort();
+  }, [accountPersistence, browserLinuxEnabled, linuxPreviewEnabled, loadAccountProject]);
 
   useEffect(() => {
     if (!preview) return;
@@ -233,12 +247,25 @@ export default function Playground({ linuxPreviewEnabled = true, browserLinuxEna
   }
 
   function updateWorkspace(next: Workspace, fromLinux = false, projectEdit?: ProjectEdit) {
-    if (!fromLinux && browserReady && projectEdit) browserProject.current?.edit(projectEdit, next);
+    if (!fromLinux && browserReady && projectEdit) {
+      backup.markDirty();
+      browserProject.current?.edit(projectEdit, next);
+    }
     workspaceRef.current = next;
     if (!fromLinux && linuxActive) linuxEditQueue.current?.(workspaceChanges(workspace, next));
     if (terminalCwd && !next.folders.includes(terminalCwd)) setTerminalCwd('');
     setWorkspace(next);
     if (browserLinuxMode) persistentBrowserDraft.current = true;
+    if (backup.cloud) {
+      // An active worker sends atomic snapshots from the same filesystem the
+      // terminal uses. Don't race it with a text-only autosave.
+      if (!browserLinuxMode && !backup.archive) backup.save({workspace: next, archive: null, limited: false});
+      else if ((!browserLinuxMode || browserFallback) && backup.archive && !fromLinux) {
+        backup.restoreFailed();
+        return cache(DRAFT, next);
+      }
+      return true;
+    }
     return cache(DRAFT, persistentBrowserDraft.current ? next : { ...next, expires: Date.now() + DRAFT_TTL });
   }
 
@@ -756,6 +783,12 @@ export default function Playground({ linuxPreviewEnabled = true, browserLinuxEna
             </div>
           </div>
           {browserLinuxMode ? <BrowserLinuxTerminal msg={msg} workspace={workspace}
+            cloudBackup={backup.cloud} archive={backup.archive} onRestoreError={backup.restoreFailed}
+            onBackup={(project) => {
+              const entry = workspaceRef.current.entry;
+              backup.save({...project, workspace: {...project.workspace,
+                entry: project.workspace.files.some(file => file.name === entry) ? entry : project.workspace.entry}});
+            }}
             onSync={importLinuxWorkspace} onPhase={setBrowserPhase} onRunning={setBrowserRunning} projectControl={browserProject} /> : linuxMode ? (
             <LinuxTerminal workspace={workspace} published={!!linuxPort} blocked={!!(terminalBudgetBlocked || preview || busy || tooLarge)}
               msg={msg} onActive={setLinuxActive} onClosing={setLinuxClosing} editQueue={linuxEditQueue} onSync={importLinuxWorkspace} onPort={setLinuxPort} onBudget={refreshLinuxBudget} />
@@ -798,9 +831,9 @@ export default function Playground({ linuxPreviewEnabled = true, browserLinuxEna
           <form className={styles.terminalForm} onSubmit={runTerminal}>
             <code>/{terminalCwd} $</code>
             <TextInput controlRef={terminalInput} value={terminalCommand} onUpdate={setTerminalCommand}
-              disabled={busy || !!preview} placeholder="npm create @gravity-ui" autoComplete="off"
+              disabled={!projectLoaded || busy || !!preview} placeholder="npm create @gravity-ui" autoComplete="off"
               controlProps={{ maxLength: 320, 'aria-label': msg('terminalCommand') }} />
-            <Button type="submit" view="action" disabled={busy || !!preview || !terminalCommand.trim()}>{msg('run')}</Button>
+            <Button type="submit" view="action" disabled={!projectLoaded || busy || !!preview || !terminalCommand.trim()}>{msg('run')}</Button>
           </form>
           </>}
         </section>
@@ -808,7 +841,12 @@ export default function Playground({ linuxPreviewEnabled = true, browserLinuxEna
 
       <footer className={styles.statusbar} data-size-limit={tooLarge} aria-label={msg('workspaceStatus')}>
         <div>
-          <Label theme="utility" size="xxs">{msg('draft')}</Label>
+          <Label theme={['offline', 'partial', 'conflict'].includes(backup.status) ? 'warning' : 'utility'} size="xxs">
+            <span aria-live={accountPersistence ? "polite" : undefined}>{msg({
+              local: 'draft', loading: 'projectLoading', saving: 'projectSaving', saved: 'projectSaved',
+              offline: 'projectOffline', partial: 'projectPartial', conflict: 'projectConflict',
+            }[backup.status] as MessageKey)}</span>
+          </Label>
           {tooLarge && <span role="alert"><Text color="danger">{msg('sizeLimit')}</Text></span>}
           {activeFile && <Button view="flat" size="xs" aria-label={msg('deleteActive')}
             disabled={workspaceLocked} onClick={() => setPendingDelete({ path: activeFile.name, kind: 'file' })}><Icon data={TrashBin} size={13} /></Button>}

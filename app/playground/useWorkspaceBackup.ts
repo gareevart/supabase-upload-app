@@ -1,0 +1,154 @@
+import {useCallback, useEffect, useRef, useState} from 'react';
+import {MAX_PROJECT_REQUEST, parseProjectBackup, type ProjectBackup, type ProjectSave} from '@/lib/playground/project-storage';
+import {validRunId} from '@/lib/playground/input';
+import {clear, journal, store} from './workspaceBackupJournal';
+import type {Workspace} from '@/lib/playground/workspace';
+
+type Status = 'loading' | 'local' | 'saved' | 'saving' | 'partial' | 'offline' | 'conflict';
+const endpoint = '/api/workspace-linux/project';
+export function useWorkspaceBackup(enabled: boolean) {
+  const [status, setStatus] = useState<Status>(enabled ? 'loading' : 'local');
+  const [cloud, setCloud] = useState(false);
+  const [archive, setArchive] = useState<string | null>(null);
+  const active = useRef(true);
+  const state = useRef({
+    owner: '', revision: null as string | null, saved: null as string | null,
+    pending: null as ProjectSave | null, sending: null as ProjectSave | null,
+    conflict: false, blocked: false, timer: undefined as ReturnType<typeof setTimeout> | undefined,
+  });
+  const flush = useCallback(async function upload() {
+    const s = state.current;
+    if (!s.owner || s.blocked || s.conflict || s.sending || !s.pending) return;
+    const save = s.pending;
+    s.sending = save;
+    s.pending = null;
+    const body = JSON.stringify(save);
+    try {
+      const result = await fetch(endpoint, {
+        method: 'PUT', headers: {'Content-Type': 'application/json'}, body,
+        keepalive: new Blob([body]).size < 60_000, signal: AbortSignal.timeout(20_000),
+      });
+      if (result.status === 409 || result.status === 401 || result.status === 403) {
+        s.conflict = true;
+        if (active.current) setStatus('conflict');
+        return;
+      }
+      if (!result.ok) throw new Error('Save failed');
+      s.revision = save.revision;
+      s.saved = stringify(save);
+      const pending = state.current.pending;
+      if (pending) {
+        pending.base = s.revision;
+        void store(pending);
+      } else {
+        void clear(s.owner, save.revision);
+        try { sessionStorage.removeItem('gareev-playground-files-v2'); } catch { /* Unavailable */ }
+        if (active.current) setStatus(save.limited ? 'partial' : 'saved');
+      }
+    } catch {
+      if (active.current) setStatus('offline');
+      if (!s.pending) s.pending = save;
+      // Keep the last confirmed revision. If the previous request committed
+      // without returning a response, CAS protects the cloud copy.
+      s.pending.base = s.revision;
+      void store(s.pending);
+      clearTimeout(s.timer);
+      if (active.current) s.timer = setTimeout(() => void upload(), 5000);
+      return;
+    } finally {
+      s.sending = null;
+    }
+    if (s.pending) void upload();
+  }, []);
+
+  const save = useCallback((backup: ProjectBackup) => {
+    const s = state.current;
+    if (!s.owner || s.blocked) return;
+    const draft = {...backup};
+    if (new Blob([JSON.stringify(draft)]).size > MAX_PROJECT_REQUEST - 256) {
+      draft.archive = null;
+      draft.limited = true;
+    }
+    if (!parseProjectBackup(draft) || new Blob([JSON.stringify(draft)]).size > MAX_PROJECT_REQUEST - 256) {
+      if (active.current) setStatus('offline');
+      return;
+    }
+    if (active.current) setArchive(draft.archive);
+    const encoded = stringify(draft);
+    if (encoded === (s.pending ? stringify(s.pending) : s.sending ? stringify(s.sending) : s.saved)) return;
+    s.pending = {...draft, owner: s.owner, base: s.revision, revision: crypto.randomUUID()};
+    void store(s.pending);
+    if (s.conflict) return;
+    if (active.current) setStatus('saving');
+    clearTimeout(s.timer);
+    s.timer = setTimeout(() => void flush(), 300);
+  }, [flush]);
+
+  const load = useCallback(async (local: Workspace, signal: AbortSignal): Promise<Workspace> => {
+    if (!enabled) return local;
+    try {
+      const response = await fetch(endpoint, {signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]), cache: 'no-store'});
+      if (signal.aborted) return local;
+      if (response.status === 401) { setStatus('local'); return local; }
+      if (!response.ok) throw new Error('Load failed');
+      const {owner, project} = await response.json();
+      if (signal.aborted) return local;
+      const remote = project ? parseProjectBackup(project.backup) : null;
+      if (typeof owner !== 'string' || (project && (!remote || !validRunId(project.revision)))) throw new Error('Invalid backup');
+      const s = state.current;
+      s.owner = owner;
+      s.revision = project?.revision ?? null;
+      const pending = await journal(owner);
+      if (signal.aborted) return local;
+      s.saved = remote && stringify(remote);
+      let preferred = remote;
+      if (pending && pending.revision === s.revision) void clear(owner, pending.revision);
+      else if (pending) {
+        preferred = pending;
+        if (pending.base === s.revision) {
+          s.pending = pending;
+          void flush();
+        } else {
+          s.conflict = true;
+        }
+      }
+      setCloud(true);
+      setArchive(preferred?.archive ?? null);
+      setStatus(s.conflict ? 'conflict' : s.pending || s.sending ? 'saving' : preferred?.limited ? 'partial' : 'saved');
+      return preferred?.workspace ?? local;
+    } catch {
+      state.current.owner = '';
+      if (!signal.aborted) setStatus('offline');
+      return local;
+    }
+  }, [enabled, flush]);
+
+  const restoreFailed = useCallback(() => {
+    state.current.blocked = true;
+    if (active.current) setStatus('offline');
+  }, []);
+
+  useEffect(() => {
+    active.current = true;
+    const sync = () => { if (document.visibilityState === 'hidden' || navigator.onLine) void flush(); };
+    window.addEventListener('online', sync);
+    window.addEventListener('pagehide', sync);
+    document.addEventListener('visibilitychange', sync);
+    return () => {
+      active.current = false;
+      window.removeEventListener('online', sync);
+      window.removeEventListener('pagehide', sync);
+      document.removeEventListener('visibilitychange', sync);
+      void flush();
+    };
+  }, [flush]);
+  const markDirty = useCallback(() => {
+    const s = state.current;
+    if (s.owner && !s.blocked && !s.conflict) setStatus('saving');
+  }, []);
+  return {status, cloud, archive, load, save, markDirty, restoreFailed};
+}
+
+function stringify({workspace, archive, limited}: ProjectBackup) {
+  return JSON.stringify({workspace, archive, limited});
+}
