@@ -23,7 +23,7 @@ beforeEach(() => {
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = 'anon';
   process.env.SUPABASE_SERVICE_ROLE_KEY = 'db-service-key';
   process.env.OPENAI_KEY_ENCRYPTION_SECRET = 'a2'.repeat(32);
-  process.env.OPENAI_BYOK_MODEL = 'gpt-5-mini-2025-08-07';
+  process.env.OPENAI_BYOK_MODEL = 'gpt-6-luna';
   process.env.DEEPSEEK_API_KEY = 'deepseek-test-key';
   const records: Record<string, string> = {
     alice: encryptOpenAiKey(secretA, 'alice', openAiKeyConfig()!),
@@ -41,7 +41,9 @@ beforeEach(() => {
       return {data: {user: owner === 'invalid' ? null : {id: owner}}, error:null};
     }}};
   });
-  network = jest.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json({
+  network = jest.spyOn(globalThis, 'fetch').mockImplementation(async (url) => String(url).endsWith('/v1/models')
+    ? Response.json({data: [{id: 'gpt-6-luna'}, {id: 'gpt-6.3-astra'}, {id: 'gpt-live-1.1'}]})
+    : Response.json({
     choices: [{message:{content:'Fixture answer'}}],
     usage: {prompt_tokens:22, completion_tokens:8, total_tokens:30},
   }));
@@ -54,14 +56,15 @@ afterEach(() => {
 
 it('uses only the signed-in user key and the server-configured OpenAI model for ordinary chat', async () => {
   const response = await call('alice', {user_id:'bob', apiKey:secretB});
-  expect(await response.json()).toMatchObject({text:'Fixture answer', metadata:{provider:'openai', model:'gpt-5-mini-2025-08-07'}, usage:{totalTokens:30}});
+  expect(await response.json()).toMatchObject({text:'Fixture answer', metadata:{provider:'openai', model:'gpt-6-luna'}, usage:{totalTokens:30}});
   expect(from).toHaveBeenCalledWith('user_openai_keys');
   expect(eq).toHaveBeenCalledWith('user_id', 'alice');
-  expect(network).toHaveBeenCalledTimes(1);
-  const [url, options] = network.mock.calls[0];
+  expect(network).toHaveBeenCalledTimes(2);
+  expect(network.mock.calls[0][1].headers.Authorization).toBe('Bearer ' + secretA);
+  const [url, options] = network.mock.calls[1];
   expect(url).toBe('https://api.openai.com/v1/chat/completions');
   expect(options).toMatchObject({redirect:'error', headers:{Authorization:'Bearer ' + secretA}});
-  expect(JSON.parse(options.body)).toMatchObject({model:'gpt-5-mini-2025-08-07', store:false});
+  expect(JSON.parse(options.body)).toMatchObject({model:'gpt-6-luna', store:false});
   expect(options.body).not.toContain(secretB);
 });
 
@@ -88,7 +91,7 @@ it('uses DeepSeek for a user without a personal key and keeps widgets on the exi
 
 it('does not silently switch providers or expose upstream errors when the user key is rejected', async () => {
   network.mockResolvedValue(Response.json({error:secretA}, {status:401}));
-  const response = await call('alice');
+  const response = await call('alice', {openAiModel: 'gpt-6-luna'});
   expect(response.status).toBe(422);
   expect(await response.json()).toEqual({errorCode:'openaiInvalidKey'});
   expect(network).toHaveBeenCalledTimes(1);
@@ -143,4 +146,18 @@ it.each([
   } finally {
     warn.mockRestore();
   }
+});
+
+it('does not spend on a different model if the inexpensive default is unavailable', async () => {
+  network.mockResolvedValue(Response.json({data: [{id:'gpt-6.3-astra'}, {id:'gpt-live-1.1'}]}));
+  const response = await call('alice', {openAiModel:'gpt-5-mini'});
+  expect(await response.json()).toEqual({errorCode:'openaiModelSelectionRequired'});
+  expect(network).toHaveBeenCalledTimes(1);
+  expect(network.mock.calls[0][0]).toBe('https://api.openai.com/v1/models');
+});
+
+it('lists models instead of calling a retired explicit selection from an old tab', async () => {
+  const response = await call('alice', {openAiModel:'gpt-5-mini'});
+  expect((await response.json()).metadata.model).toBe('gpt-6-luna');
+  expect(JSON.parse(network.mock.calls[1][1].body).model).toBe('gpt-6-luna');
 });

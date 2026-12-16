@@ -17,7 +17,7 @@ import { DrawerMenu } from "@/shared/ui/DrawerMenu";
 import { FileUploader, FileAttachment } from "@/app/components/chat/FileUploader";
 import { useOpenAiCredential } from "@/features/api-keys/model/useOpenAiCredential";
 import { getModelContextLength } from "@/lib/chatModels";
-import { OPENAI_CHAT_MODELS } from "@/lib/openai-chat-config";
+import { useOpenAiChatCatalog } from "../model/useOpenAiChatCatalog";
 import { useOpenAiChatModel } from "../model/useOpenAiChatModel";
 import { toAikitMessages, toAikitChats, toChatStatus } from "../model/adapters";
 import { getContextUsage } from "../model/contextUsage";
@@ -48,7 +48,10 @@ export function AikitChatPanel({ chatId }: { chatId: string }) {
   const [attachedFiles, setAttachedFiles] = useState<FileAttachment[]>([]);
   const [useWidgetMode, setUseWidgetMode] = useState(false);
   const {credential: personalOpenAi} = useOpenAiCredential();
-  const {model: openAiModel, loaded: openAiModelLoaded, saveModel: saveOpenAiModel} = useOpenAiChatModel(user?.id, chatId, personalOpenAi?.model);
+  const {catalog, failed: catalogFailed, retry: retryCatalog} = useOpenAiChatCatalog(user?.id, personalOpenAi?.updatedAt);
+  const {model: savedOpenAiModel, loaded: openAiModelLoaded, saveModel: saveOpenAiModel} = useOpenAiChatModel(user?.id, chatId, personalOpenAi?.model);
+  const openAiModel = savedOpenAiModel && catalog?.models.includes(savedOpenAiModel)
+    ? savedOpenAiModel : catalog?.defaultModel ?? undefined;
   const usingOpenAi = !!personalOpenAi && !useWidgetMode;
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
@@ -132,13 +135,13 @@ export function AikitChatPanel({ chatId }: { chatId: string }) {
 
   const handleSaveSettings = async () => {
     await updateSystemPrompt.mutateAsync(systemPrompt);
-    if (usingOpenAi && draftOpenAiModel) saveOpenAiModel(draftOpenAiModel);
+    if (usingOpenAi && catalog?.models.includes(draftOpenAiModel)) saveOpenAiModel(draftOpenAiModel);
     setSettingsOpen(false);
   };
 
   const handleOpenSettings = () => {
     setSystemPrompt(chat?.system_prompt ?? "");
-    setDraftOpenAiModel(openAiModel ?? personalOpenAi?.model ?? "");
+    setDraftOpenAiModel(openAiModel ?? "");
     setSettingsOpen(true);
   };
 
@@ -185,14 +188,19 @@ export function AikitChatPanel({ chatId }: { chatId: string }) {
       <div>
         <Text variant="body-1">{t('chatView.modelLabel')}</Text>
         {usingOpenAi ? <div>
-          <Select
+          {catalog?.models.length ? <Select
             aria-label={t('chatView.modelLabel')}
-            value={[draftOpenAiModel || openAiModel || personalOpenAi.model]}
-            options={[...new Set([personalOpenAi.model, ...OPENAI_CHAT_MODELS])].map((model) => ({value: model, content: model}))}
+            value={catalog.models.includes(draftOpenAiModel) ? [draftOpenAiModel] : openAiModel ? [openAiModel] : []}
+            options={catalog.models.map((model) => ({value: model, content: model}))}
             onUpdate={(value) => {if (value[0]) setDraftOpenAiModel(value[0]);}}
             size="m"
             width="max"
-          />
+          /> : <>
+            <Text as="p" variant="body-2" color="secondary">
+              {t(catalogFailed ? 'chatView.openaiModelCatalogUnavailable' : catalog ? 'chatView.openaiNoModels' : 'chatView.openaiModelsLoading')}
+            </Text>
+            {(catalog || catalogFailed) && <Button size="m" onClick={retryCatalog}>{t('chatView.openaiRetryModels')}</Button>}
+          </>}
           <Text as="p" variant="body-2" color="secondary">{t('chatView.personalOpenAiModel')}</Text>
         </div> : <>
         <Text variant="body-2" color="secondary">{t('chatView.modelDescription')}</Text>

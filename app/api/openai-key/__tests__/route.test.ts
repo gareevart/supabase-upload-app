@@ -77,7 +77,7 @@ it('checks only the official models URL and stores owner-bound ciphertext, never
   const config = openAiKeyConfig()!;
   expect(decryptOpenAiKey(saved.encrypted_key, owner, config)).toBe(key);
   expect(() => decryptOpenAiKey(saved.encrypted_key, 'another-user', config)).toThrow();
-  expect(await result.json()).toEqual({credential: {suffix: '1234', verified: true, updatedAt: saved.updated_at, model: 'gpt-5-mini', contextTokens: 400000}});
+  expect(await result.json()).toEqual({credential: {suffix: '1234', verified: true, updatedAt: saved.updated_at, model: 'gpt-6-luna', contextTokens: 1050000}});
 });
 
 it('does not replace a key explicitly rejected by OpenAI', async () => {
@@ -96,7 +96,7 @@ it('can store a restricted key without claiming that it has verified access', as
 
 it('returns only masked metadata and binds deletion to the signed-in user', async () => {
   const result = await GET(request('GET'));
-  expect(await result.json()).toEqual({credential: {suffix: '1234', verified: false, updatedAt: '2026-12-07T12:00:00Z', model: 'gpt-5-mini', contextTokens: 400000}});
+  expect(await result.json()).toEqual({credential: {suffix: '1234', verified: false, updatedAt: '2026-12-07T12:00:00Z', model: 'gpt-6-luna', contextTokens: 1050000}});
   expect(select).toHaveBeenCalledWith('key_suffix, updated_at, verified');
   expect(eq).toHaveBeenCalledWith('user_id', owner);
   expect((await DELETE(request('DELETE'))).status).toBe(200);

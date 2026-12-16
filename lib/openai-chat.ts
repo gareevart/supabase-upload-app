@@ -1,7 +1,7 @@
 import {createClient} from '@supabase/supabase-js';
 import type {DeepSeekMessage, DeepSeekUsage} from './deepseek';
 import {decryptOpenAiKey, openAiKeyConfig} from './openai-key-encryption';
-import {DEFAULT_OPENAI_CHAT_CONTEXT, DEFAULT_OPENAI_CHAT_MODEL, type OpenAiChatErrorCode} from './openai-chat-config';
+import {DEFAULT_OPENAI_CHAT_CONTEXT, DEFAULT_OPENAI_CHAT_MODEL, OPENAI_CHAT_MODELS, isSelectableOpenAiChatModel, type OpenAiChatErrorCode} from './openai-chat-config';
 
 export const OPENAI_CREDENTIAL_TABLE = 'user_openai_keys';
 
@@ -13,7 +13,7 @@ export function openAiCredentialDatabase() {
 
 export function openAiModelConfig() {
   const envModel = process.env.OPENAI_BYOK_MODEL;
-  const model = envModel && /^[A-Za-z0-9._:-]{1,128}$/.test(envModel) ? envModel : DEFAULT_OPENAI_CHAT_MODEL;
+  const model = isSelectableOpenAiChatModel(envModel) ? envModel : DEFAULT_OPENAI_CHAT_MODEL;
   const envLimit = Number(process.env.OPENAI_BYOK_CONTEXT_TOKENS);
   return {model, contextTokens: Number.isSafeInteger(envLimit) && envLimit > 0 ? envLimit :
     model === DEFAULT_OPENAI_CHAT_MODEL ? DEFAULT_OPENAI_CHAT_CONTEXT : null};
@@ -46,6 +46,50 @@ export async function readPersonalOpenAiKey(owner: string): Promise<string | nul
   }
 }
 
+// /v1/models gives availability for this key, not endpoint capabilities.
+export async function listPersonalOpenAiChatModels(key: string, signal: AbortSignal) {
+  try {
+    const response = await fetch('https://api.openai.com/v1/models', {
+      headers: {Authorization: 'Bearer ' + key},
+      redirect: 'error', cache: 'no-store',
+      signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]),
+    });
+    if (!response.ok) {
+      void response.body?.cancel().catch(() => {});
+      if (response.status === 401) throw new OpenAiChatError('openaiInvalidKey', 422);
+      throw new OpenAiChatError('openaiModelCatalogUnavailable', 503);
+    }
+    const reader = response.body?.getReader();
+    if (!reader) throw new Error('Empty model catalog');
+    let size = 0, body = '';
+    const decoder = new TextDecoder();
+    try {
+      for (;;) {
+        const {done, value} = await reader.read();
+        if (done) break;
+        size += value.byteLength;
+        if (size > 512 * 1024) throw new Error('Model catalog too large');
+        body += decoder.decode(value, {stream: true});
+      }
+    } finally {
+      void reader.cancel().catch(() => {});
+      reader.releaseLock();
+    }
+    const {data} = JSON.parse(body + decoder.decode());
+    if (!Array.isArray(data)) throw new Error('Invalid model catalog');
+    const available = new Set(data.map((entry) => entry?.id));
+    const models = OPENAI_CHAT_MODELS.filter((model) => available.has(model));
+    const configured = openAiModelConfig().model;
+    // Never silently pick a more expensive model when the default is missing.
+    const defaultModel = models.find((model) => model === configured)
+      ?? models.find((model) => model === DEFAULT_OPENAI_CHAT_MODEL) ?? null;
+    return {models, defaultModel};
+  } catch (error) {
+    if (error instanceof OpenAiChatError) throw error;
+    throw new OpenAiChatError('openaiModelCatalogUnavailable', 503);
+  }
+}
+
 const SAFE_OPENAI_ACCESS_CODES = new Set([
   'model_not_found', 'invalid_model', 'insufficient_permissions', 'missing_scope',
   'unsupported_country_region_territory', 'organization_not_verified', 'project_not_found',
@@ -75,9 +119,9 @@ async function readOpenAiAccessCode(response: Response): Promise<string> {
   }
 }
 
-export async function createPersonalOpenAiCompletion(key: string, messages: DeepSeekMessage[], requestSignal: AbortSignal, selectedModel?: string):
+export async function createPersonalOpenAiCompletion(key: string, messages: DeepSeekMessage[], requestSignal: AbortSignal, selectedModel: string):
   Promise<{text: string; usage?: DeepSeekUsage; model: string}> {
-  const model = selectedModel ?? openAiModelConfig().model;
+  const model = selectedModel;
   try {
     const response = await fetch('https://api.openai.com/v1/chat/completions', {
       method: 'POST', redirect: 'error', cache: 'no-store',

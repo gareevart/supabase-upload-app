@@ -24,9 +24,12 @@
 - Existing server-only `SUPABASE_SERVICE_ROLE_KEY` is used to access the
   credentials table. Application routes bind the read/update/delete to the
   Supabase-authenticated owner. The DB has no browser grants or RLS policies.
-- Default OpenAI model: `gpt-5-mini` (400,000 context tokens). Override with
-  server-side `OPENAI_BYOK_MODEL` and, if known, `OPENAI_BYOK_CONTEXT_TOKENS`.
-  Choose a text model that supports Chat Completions.
+- The chat menu intersects the imported key's `GET /v1/models` list with
+  documented Chat Completions text models. Default: `gpt-6-luna`, if available.
+  The supported-model `OPENAI_BYOK_MODEL` override is used only when it appears
+  in that key's list. When neither default is listed, the user chooses a model;
+  there is no automatic switch to a more expensive one. A restricted key needs
+  read access to list models for discovery. Discovery never generates a completion.
 - Test in a disposable environment using owner and second-user accounts.
   Verify masked metadata, account isolation, one ordinary chat response,
   widget compatibility, deletion, and no fallback for a revoked key. A live
