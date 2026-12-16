@@ -119,7 +119,7 @@ async function readOpenAiAccessCode(response: Response): Promise<string> {
   }
 }
 
-export async function createPersonalOpenAiCompletion(key: string, messages: DeepSeekMessage[], requestSignal: AbortSignal, selectedModel: string):
+export async function createPersonalOpenAiCompletion(key: string, messages: DeepSeekMessage[], requestSignal: AbortSignal, selectedModel: string, maxCompletionTokens = 4096):
   Promise<{text: string; usage?: DeepSeekUsage; model: string}> {
   const model = selectedModel;
   try {
@@ -127,7 +127,7 @@ export async function createPersonalOpenAiCompletion(key: string, messages: Deep
       method: 'POST', redirect: 'error', cache: 'no-store',
       signal: AbortSignal.any([AbortSignal.timeout(60_000), requestSignal]),
       headers: {'Content-Type': 'application/json', Authorization: 'Bearer ' + key},
-      body: JSON.stringify({model, messages, stream: false, store: false, max_completion_tokens: 4096}),
+      body: JSON.stringify({model, messages, stream: false, store: false, max_completion_tokens: maxCompletionTokens}),
     });
     if (!response.ok) {
       if (response.status === 403 || response.status === 404) {
