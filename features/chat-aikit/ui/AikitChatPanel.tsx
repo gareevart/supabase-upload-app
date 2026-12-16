@@ -376,7 +376,7 @@ export function AikitChatPanel({ chatId }: { chatId: string }) {
           {settingsContent}
         </DrawerMenu>
       ) : (
-        <Dialog open={settingsOpen} onClose={() => setSettingsOpen(false)}>
+        <Dialog size="s" open={settingsOpen} onClose={() => setSettingsOpen(false)}>
           <Dialog.Header caption={t('chatView.settingsTitle')} />
           <Dialog.Body>{settingsContent}</Dialog.Body>
           <Dialog.Footer
