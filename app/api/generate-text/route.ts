@@ -3,7 +3,7 @@ import { createClient } from '@supabase/supabase-js';
 import { WIDGET_GENERATION_SYSTEM_PROMPT, WIDGET_GENERATION_REMINDER } from '@/lib/widgetPrompt';
 import { getProviderModel } from '@/lib/chatModels';
 import { createDeepSeekCompletion, DeepSeekError, toDeepSeekMessages } from '@/lib/deepseek';
-import { createPersonalOpenAiCompletion, openAiModelConfig, OpenAiChatError, readPersonalOpenAiKey } from '@/lib/openai-chat';
+import { createPersonalOpenAiCompletion, listPersonalOpenAiChatModels, OpenAiChatError, readPersonalOpenAiKey } from '@/lib/openai-chat';
 import { isSelectableOpenAiChatModel } from '@/lib/openai-chat-config';
 
 export const runtime = 'nodejs';
@@ -122,11 +122,20 @@ export async function POST(request: Request) {
     try {
       const payload = toDeepSeekMessages(messages);
       const personalKey = effectiveWidgetMode ? null : await readPersonalOpenAiKey(user.id);
-      if (personalKey && openAiModel != null && !isSelectableOpenAiChatModel(openAiModel) && openAiModel !== openAiModelConfig().model) {
-        return NextResponse.json({error: 'Unsupported OpenAI model'}, {status: 400});
+      let chosenModel: string | null = null;
+      if (personalKey) {
+        if (isSelectableOpenAiChatModel(openAiModel)) chosenModel = openAiModel;
+        else {
+          // A stale client may still send an old, removed catalog entry.
+          if (openAiModel != null && openAiModel !== 'gpt-5-mini' && openAiModel !== 'gpt-5') {
+            return NextResponse.json({error: 'Unsupported OpenAI model'}, {status: 400});
+          }
+          chosenModel = (await listPersonalOpenAiChatModels(personalKey, request.signal)).defaultModel;
+        }
+        if (!chosenModel) throw new OpenAiChatError('openaiModelSelectionRequired', 422);
       }
-      const completion = personalKey
-        ? await createPersonalOpenAiCompletion(personalKey, payload, request.signal, openAiModel ?? undefined)
+      const completion = personalKey && chosenModel
+        ? await createPersonalOpenAiCompletion(personalKey, payload, request.signal, chosenModel)
         : await createDeepSeekCompletion({
           model: chatModel,
           messages: payload,

@@ -42,5 +42,10 @@
   "chatView.openaiModelAccess": "Your key cannot use the selected OpenAI model. Choose another model or check your project's permissions.",
   "chatView.openaiQuota": "OpenAI declined the request because of a rate or quota limit. Check the linked project’s usage and billing, or try again later.",
   "chatView.openaiUnavailable": "OpenAI did not respond. Try again later; no other provider was used.",
-  "chatView.openaiEmptyResponse": "OpenAI returned no text. Try a shorter request."
+  "chatView.openaiEmptyResponse": "OpenAI returned no text. Try a shorter request.",
+  "chatView.openaiModelCatalogUnavailable": "Could not load models for this key. Try again and check that the key can list models.",
+  "chatView.openaiModelSelectionRequired": "Open Chat settings and choose a model available to your key.",
+  "chatView.openaiNoModels": "No supported chat models are available for this key.",
+  "chatView.openaiModelsLoading": "Loading available models…",
+  "chatView.openaiRetryModels": "Reload models"
 }
