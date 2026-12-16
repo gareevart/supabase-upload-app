@@ -1,4 +1,4 @@
-export const WORKSPACE_CODEX_MODEL = 'gpt-5-mini';
+export const WORKSPACE_CODEX_MODEL = 'gpt-6-luna';
 export const CODEX_REQUEST_BYTES = 512 * 1024;
 
 const localToolNames = new Set(['exec_command', 'write_stdin', 'apply_patch', 'shell', 'shell_command']);
