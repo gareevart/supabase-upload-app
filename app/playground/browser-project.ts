@@ -9,6 +9,7 @@ export type ProjectEdit =
 export type BrowserProject = {
   edit: (edit: ProjectEdit, draft: Workspace) => void;
   run: (entry: string) => void;
+  capture: () => void;
 };
 
 export function structuralEdit(workspace: Workspace, node: WorkspaceNode, to?: string): ProjectEdit {

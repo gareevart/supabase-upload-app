@@ -1,6 +1,7 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {MAX_PROJECT_REQUEST, parseProjectBackup, type ProjectBackup, type ProjectSave} from '@/lib/playground/project-storage';
 import {validRunId} from '@/lib/playground/input';
+import {fingerprintOutsideFile} from '@/lib/playground/collaboration';
 import {clear, journal, store} from './workspaceBackupJournal';
 import type {Workspace} from '@/lib/playground/workspace';
 
@@ -9,16 +10,17 @@ const endpoint = '/api/workspace-linux/project';
 export function useWorkspaceBackup(enabled: boolean) {
   const [status, setStatus] = useState<Status>(enabled ? 'loading' : 'local');
   const [cloud, setCloud] = useState(false);
+  const [owner, setOwner] = useState('');
   const [archive, setArchive] = useState<string | null>(null);
   const active = useRef(true);
   const state = useRef({
     owner: '', revision: null as string | null, saved: null as string | null,
     pending: null as ProjectSave | null, sending: null as ProjectSave | null,
-    conflict: false, blocked: false, timer: undefined as ReturnType<typeof setTimeout> | undefined,
+    conflict: false, blocked: false, paused: false, timer: undefined as ReturnType<typeof setTimeout> | undefined,
   });
   const flush = useCallback(async function upload() {
     const s = state.current;
-    if (!s.owner || s.blocked || s.conflict || s.sending || !s.pending) return;
+    if (!s.owner || s.blocked || s.paused || s.conflict || s.sending || !s.pending) return;
     const save = s.pending;
     s.sending = save;
     s.pending = null;
@@ -63,7 +65,7 @@ export function useWorkspaceBackup(enabled: boolean) {
 
   const save = useCallback((backup: ProjectBackup) => {
     const s = state.current;
-    if (!s.owner || s.blocked) return;
+    if (!s.owner || s.blocked || s.paused) return;
     const draft = {...backup};
     if (new Blob([JSON.stringify(draft)]).size > MAX_PROJECT_REQUEST - 256) {
       draft.archive = null;
@@ -112,6 +114,7 @@ export function useWorkspaceBackup(enabled: boolean) {
           s.conflict = true;
         }
       }
+      setOwner(owner);
       setCloud(true);
       setArchive(preferred?.archive ?? null);
       setStatus(s.conflict ? 'conflict' : s.pending || s.sending ? 'saving' : preferred?.limited ? 'partial' : 'saved');
@@ -144,9 +147,32 @@ export function useWorkspaceBackup(enabled: boolean) {
   }, [flush]);
   const markDirty = useCallback(() => {
     const s = state.current;
-    if (s.owner && !s.blocked && !s.conflict) setStatus('saving');
+    if (s.owner && !s.blocked && !s.conflict && !s.paused) setStatus('saving');
   }, []);
-  return {status, cloud, archive, load, save, markDirty, restoreFailed};
+  const startCollaboration = () => {
+    const s = state.current;
+    if (!s.owner || !s.revision || s.sending || s.pending || s.conflict || s.blocked) return false;
+    s.paused = true;
+    return true;
+  };
+  const adoptCollaboration = async (path: string, revision: string, content: string, outsideHash: string) => {
+    const s = state.current;
+    if (!s.paused || !validRunId(revision) || !s.saved) return false;
+    const baseline: ProjectBackup = JSON.parse(s.saved);
+    // The collaboration endpoint changes only one file. Do not accept a
+    // revision that would implicitly overwrite other changes on the next save.
+    if (await fingerprintOutsideFile(baseline, path) !== outsideHash || !s.paused) return false;
+    baseline.workspace.files = baseline.workspace.files.map(file => file.name === path ? {...file, content} : file);
+    s.revision = revision;
+    s.saved = stringify(baseline);
+    return true;
+  };
+  const endCollaboration = (blocked: boolean) => {
+    state.current.paused = false;
+    if (blocked) restoreFailed();
+  };
+  return {status, cloud, owner, archive, load, save, markDirty, restoreFailed,
+    startCollaboration, adoptCollaboration, endCollaboration};
 }
 
 function stringify({workspace, archive, limited}: ProjectBackup) {

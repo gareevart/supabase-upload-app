@@ -2,6 +2,8 @@
 
 import { useEffect, useRef } from 'react';
 import { basicSetup } from 'codemirror';
+import {yCollab} from 'y-codemirror.next';
+import type {Text as SharedText} from 'yjs';
 import { Annotation, Compartment, EditorState, Prec } from '@codemirror/state';
 import { EditorView, keymap } from '@codemirror/view';
 import { javascript } from '@codemirror/lang-javascript';
@@ -26,7 +28,7 @@ const skin = EditorView.theme({
 
 const russianPhrases = EditorState.phrases.of(editorRu);
 
-type Props = { name: string; value: string; disabled: boolean; onChange: (value: string) => void; onRun: () => void };
+type Props = { sharedText?: SharedText | null; name: string; value: string; disabled: boolean; onChange: (value: string) => void; onRun: () => void };
 
 export default function CodeEditor(props: Props) {
   const dark = useThemeType() === 'dark';
@@ -50,14 +52,15 @@ export default function CodeEditor(props: Props) {
     const editor = new EditorView({
       parent: mount.current,
       state: EditorState.create({
-        doc: callbacks.current.value,
+        doc: props.sharedText?.toString() ?? callbacks.current.value,
         extensions: [
           basicSetup, skin, language, theme.of([]), phrases.of([]), wrapping.of([]),
+          ...(props.sharedText ? [yCollab(props.sharedText, null)] : []),
           readonly.of(EditorState.readOnly.of(callbacks.current.disabled)),
           EditorView.contentAttributes.of({ 'aria-label': name, autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false' }),
           Prec.highest(keymap.of([{ key: 'Mod-Enter', run: () => { callbacks.current.onRun(); return true; } }])),
           EditorView.updateListener.of((update) => {
-            if (update.docChanged && !update.transactions.some((tx) => tx.annotation(externalChange))) {
+            if (!props.sharedText && update.docChanged && !update.transactions.some((tx) => tx.annotation(externalChange))) {
               callbacks.current.onChange(update.state.doc.toString());
             }
           }),
@@ -69,7 +72,7 @@ export default function CodeEditor(props: Props) {
       view.current = null;
       editor.destroy();
     };
-  }, [props.name, readonly, theme, phrases, wrapping]);
+  }, [props.name, props.sharedText, readonly, theme, phrases, wrapping]);
 
   useEffect(() => {
     const media = window.matchMedia('(max-width: 767px)');
@@ -93,13 +96,13 @@ export default function CodeEditor(props: Props) {
 
   useEffect(() => {
     const editor = view.current;
-    if (editor && editor.state.doc.toString() !== props.value) {
+    if (!props.sharedText && editor && editor.state.doc.toString() !== props.value) {
       editor.dispatch({
         changes: { from: 0, to: editor.state.doc.length, insert: props.value },
         annotations: externalChange.of(true),
       });
     }
-  }, [props.value]);
+  }, [props.value, props.sharedText]);
 
   return <div ref={mount} style={{ height: '100%', minHeight: 0 }} />;
 }

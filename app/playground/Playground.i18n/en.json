@@ -216,5 +216,14 @@
   "playground.projectSaved": "Saved to account",
   "playground.projectOffline": "Cloud save unavailable",
   "playground.projectPartial": "Files saved · Linux backup too large",
-  "playground.projectConflict": "Another session saved first · changes kept on this device"
+  "playground.projectConflict": "Another session saved first · changes kept on this device",
+  "playground.collabJoin": "Edit together",
+  "playground.collabLeave": "Leave session",
+  "playground.collabRecover": "Download draft and leave",
+  "playground.collabJoining": "Connecting…",
+  "playground.collabReady": "Shared session",
+  "playground.collabOffline": "Offline · changes kept in this tab",
+  "playground.collabConflict": "File changed outside the session · download your draft",
+  "playground.collabLimit": "Shared file limit · download your draft",
+  "playground.collabSocket": "Reconnect to live updates…"
 }

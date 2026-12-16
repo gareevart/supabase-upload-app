@@ -263,6 +263,7 @@ export default function BrowserLinuxTerminal({
           pending.current.push({id, draft});
           active.postMessage({type: 'edit-project', id, edit});
         },
+        capture() { active.postMessage({type: 'capture-project'}); },
         run(entry) {
           if (lifecycle.current === 'ready' && worker.current === active) active.postMessage({type: 'run-file', entry});
         },

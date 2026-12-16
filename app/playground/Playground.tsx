@@ -10,6 +10,8 @@ import LinuxTerminal, { lastLinuxSession } from './LinuxTerminal';
 import WorkspaceTree, { FileBadge } from './WorkspaceTree';
 import { useWorkspaceDrag } from './useWorkspaceDrag';
 import {useWorkspaceBackup} from './useWorkspaceBackup';
+import {useFileCollaboration} from './useFileCollaboration';
+import {collaborationTextFits} from '@/lib/playground/collaboration';
 import { useTypingNavigation } from './useTypingNavigation';
 import {
   ActionTooltip, Alert, Button, Dialog, Icon, Label, PlaceholderContainer, Popover, Progress,
@@ -60,8 +62,8 @@ function cache(key: string, value: unknown) {
   } catch { return false; }
 }
 
-export default function Playground({ linuxPreviewEnabled = true, browserLinuxEnabled = false, accountPersistence = false }: {
-  linuxPreviewEnabled?: boolean; browserLinuxEnabled?: boolean; accountPersistence?: boolean;
+export default function Playground({ linuxPreviewEnabled = true, browserLinuxEnabled = false, accountPersistence = false, collaborationEnvironment }: {
+  linuxPreviewEnabled?: boolean; browserLinuxEnabled?: boolean; accountPersistence?: boolean; collaborationEnvironment?: 'preview' | 'production';
 }) {
   const { t } = useI18n();
   const budgetTitleId = useId();
@@ -74,6 +76,7 @@ export default function Playground({ linuxPreviewEnabled = true, browserLinuxEna
   const [projectLoaded, setProjectLoaded] = useState(!accountPersistence);
   const backup = useWorkspaceBackup(accountPersistence);
   const loadAccountProject = backup.load;
+  const [session, setSession] = useState<{owner: string; path: string; content: string; environment: string} | null>(null);
   const workspaceRef = useRef(workspace);
   workspaceRef.current = workspace;
   const [newFileName, setNewFileName] = useState('');
@@ -114,9 +117,36 @@ export default function Playground({ linuxPreviewEnabled = true, browserLinuxEna
   const [budgetStatus, setBudgetStatus] = useState<'loading' | 'ready' | 'unavailable'>('loading');
   const [budgetRefresh, refreshBudget] = useState(0);
   const refreshLinuxBudget = useCallback(() => refreshBudget((version) => version + 1), []);
-  const workspaceLocked = !projectLoaded || busy || linuxClosing || (browserActive && !browserReady);
+  const workspaceLocked = !!session || !projectLoaded || busy || linuxClosing || (browserActive && !browserReady);
   const htmlPreview = preview?.source === 'html' ? preview : null;
   const activeFile = workspace.files.find((file) => file.name === workspace.entry);
+  const collaboration = useFileCollaboration(session, async (commit, before) => {
+    if (!session || !browserReady) return false;
+    if (!await backup.adoptCollaboration(session.path, commit.revision, commit.content, commit.outsideHash)) return false;
+    const current = workspaceRef.current;
+    const local = current.files.find(file => file.name === session.path);
+    if (!local || (local.content !== before && local.content !== commit.content)) return false;
+    if (local.content !== commit.content) {
+      updateWorkspace({...current, files: current.files.map(file =>
+        file.name === session.path ? {...file, content: commit.content} : file)},
+      false, {kind: 'write', path: session.path, before: local.content, content: commit.content});
+    }
+    return true;
+  });
+  const canJoin = !!(collaborationEnvironment && activeFile && backup.cloud && browserReady &&
+    ['saved', 'partial'].includes(backup.status) && collaborationTextFits(activeFile.content));
+  const canLeave = ['ready', 'conflict', 'limit', 'offline'].includes(collaboration.phase);
+  function toggleCollaboration() {
+    if (session) {
+      if (!canLeave) return;
+      if (collaboration.phase !== 'ready') collaboration.download();
+      backup.endCollaboration(collaboration.phase !== 'ready');
+      setSession(null);
+      if (collaboration.phase === 'ready') browserProject.current?.capture();
+    } else if (canJoin && activeFile && collaborationEnvironment && backup.startCollaboration()) {
+      setSession({owner: backup.owner, path: activeFile.name, content: activeFile.content, environment: collaborationEnvironment});
+    }
+  }
   const canRun = activeFile && runnableKind(activeFile.name);
   const runInBrowser = browserLinuxMode && (canRun === 'node' || canRun === 'python');
   const npmRun = canRun === 'node' && workspace.files.some(({ name }) =>
@@ -538,7 +568,7 @@ export default function Playground({ linuxPreviewEnabled = true, browserLinuxEna
     : /\.[cm]?ts$/i.test(activeFile.name) ? 'TypeScript' : 'JavaScript';
 
   function pickFile(name: string) {
-    if (busy || !workspace.files.some((file) => file.name === name)) return;
+    if (session || busy || !workspace.files.some((file) => file.name === name)) return;
     cancelNameAction();
     setSelectedFolder(null);
     reveal(name);
@@ -558,6 +588,12 @@ export default function Playground({ linuxPreviewEnabled = true, browserLinuxEna
   }
 
   function importLinuxWorkspace(next: Workspace) {
+    const current = workspaceRef.current;
+    if (session && collaboration.text &&
+      next.files.find(file => file.name === session.path)?.content !==
+      current.files.find(file => file.name === session.path)?.content) {
+      collaboration.terminalConflict();
+    }
     const keepEntry = next.files.some((file) => file.name === workspaceRef.current.entry);
     const entry = keepEntry ? workspaceRef.current.entry : next.entry;
     const saved = updateWorkspace({ ...next, entry }, true);
@@ -722,7 +758,9 @@ export default function Playground({ linuxPreviewEnabled = true, browserLinuxEna
             <div className={styles.canvas} data-html-preview={!!(htmlPreview || linuxPort)}>
               {activeFile ? (
                 <TabPanel value={activeFile.name} className={styles.editorPane}>
-                  <CodeEditor name={activeFile.name} value={activeFile.content} disabled={workspaceLocked} onChange={updateFile} onRun={() => void run()} />
+                  <CodeEditor name={activeFile.name} value={activeFile.content}
+                    sharedText={session?.path === activeFile.name ? collaboration.text : null}
+                    disabled={session ? !collaboration.text || collaboration.phase === 'conflict' || collaboration.phase === 'limit' : workspaceLocked} onChange={updateFile} onRun={() => void run()} />
                 </TabPanel>
               ) : (
                 <div className={styles.blank}>
@@ -769,11 +807,11 @@ export default function Playground({ linuxPreviewEnabled = true, browserLinuxEna
             <Text as="h2" variant="caption-2">{msg('terminal')}</Text>
             <div className={styles.terminalActions}>
               {browserLinuxEnabled && !linuxMode && !browserActive &&
-                <Button view={browserFallback ? 'outlined' : 'flat'} size="s" disabled={busy || !!preview || !!gravitySetup || linuxActive}
+                <Button view={browserFallback ? 'outlined' : 'flat'} size="s" disabled={!!session || busy || !!preview || !!gravitySetup || linuxActive}
                   onClick={() => setBrowserLinuxMode(value => !value)}>
                   {msg(browserFallback ? 'browserLinuxFallback' : browserLinuxMode ? 'linuxQuick' : 'browserLinux')}
                 </Button>}
-              {linuxPreviewEnabled && !browserLinuxMode && <Button view="flat" size="s" disabled={busy || !!preview || !!gravitySetup || linuxActive}
+              {linuxPreviewEnabled && !browserLinuxMode && <Button view="flat" size="s" disabled={!!session || busy || !!preview || !!gravitySetup || linuxActive}
                 onClick={() => setLinuxMode((value) => !value)}>{msg(linuxMode ? 'linuxQuick' : 'linuxTerminal')}</Button>}
               {preview && !htmlPreview && <Button href={preview.previewUrl} target="_blank" rel="noopener noreferrer" view="flat" size="s">
                 {msg('open')} <Icon data={ArrowUpRightFromSquare} size={12} />
@@ -842,12 +880,21 @@ export default function Playground({ linuxPreviewEnabled = true, browserLinuxEna
       <footer className={styles.statusbar} data-size-limit={tooLarge} aria-label={msg('workspaceStatus')}>
         <div>
           <Label theme={['offline', 'partial', 'conflict'].includes(backup.status) ? 'warning' : 'utility'} size="xxs">
-            <span aria-live={accountPersistence ? "polite" : undefined}>{msg({
+            <span aria-live={accountPersistence ? "polite" : undefined}>{msg(session && collaboration.phase !== 'ready' ? 'draft' : {
               local: 'draft', loading: 'projectLoading', saving: 'projectSaving', saved: 'projectSaved',
               offline: 'projectOffline', partial: 'projectPartial', conflict: 'projectConflict',
             }[backup.status] as MessageKey)}</span>
           </Label>
           {tooLarge && <span role="alert"><Text color="danger">{msg('sizeLimit')}</Text></span>}
+          {collaborationEnvironment && (session || canJoin) && <Button view="outlined" size="s"
+            disabled={!!session && !canLeave} onClick={toggleCollaboration}>
+            {msg(!session ? 'collabJoin' : collaboration.phase === 'ready' ? 'collabLeave' :
+              ['conflict', 'offline', 'limit'].includes(collaboration.phase) ? 'collabRecover' : 'collabLeave')}
+          </Button>}
+          {session && <Text variant="caption-2" role="status">{msg({
+            joining: 'collabJoining', ready: collaboration.socketReady ? 'collabReady' : 'collabSocket', saving: 'projectSaving',
+            offline: 'collabOffline', conflict: 'collabConflict', limit: 'collabLimit',
+          }[collaboration.phase] as MessageKey)}</Text>}
           {activeFile && <Button view="flat" size="xs" aria-label={msg('deleteActive')}
             disabled={workspaceLocked} onClick={() => setPendingDelete({ path: activeFile.name, kind: 'file' })}><Icon data={TrashBin} size={13} /></Button>}
         </div>
