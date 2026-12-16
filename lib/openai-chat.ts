@@ -46,6 +46,35 @@ export async function readPersonalOpenAiKey(owner: string): Promise<string | nul
   }
 }
 
+const SAFE_OPENAI_ACCESS_CODES = new Set([
+  'model_not_found', 'invalid_model', 'insufficient_permissions', 'missing_scope',
+  'unsupported_country_region_territory', 'organization_not_verified', 'project_not_found',
+  'ip_not_authorized', 'ip_address_not_authorized',
+]);
+
+async function readOpenAiAccessCode(response: Response): Promise<string> {
+  const reader = response.body?.getReader();
+  if (!reader) return 'unknown';
+  const decoder = new TextDecoder();
+  let text = '', bytes = 0;
+  try {
+    for (;;) {
+      const {value, done} = await reader.read();
+      if (done) break;
+      bytes += value.byteLength;
+      if (bytes > 8192) return 'unknown';
+      text += decoder.decode(value, {stream: true});
+    }
+    const code: unknown = JSON.parse(text + decoder.decode())?.error?.code;
+    return typeof code === 'string' && SAFE_OPENAI_ACCESS_CODES.has(code) ? code : 'unknown';
+  } catch {
+    return 'unknown';
+  } finally {
+    void reader.cancel().catch(() => {});
+    reader.releaseLock();
+  }
+}
+
 export async function createPersonalOpenAiCompletion(key: string, messages: DeepSeekMessage[], requestSignal: AbortSignal, selectedModel?: string):
   Promise<{text: string; usage?: DeepSeekUsage; model: string}> {
   const model = selectedModel ?? openAiModelConfig().model;
@@ -57,9 +86,13 @@ export async function createPersonalOpenAiCompletion(key: string, messages: Deep
       body: JSON.stringify({model, messages, stream: false, store: false, max_completion_tokens: 4096}),
     });
     if (!response.ok) {
+      if (response.status === 403 || response.status === 404) {
+        const providerCode = await readOpenAiAccessCode(response);
+        console.warn('[openai-chat:access]', {status: response.status, providerCode});
+        throw new OpenAiChatError('openaiModelAccess', 422);
+      }
       void response.body?.cancel().catch(() => {});
       if (response.status === 401) throw new OpenAiChatError('openaiInvalidKey', 422);
-      if (response.status === 403 || response.status === 404) throw new OpenAiChatError('openaiModelAccess', 422);
       if (response.status === 429) throw new OpenAiChatError('openaiQuota', 429);
       throw new OpenAiChatError('openaiUnavailable', 502);
     }
