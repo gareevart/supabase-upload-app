@@ -27,7 +27,7 @@ export const GET = withAuth(async (_request: NextRequest, user: { id: string }) 
   }
 });
 
-// POST create a widget (author gets an auto-grant so the widget is usable immediately)
+// Save the widget without consenting to any of its requested permissions.
 export const POST = withAuth(async (request: NextRequest, user: { id: string }) => {
   try {
     const body = await request.json();
@@ -60,7 +60,7 @@ export const POST = withAuth(async (request: NextRequest, user: { id: string }) 
       {
         user_id: user.id,
         widget_id: data.id,
-        permissions: validated.permissions ?? [],
+        permissions: [],
         enabled: true,
       },
     ]);
@@ -69,7 +69,10 @@ export const POST = withAuth(async (request: NextRequest, user: { id: string }) 
       console.error('Error creating widget grant:', grantError);
     }
 
-    return NextResponse.json({ data }, { status: 201 });
+    return NextResponse.json({
+      data,
+      ...(grantError ? {warning: 'widgetNotEnabled'} : {}),
+    }, { status: 201 });
   } catch (error) {
     console.error('Error creating widget:', error);
     return NextResponse.json(

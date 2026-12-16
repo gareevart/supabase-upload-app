@@ -47,5 +47,8 @@
   "chatView.openaiModelSelectionRequired": "Open Chat settings and choose a model available to your key.",
   "chatView.openaiNoModels": "No supported chat models are available for this key.",
   "chatView.openaiModelsLoading": "Loading available models…",
-  "chatView.openaiRetryModels": "Reload models"
+  "chatView.openaiRetryModels": "Reload models",
+  "chatView.widgetIncomplete": "Generation was cut short. Retry or ask for a simpler widget.",
+  "chatView.widgetInvalidOutput": "The model did not return a complete widget. You can retry.",
+  "chatView.retryWidget": "Retry"
 }

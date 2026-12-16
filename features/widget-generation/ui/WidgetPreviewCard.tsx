@@ -12,9 +12,8 @@ type WidgetPreviewCardProps = {
   widget: ParsedWidgetBlock;
 };
 
-// Live preview of a widget generated in the chat, with save controls.
-// Preview runs with the declared permissions auto-granted: the user has just
-// asked the assistant to build this widget.
+// The chat preview gets no account permissions; storage, if declared, is local
+// to this preview. Account permissions are requested on the saved widget page.
 export function WidgetPreviewCard({ widget }: WidgetPreviewCardProps) {
   const { t } = useI18n();
   const { saveWidget, isSaving, savedWidget } = useSaveWidget(widget);
@@ -45,12 +44,14 @@ export function WidgetPreviewCard({ widget }: WidgetPreviewCardProps) {
         </Text>
       )}
 
+      {widget.manifest.permissions.some(permission => permission !== 'storage') && (
+        <Text variant="body-2" color="secondary">{t('widgetPreview.previewNoAccess')}</Text>
+      )}
       <div className="widget-preview-card__sandbox">
         <WidgetSandbox
           html={widget.html}
           title={widget.manifest.title}
-          widgetId={savedWidget?.id ?? null}
-          grantedPermissions={widget.manifest.permissions}
+          grantedPermissions={widget.manifest.permissions.includes('storage') ? ['storage'] : []}
         />
       </div>
 

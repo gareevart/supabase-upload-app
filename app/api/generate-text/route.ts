@@ -5,6 +5,7 @@ import { getProviderModel } from '@/lib/chatModels';
 import { createDeepSeekCompletion, DeepSeekError, toDeepSeekMessages } from '@/lib/deepseek';
 import { createPersonalOpenAiCompletion, listPersonalOpenAiChatModels, OpenAiChatError, readPersonalOpenAiKey } from '@/lib/openai-chat';
 import { isSelectableOpenAiChatModel } from '@/lib/openai-chat-config';
+import { normalizeGeneratedWidget } from '@/features/widget-runtime/lib/parseWidgetBlock';
 
 export const runtime = 'nodejs';
 
@@ -30,16 +31,16 @@ export async function POST(request: Request) {
     model,
     openAiModel,
     widgetMode,
+    intent,
   } = await request.json();
 
   const lastUserContextText = Array.isArray(messageContext)
     ? [...messageContext].reverse().find((m: any) => m?.role === 'user')?.text
     : undefined;
 
-  const effectiveWidgetMode =
-    Boolean(widgetMode) ||
-    looksLikeWidgetRequest(prompt) ||
-    looksLikeWidgetRequest(lastUserContextText);
+  const effectiveWidgetMode = intent !== 'title' && (
+    Boolean(widgetMode) || looksLikeWidgetRequest(prompt) || looksLikeWidgetRequest(lastUserContextText)
+  );
 
   try {
     // Get auth header from request
@@ -83,6 +84,10 @@ export async function POST(request: Request) {
       : (typeof systemPrompt === 'string' && systemPrompt.trim()) || DEFAULT_SYSTEM_PROMPT;
 
     const messages: Array<{ role: string; text: string }> = [];
+    const widgetFailure = (code: 'widgetIncomplete' | 'widgetInvalidOutput', provider: string) => {
+      console.warn('[widget-generation]', {code, provider});
+      return NextResponse.json({errorCode: code}, {status: 422, headers: {'Cache-Control': 'private, no-store'}});
+    };
     if (finalSystemPrompt.trim()) {
       messages.push({ role: 'system', text: finalSystemPrompt.trim() });
     }
@@ -148,14 +153,25 @@ export async function POST(request: Request) {
         provider = 'openai';
         if ('model' in completion && typeof completion.model === 'string') actualModel = completion.model;
       }
-      generatedText = completion.text;
+      if (effectiveWidgetMode) {
+        if (completion.finishReason === 'length') return widgetFailure('widgetIncomplete', provider);
+        const output = normalizeGeneratedWidget(completion.text);
+        if (!output || (completion.finishReason && completion.finishReason !== 'stop')) {
+          return widgetFailure('widgetInvalidOutput', provider);
+        }
+        generatedText = output;
+      } else {
+        generatedText = completion.text;
+      }
       usage = completion.usage;
     } catch (error) {
       if (error instanceof OpenAiChatError) {
+        if (effectiveWidgetMode && error.code === 'openaiEmptyResponse') return widgetFailure('widgetInvalidOutput', 'openai');
         return NextResponse.json({errorCode: error.code}, {status: error.status,
           headers: {'Cache-Control': 'private, no-store'}});
       }
       if (error instanceof DeepSeekError) {
+        if (effectiveWidgetMode && error.message === 'Empty model response') return widgetFailure('widgetInvalidOutput', 'deepseek');
         return NextResponse.json({ error: error.message }, { status: error.status });
       }
       throw error;

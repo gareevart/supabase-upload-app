@@ -6,5 +6,7 @@
   "widgetPreview.savedPrivate": "Виджет сохранён в вашу коллекцию",
   "widgetPreview.savedPublic": "Виджет опубликован",
   "widgetPreview.saveError": "Не удалось сохранить виджет",
-  "widgetPreview.open": "Открыть"
+  "widgetPreview.open": "Открыть",
+  "widgetPreview.previewNoAccess": "Превью без доступа к данным аккаунта. Разрешения можно выдать после сохранения.",
+  "widgetPreview.savedNotEnabled": "Виджет сохранён, но не добавлен на панель. Его можно открыть из списка виджетов."
 }

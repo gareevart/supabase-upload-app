@@ -47,5 +47,8 @@
   "chatView.openaiModelSelectionRequired": "Открой настройки чата и выбери модель, доступную для твоего ключа.",
   "chatView.openaiNoModels": "Для этого ключа нет поддерживаемых моделей чата.",
   "chatView.openaiModelsLoading": "Загружаем доступные модели…",
-  "chatView.openaiRetryModels": "Обновить список моделей"
+  "chatView.openaiRetryModels": "Обновить список моделей",
+  "chatView.widgetIncomplete": "Генерация оборвалась. Повтори запрос или попроси более простой виджет.",
+  "chatView.widgetInvalidOutput": "Модель не вернула готовый виджет. Можно повторить запрос.",
+  "chatView.retryWidget": "Повторить"
 }

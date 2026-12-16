@@ -6,6 +6,7 @@ import { WidgetApi } from '@/shared/api/widgets';
 import { ParsedWidgetBlock } from '@/features/widget-runtime/lib/parseWidgetBlock';
 import { UserWidget } from '@/shared/types/widget';
 import { useI18n } from '@/app/contexts/I18nContext';
+import { notifyUserWidgetsChanged } from '@/features/widget-list/model/useWidgets';
 
 export function useSaveWidget(widget: ParsedWidgetBlock) {
   const toaster = useToaster();
@@ -16,7 +17,7 @@ export function useSaveWidget(widget: ParsedWidgetBlock) {
   const saveWidget = async (isPublic: boolean) => {
     try {
       setIsSaving(true);
-      const { data } = await WidgetApi.createWidget({
+      const { data, warning } = await WidgetApi.createWidget({
         title: widget.manifest.title,
         description: widget.manifest.description,
         html: widget.html,
@@ -24,10 +25,12 @@ export function useSaveWidget(widget: ParsedWidgetBlock) {
         is_public: isPublic,
       });
       setSavedWidget(data);
+      notifyUserWidgetsChanged();
       toaster.add({
         name: `widget-saved-${data.id}`,
         title: isPublic ? t('widgetPreview.savedPublic') : t('widgetPreview.savedPrivate'),
-        theme: 'success',
+        ...(warning ? {content: t('widgetPreview.savedNotEnabled')} : {}),
+        theme: warning ? 'warning' : 'success',
         autoHiding: 5000,
         actions: [
           {

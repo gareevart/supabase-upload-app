@@ -7,7 +7,7 @@ import type { ChatType, TChatMessage, TSubmitData } from "@gravity-ui/aikit";
 import { ActionTooltip, Button, Dialog, DropdownMenu, Icon, Select, Text, TextArea } from "@gravity-ui/uikit";
 import { PageActionBar } from "@/shared/ui/PageActionBar";
 import { Circles3Plus, ClockArrowRotateLeft, Ellipsis, Plus, Sliders, TrashBin } from "@gravity-ui/icons";
-import { useChat } from "@/hooks/useChat";
+import { useChat, WidgetGenerationRetry } from "@/hooks/useChat";
 import { useChats } from "@/hooks/useChats";
 import { useModelSelection } from "@/app/contexts/ModelSelectionContext";
 import { useI18n } from "@/app/contexts/I18nContext";
@@ -47,6 +47,7 @@ export function AikitChatPanel({ chatId }: { chatId: string }) {
 
   const [attachedFiles, setAttachedFiles] = useState<FileAttachment[]>([]);
   const [useWidgetMode, setUseWidgetMode] = useState(false);
+  const [widgetFailure, setWidgetFailure] = useState<WidgetGenerationRetry | null>(null);
   const {credential: personalOpenAi} = useOpenAiCredential();
   const {catalog, failed: catalogFailed, retry: retryCatalog} = useOpenAiChatCatalog(user?.id, personalOpenAi?.updatedAt);
   const {model: savedOpenAiModel, loaded: openAiModelLoaded, saveModel: saveOpenAiModel} = useOpenAiChatModel(user?.id, chatId, personalOpenAi?.model);
@@ -58,6 +59,8 @@ export function AikitChatPanel({ chatId }: { chatId: string }) {
   const deleteDialogTitleId = useId();
   const [systemPrompt, setSystemPrompt] = useState("");
   const [draftOpenAiModel, setDraftOpenAiModel] = useState("");
+
+  useEffect(() => { setWidgetFailure(null); }, [chatId]);
 
   useEffect(() => {
     setSystemPrompt(chat?.system_prompt ?? "");
@@ -82,6 +85,7 @@ export function AikitChatPanel({ chatId }: { chatId: string }) {
 
   const handleSendMessage = useCallback(
     async (data: TSubmitData) => {
+      setWidgetFailure(null);
       try {
         await sendMessage.mutateAsync({
           content: data.content,
@@ -90,8 +94,9 @@ export function AikitChatPanel({ chatId }: { chatId: string }) {
           openAiModel,
         });
         setAttachedFiles([]);
-      } catch {
-        // useChat displays the error and refreshes the stored user message.
+      } catch (error) {
+        if (error instanceof WidgetGenerationRetry) setWidgetFailure(error);
+        // useChat displays other errors and refreshes the stored user message.
       }
     },
     [sendMessage, attachedFiles, useWidgetMode, openAiModel],
@@ -143,6 +148,27 @@ export function AikitChatPanel({ chatId }: { chatId: string }) {
     setSystemPrompt(chat?.system_prompt ?? "");
     setDraftOpenAiModel(openAiModel ?? "");
     setSettingsOpen(true);
+  };
+
+  const retryWidget = async () => {
+    if (!widgetFailure || sendMessage.isPending) return;
+    const {userMessage} = widgetFailure;
+    try {
+      await sendMessage.mutateAsync({
+        content: userMessage.content,
+        attachments: userMessage.attachments,
+        useWidgetMode: true,
+        openAiModel,
+        retryMessage: userMessage,
+      });
+      setWidgetFailure(null);
+      setAttachedFiles(current => {
+        const used = userMessage.attachments ?? [];
+        return current.length === used.length && current.every((file, index) => file.url === used[index]?.url) ? [] : current;
+      });
+    } catch (error) {
+      if (error instanceof WidgetGenerationRetry) setWidgetFailure(error);
+    }
   };
 
   const footerTools = (
@@ -318,7 +344,15 @@ export function AikitChatPanel({ chatId }: { chatId: string }) {
                 }
               : { isOpen: false },
           footerProps: {
-            bottomContent: footerTools,
+            bottomContent: <>
+              {widgetFailure && <div role="alert">
+                <Text variant="body-2">{widgetFailure.message}</Text>{' '}
+                <Button size="m" view="flat" disabled={sendMessage.isPending} onClick={() => void retryWidget()}>
+                  {t('chatView.retryWidget')}
+                </Button>
+              </div>}
+              {footerTools}
+            </>,
           },
           bodyProps: {
             placeholder: t('chatView.messagePlaceholder'),

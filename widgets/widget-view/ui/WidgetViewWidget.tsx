@@ -46,7 +46,7 @@ export function WidgetViewWidget({ widgetId }: WidgetViewWidgetProps) {
         setWidget(data);
         setCurrentUserId(auth.session?.user?.id ?? null);
 
-        const granted = ((grant as WidgetGrant | null)?.permissions || []) as WidgetPermission[];
+        const granted = data.permissions.filter(permission => (grant as WidgetGrant | null)?.permissions.includes(permission));
         const missing = data.permissions.filter((permission) => !granted.includes(permission));
         if (missing.length > 0) {
           setNeedsConsent(true);

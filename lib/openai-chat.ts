@@ -120,7 +120,7 @@ async function readOpenAiAccessCode(response: Response): Promise<string> {
 }
 
 export async function createPersonalOpenAiCompletion(key: string, messages: DeepSeekMessage[], requestSignal: AbortSignal, selectedModel: string, maxCompletionTokens = 4096):
-  Promise<{text: string; usage?: DeepSeekUsage; model: string}> {
+  Promise<{text: string; usage?: DeepSeekUsage; model: string; finishReason?: string}> {
   const model = selectedModel;
   try {
     const response = await fetch('https://api.openai.com/v1/chat/completions', {
@@ -144,7 +144,7 @@ export async function createPersonalOpenAiCompletion(key: string, messages: Deep
     const text = result?.choices?.[0]?.message?.content;
     if (typeof text !== 'string' || !text.trim()) throw new OpenAiChatError('openaiEmptyResponse', 502);
     const usage = result.usage;
-    return {text, model, usage: usage ? {
+    return {text, model, finishReason: result?.choices?.[0]?.finish_reason, usage: usage ? {
       inputTextTokens: Number(usage.prompt_tokens) || 0,
       completionTokens: Number(usage.completion_tokens) || 0,
       totalTokens: Number(usage.total_tokens) || 0,
