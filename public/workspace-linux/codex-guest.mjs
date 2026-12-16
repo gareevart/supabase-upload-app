@@ -87,8 +87,17 @@ trap cleanup EXIT
 # Check the signed-in profile before downloading anything or starting a model.
 printf '{"method":"GET","path":"/status"}\n' | /usr/bin/kwbox vsock connect 18737 > "$tmp/status" || true
 if ! grep -q '^{"status":200,' "$tmp/status"; then
-  echo 'Codex needs a signed-in Workspace and an OpenAI key imported under Profile → API Keys.' >&2
-  sed -n '2p' "$tmp/status" >&2
+  status_body=$(sed -n '2p' "$tmp/status")
+  if [ -n "$status_body" ]; then
+    printf '%s\n' "$status_body" >&2
+  else
+    echo 'Codex could not check your Workspace session. Sign in and reload Workspace.' >&2
+  fi
+  exit 1
+fi
+model=$(sed -nE '2s/^\{"model":"([a-z0-9-]{1,64})"\}$/\1/p' "$tmp/status")
+if [ -z "$model" ]; then
+  echo 'Workspace did not return a Codex model. Reload Workspace and try again.' >&2
   exit 1
 fi
 if [ ! -x "$dest/bin/codex" ]; then
@@ -136,7 +145,7 @@ fi
 prepared=1
 cd /workspace
 "$dest/bin/codex" --sandbox workspace-write --ask-for-approval on-request \
-  -c 'model="gpt-5-mini"' -c 'model_provider="workspace"' -c 'web_search="disabled"' \
+  -c "model=\"$model\"" -c 'model_provider="workspace"' -c 'web_search="disabled"' \
   -c check_for_update_on_startup=false \
   -c 'model_providers.workspace.name="Workspace"' -c 'model_providers.workspace.wire_api="responses"' \
   -c 'model_providers.workspace.supports_websockets=false' \

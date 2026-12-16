@@ -26,11 +26,34 @@ function withinBurst(user: string, now = Date.now()): boolean {
   return true;
 }
 
+// Check the configured model without generating tokens. The guest uses this
+// exact ID; it must not substitute a more expensive model or a site key.
+async function workspaceCodexStatus(key: string, requestSignal: AbortSignal) {
+  try {
+    const check = await fetch('https://api.openai.com/v1/models/' + WORKSPACE_CODEX_MODEL, {
+      redirect: 'error', cache: 'no-store', headers: {Authorization: 'Bearer ' + key},
+      signal: AbortSignal.any([requestSignal, AbortSignal.timeout(8_000)]),
+    });
+    void check.body?.cancel().catch(() => {});
+    if (check.ok) return NextResponse.json({model: WORKSPACE_CODEX_MODEL}, {headers});
+    if (check.status === 401) return error(403, 'invalid_key', 'OpenAI rejected the API key in your profile.');
+    if ([403, 404].includes(check.status)) return error(403, 'model_access', 'Your OpenAI key cannot check access to GPT-6 Luna. Check the project model and Models API permissions.');
+    if (check.status === 429) return error(429, 'model_quota', 'Your OpenAI project hit its quota or rate limit.');
+  } catch { /* Return a sanitized diagnostic below. */ }
+  return error(502, 'model_unavailable', 'Could not check access to GPT-6 Luna. Try again.');
+}
+
 export function workspaceCodexRoute(kind: 'status' | 'responses') {
   const authenticated = withApiAuth(async (request, user) => {
     let payload: ReturnType<typeof workspaceCodexPayload> = null;
     if (kind === 'responses') {
-      try { payload = workspaceCodexPayload(await readCodexRequest(request)); } catch { /* reject below */ }
+      try {
+        const body = await readCodexRequest(request);
+        if (body && typeof body === 'object' && 'model' in body && body.model === 'gpt-5-mini') {
+          return error(400, 'workspace_refresh_required', 'GPT-5 mini was retired. Reload Workspace and run codex again.');
+        }
+        payload = workspaceCodexPayload(body);
+      } catch { /* reject below */ }
       if (!payload) return error(400, 'unsupported_request', 'Only bounded, streaming Codex text requests are supported.');
     }
 
@@ -38,7 +61,7 @@ export function workspaceCodexRoute(kind: 'status' | 'responses') {
     try { key = await readPersonalOpenAiKey(user.id); }
     catch { return error(503, 'key_unavailable', 'Could not read the key in your Workspace profile.'); }
     if (!key) return error(403, 'key_required', 'Import your OpenAI API key in Profile → API Keys before running Codex.');
-    if (kind === 'status') return NextResponse.json({model: WORKSPACE_CODEX_MODEL}, {headers});
+    if (kind === 'status') return workspaceCodexStatus(key, request.signal);
     if (!withinBurst(user.id)) return error(429, 'workspace_rate_limit', 'Too many Codex requests. Try again in a minute.');
 
     try {

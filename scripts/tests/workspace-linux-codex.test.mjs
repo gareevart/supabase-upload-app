@@ -1,5 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import {spawnSync} from 'node:child_process';
+import {mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {codexGuestLauncher, codexVersion} from '../../public/workspace-linux/codex-guest.mjs';
 import {MemoryFs} from 'unkernel';
 import {codexSandboxRoots, projectSnapshot} from '../../public/workspace-linux/project-fs.mjs';
 import {relayCodexConnection} from '../../public/workspace-linux/codex-bridge.mjs';
@@ -49,4 +54,38 @@ test('the relay forwards only fixed same-origin endpoints and passes event strea
   let forwarded = false;
   await relayCodexConnection(outside.socket, 'https://workspace.fixture', () => {forwarded = true;});
   assert(!forwarded);
+});
+
+test('Codex launcher uses the relay model and rejects missing or unsafe model IDs before starting', () => {
+  const root = mkdtempSync(join(tmpdir(), 'codex-launcher-'));
+  try {
+    const bin = join(root, '.local', 'share', 'gareev-workspace-codex', codexVersion, 'bin');
+    mkdirSync(bin, {recursive: true});
+    writeFileSync(join(bin, 'codex'), '#!/bin/bash\nprintf "%s\\n" "$@" > "$HOME/args"\n', {mode: 0o700});
+    writeFileSync(join(root, 'kwbox'), '#!/bin/bash\nread -r msg\n' +
+      'if [[ $msg == *\'"/status"\'* ]]; then printf \'%s\\n\' \'{"status":200,"type":"application/json"}\' "$STATUS_BODY"; ' +
+      'else printf \'%s\\n\' \'{"status":200,"type":"application/json"}\' \'{}\'; fi\n', {mode: 0o700});
+    writeFileSync(join(root, 'bridge'), '#!/bin/bash\nprintf "12345" > "$1"\n', {mode: 0o700});
+    const launcher = codexGuestLauncher
+      .replaceAll('/usr/bin/kwbox', '"' + join(root, 'kwbox') + '"')
+      .replace('/usr/local/bin/node /run/gareev-workspace-codex-bridge.cjs', 'bash "' + join(root, 'bridge') + '"')
+      .replace('if [ ! -x /usr/local/bin/node ]; then', 'if false; then')
+      .replace('cd /workspace', 'cd "$HOME"');
+    const run = STATUS_BODY => spawnSync('bash', ['-c', launcher], {
+      env: {...process.env, HOME: root, STATUS_BODY}, encoding: 'utf8', timeout: 5000,
+    });
+    for (const invalid of ['{}', '{"model":"$(echo injected)"}']) {
+      const failed = run(invalid);
+      assert.equal(failed.status, 1, failed.stderr);
+      assert.match(failed.stderr, /did not return a Codex model/);
+    }
+    const result = run('{"model":"gpt-6-luna"}');
+    assert.equal(result.status, 0, result.stderr);
+    const args = readFileSync(join(root, 'args'), 'utf8').trim().split('\n');
+    assert(args.includes('model="gpt-6-luna"'));
+    assert(args.includes('model_providers.workspace.base_url="http://127.0.0.1:12345/v1"'));
+    assert(args.includes('workspace-write'));
+  } finally {
+    rmSync(root, {recursive: true, force: true});
+  }
 });
