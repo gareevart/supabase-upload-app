@@ -52,7 +52,7 @@ export function AikitChatPanel({ chatId }: { chatId: string }) {
   const {model: savedOpenAiModel, loaded: openAiModelLoaded, saveModel: saveOpenAiModel} = useOpenAiChatModel(user?.id, chatId, personalOpenAi?.model);
   const openAiModel = savedOpenAiModel && catalog?.models.includes(savedOpenAiModel)
     ? savedOpenAiModel : catalog?.defaultModel ?? undefined;
-  const usingOpenAi = !!personalOpenAi && !useWidgetMode;
+  const usingOpenAi = !!personalOpenAi;
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const deleteDialogTitleId = useId();

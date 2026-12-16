@@ -121,7 +121,8 @@ export async function POST(request: Request) {
     let actualModel = chatModel;
     try {
       const payload = toDeepSeekMessages(messages);
-      const personalKey = effectiveWidgetMode ? null : await readPersonalOpenAiKey(user.id);
+      // The widget toggle changes the instructions, not the provider.
+      const personalKey = await readPersonalOpenAiKey(user.id);
       let chosenModel: string | null = null;
       if (personalKey) {
         if (isSelectableOpenAiChatModel(openAiModel)) chosenModel = openAiModel;
@@ -135,7 +136,8 @@ export async function POST(request: Request) {
         if (!chosenModel) throw new OpenAiChatError('openaiModelSelectionRequired', 422);
       }
       const completion = personalKey && chosenModel
-        ? await createPersonalOpenAiCompletion(personalKey, payload, request.signal, chosenModel)
+        ? await createPersonalOpenAiCompletion(personalKey, payload, request.signal, chosenModel,
+          effectiveWidgetMode ? 16384 : 4096)
         : await createDeepSeekCompletion({
           model: chatModel,
           messages: payload,

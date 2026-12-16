@@ -2,6 +2,8 @@
 import {createClient} from '@supabase/supabase-js';
 import {encryptOpenAiKey, openAiKeyConfig} from '@/lib/openai-key-encryption';
 import {POST} from '../route';
+import {WIDGET_GENERATION_REMINDER, WIDGET_GENERATION_SYSTEM_PROMPT} from '@/lib/widgetPrompt';
+import {parseMessageSegments} from '@/features/widget-runtime/lib/parseWidgetBlock';
 
 jest.mock('@supabase/supabase-js', () => ({createClient: jest.fn()}));
 
@@ -64,7 +66,7 @@ it('uses only the signed-in user key and the server-configured OpenAI model for 
   const [url, options] = network.mock.calls[1];
   expect(url).toBe('https://api.openai.com/v1/chat/completions');
   expect(options).toMatchObject({redirect:'error', headers:{Authorization:'Bearer ' + secretA}});
-  expect(JSON.parse(options.body)).toMatchObject({model:'gpt-6-luna', store:false});
+  expect(JSON.parse(options.body)).toMatchObject({model:'gpt-6-luna', store:false, max_completion_tokens:4096});
   expect(options.body).not.toContain(secretB);
 });
 
@@ -78,20 +80,59 @@ it('uses the selected OpenAI model and rejects unsupported models before sending
   expect(network).toHaveBeenCalledTimes(1);
 });
 
-it('uses DeepSeek for a user without a personal key and keeps widgets on the existing path', async () => {
-  const response = await call('no-key');
+it.each([false, true])('uses DeepSeek without a personal key, widget mode %s', async (widgetMode) => {
+  const response = await call('no-key', {widgetMode});
   expect((await response.json()).metadata.provider).toBe('deepseek');
-  await call('alice', {widgetMode:true, openAiModel:'gpt-4.1-mini'});
-  expect(eq).toHaveBeenCalledTimes(1);
-  for (const [url, options] of network.mock.calls) {
-    expect(url).toBe('https://api.deepseek.com/chat/completions');
-    expect(options.headers.Authorization).toBe('Bearer deepseek-test-key');
-  }
+  expect(eq).toHaveBeenCalledWith('user_id', 'no-key');
+  expect(network).toHaveBeenCalledTimes(1);
+  const [url, options] = network.mock.calls[0];
+  expect(url).toBe('https://api.deepseek.com/chat/completions');
+  expect(options.headers.Authorization).toBe('Bearer deepseek-test-key');
+  expect(JSON.parse(options.body).max_tokens).toBe(widgetMode ? 16384 : 4096);
 });
 
-it('does not silently switch providers or expose upstream errors when the user key is rejected', async () => {
+it.each([
+  {widgetMode: true},
+  {prompt: 'Сделай виджет счётчика'},
+  {messageContext: [{role:'user', text:'Create a counter widget'}]},
+])('preserves the selected OpenAI model and widget format for %j', async (requestFields) => {
+  const fixture = [
+    'A counter.',
+    '```widget',
+    '<!--widget-manifest {"title":"Counter","permissions":[]}-->',
+    '<!DOCTYPE html><html><body>0</body></html>',
+    '```',
+  ].join('\n');
+  network.mockResolvedValue(Response.json({choices: [{message: {content:fixture}}]}));
+  const response = await call('alice', {...requestFields, openAiModel:'gpt-4.1-mini'});
+  expect(response.status).toBe(200);
+  const data = await response.json();
+  expect(data.metadata).toEqual({provider:'openai', model:'gpt-4.1-mini'});
+  expect(eq).toHaveBeenCalledWith('user_id', 'alice');
+  expect(network).toHaveBeenCalledTimes(1);
+  const [url, options] = network.mock.calls[0];
+  expect(url).toBe('https://api.openai.com/v1/chat/completions');
+  expect(options.headers.Authorization).toBe('Bearer ' + secretA);
+  const payload = JSON.parse(options.body);
+  expect(payload).toMatchObject({model:'gpt-4.1-mini', store:false, max_completion_tokens:16384});
+  expect(payload.messages[0]).toEqual({role:'system', content:WIDGET_GENERATION_SYSTEM_PROMPT.trim()});
+  expect(payload.messages.at(-1)).toEqual({role:'system', content:WIDGET_GENERATION_REMINDER});
+  expect(parseMessageSegments(data.text)).toContainEqual({type:'widget', widget:{
+    html: expect.stringContaining('<!DOCTYPE html>'), manifest:{title:'Counter', permissions:[]},
+  }});
+});
+
+it('uses the existing OpenAI catalog default when widget mode has no selected model', async () => {
+  const response = await call('alice', {widgetMode:true});
+  expect((await response.json()).metadata).toEqual({provider:'openai', model:'gpt-6-luna'});
+  expect(network.mock.calls.map(([url]) => url)).toEqual([
+    'https://api.openai.com/v1/models', 'https://api.openai.com/v1/chat/completions',
+  ]);
+});
+
+it.each([false, true])('does not silently switch providers with a rejected key, widget mode %s', async (widgetMode) => {
   network.mockResolvedValue(Response.json({error:secretA}, {status:401}));
-  const response = await call('alice', {openAiModel: 'gpt-6-luna'});
+  const response = await call('alice', {openAiModel: 'gpt-6-luna', widgetMode});
   expect(response.status).toBe(422);
   expect(await response.json()).toEqual({errorCode:'openaiInvalidKey'});
   expect(network).toHaveBeenCalledTimes(1);
