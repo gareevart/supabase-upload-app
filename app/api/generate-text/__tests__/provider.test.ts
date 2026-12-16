@@ -122,3 +122,25 @@ it('never reads a provider key for an unauthenticated request', async () => {
   expect(eq).not.toHaveBeenCalled();
   expect(network).not.toHaveBeenCalled();
 });
+
+it.each([
+  [403, 'insufficient_permissions', 'insufficient_permissions'],
+  [404, 'model_not_found', 'model_not_found'],
+  [403, secretA, 'unknown'],
+  [403, 'ip_not_authorized', 'unknown'],
+])('logs only a safe OpenAI access reason for status %s', async (status, code, expected) => {
+  const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+  try {
+    network.mockResolvedValue(Response.json({error: {
+      code, message: code === 'ip_not_authorized' ? secretA.repeat(1024) : secretA,
+    }}, {status}));
+    const response = await call('alice', {openAiModel: 'gpt-4.1-mini'});
+    expect(response.status).toBe(422);
+    expect(await response.json()).toEqual({errorCode: 'openaiModelAccess'});
+    expect(warn).toHaveBeenCalledWith('[openai-chat:access]', {status, providerCode: expected});
+    expect(JSON.stringify(warn.mock.calls)).not.toContain(secretA);
+    expect(network).toHaveBeenCalledTimes(1);
+  } finally {
+    warn.mockRestore();
+  }
+});
