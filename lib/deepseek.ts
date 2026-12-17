@@ -36,7 +36,7 @@ export async function createDeepSeekCompletion(input: {
   messages: DeepSeekMessage[];
   maxTokens: number;
   temperature: number;
-}): Promise<{ text: string; usage?: DeepSeekUsage }> {
+}): Promise<{ text: string; usage?: DeepSeekUsage; finishReason?: string }> {
   const apiKey = process.env.DEEPSEEK_API_KEY;
   if (!apiKey) {
     throw new DeepSeekError('DeepSeek API key is not configured', 503);
@@ -76,6 +76,7 @@ export async function createDeepSeekCompletion(input: {
   const usage = result?.usage;
   return {
     text,
+    finishReason: result?.choices?.[0]?.finish_reason,
     usage: usage
       ? {
           inputTextTokens: Number(usage.prompt_tokens) || 0,

@@ -7,6 +7,9 @@ import {parseMessageSegments} from '@/features/widget-runtime/lib/parseWidgetBlo
 
 jest.mock('@supabase/supabase-js', () => ({createClient: jest.fn()}));
 
+const widgetContent = ['```widget', '<!--widget-manifest {"title":"Counter","permissions":[]}-->',
+  '<!DOCTYPE html><html><body>0</body></html>', '```'].join('\n');
+
 const secretA = 'sk-proj-credential-alice-only';
 const secretB = 'sk-proj-credential-bob-only';
 const select = jest.fn(), eq = jest.fn(), from = jest.fn();
@@ -81,6 +84,7 @@ it('uses the selected OpenAI model and rejects unsupported models before sending
 });
 
 it.each([false, true])('uses DeepSeek without a personal key, widget mode %s', async (widgetMode) => {
+  if (widgetMode) network.mockResolvedValue(Response.json({choices:[{message:{content:widgetContent},finish_reason:'stop'}]}));
   const response = await call('no-key', {widgetMode});
   expect((await response.json()).metadata.provider).toBe('deepseek');
   expect(eq).toHaveBeenCalledWith('user_id', 'no-key');
@@ -123,6 +127,8 @@ it.each([
 });
 
 it('uses the existing OpenAI catalog default when widget mode has no selected model', async () => {
+  network.mockResolvedValueOnce(Response.json({data:[{id:'gpt-6-luna'}]}));
+  network.mockResolvedValueOnce(Response.json({choices:[{message:{content:widgetContent},finish_reason:'stop'}]}));
   const response = await call('alice', {widgetMode:true});
   expect((await response.json()).metadata).toEqual({provider:'openai', model:'gpt-6-luna'});
   expect(network.mock.calls.map(([url]) => url)).toEqual([
@@ -201,4 +207,40 @@ it('lists models instead of calling a retired explicit selection from an old tab
   const response = await call('alice', {openAiModel:'gpt-5-mini'});
   expect((await response.json()).metadata.model).toBe('gpt-6-luna');
   expect(JSON.parse(network.mock.calls[1][1].body).model).toBe('gpt-6-luna');
+});
+
+it.each([
+  ['openai','alice','length','widgetIncomplete'],
+  ['deepseek','no-key','length','widgetIncomplete'],
+  ['openai','alice','stop','widgetInvalidOutput'],
+  ['deepseek','no-key','stop','widgetInvalidOutput'],
+])('rejects incomplete or non-widget %s output', async (provider, owner, finish_reason, errorCode) => {
+  const warn = jest.spyOn(console,'warn').mockImplementation(() => {});
+  try {
+    network.mockResolvedValue(Response.json({choices:[{message:{content:'plain incomplete response'},finish_reason}]}));
+    const response = await call(owner,{widgetMode:true,openAiModel:'gpt-6-luna'});
+    expect(response.status).toBe(422);
+    expect(await response.json()).toEqual({errorCode});
+    expect(warn).toHaveBeenCalledWith('[widget-generation]', {code:errorCode, provider});
+  } finally { warn.mockRestore(); }
+});
+
+it('wraps complete plain HTML as a widget only in widget mode', async () => {
+  const content = ['```html','<!DOCTYPE html><html><body>0</body></html>','```'].join('\n');
+  network.mockImplementation(async () => Response.json({choices:[{message:{content},finish_reason:'stop'}]}));
+  const options = {openAiModel:'gpt-6-luna'};
+  const plain = await (await call('alice', options)).json();
+  const widget = await (await call('alice', {...options,widgetMode:true})).json();
+  expect(parseMessageSegments(plain.text).map(s => s.type)).toEqual(['text']);
+  expect(parseMessageSegments(widget.text).map(s => s.type)).toEqual(['widget']);
+});
+
+it('does not let widget text in history hijack a title request', async () => {
+  const response = await call('alice', {intent:'title',openAiModel:'gpt-6-luna',systemPrompt:'Title only',
+    messageContext:[{role:'user',text:'Сделай виджет счётчика'}]});
+  expect(response.status).toBe(200);
+  expect(JSON.parse(network.mock.calls[0][1].body)).toMatchObject({
+    messages:[{role:'system',content:'Title only'},{role:'user',content:'Сделай виджет счётчика'}],
+    max_completion_tokens:4096,
+  });
 });

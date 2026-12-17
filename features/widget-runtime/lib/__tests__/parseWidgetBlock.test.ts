@@ -1,5 +1,7 @@
+/** @jest-environment node */
 import {
   hasWidgetBlock,
+  normalizeGeneratedWidget,
   parseMessageSegments,
   parseWidgetManifest,
 } from '../parseWidgetBlock';
@@ -99,4 +101,14 @@ describe('hasWidgetBlock', () => {
     expect(hasWidgetBlock(MESSAGE)).toBe(true);
     expect(hasWidgetBlock('обычный текст ```js\ncode\n```')).toBe(false);
   });
+});
+
+describe('normalizeGeneratedWidget', () => {
+  it('normalizes a raw complete HTML document and preserves explanatory text around a fenced answer', () => {
+    expect(hasWidgetBlock(normalizeGeneratedWidget(WIDGET_HTML)!)).toBe(true);
+    expect(normalizeGeneratedWidget(MESSAGE)).toBe(MESSAGE);
+  });
+  it.each(['```widget\n<div>partial</div>', '<html><body>partial</body>', MESSAGE + '\n' + MESSAGE])(
+    'rejects missing structure or multiple widgets', output => expect(normalizeGeneratedWidget(output)).toBeNull()
+  );
 });

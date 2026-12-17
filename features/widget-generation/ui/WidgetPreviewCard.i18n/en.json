@@ -6,5 +6,7 @@
   "widgetPreview.savedPrivate": "Widget saved to your collection",
   "widgetPreview.savedPublic": "Widget published",
   "widgetPreview.saveError": "Failed to save widget",
-  "widgetPreview.open": "Open"
+  "widgetPreview.open": "Open",
+  "widgetPreview.previewNoAccess": "This preview cannot access account data. You can grant access after saving.",
+  "widgetPreview.savedNotEnabled": "The widget was saved but not added to the panel. You can still open it from your widgets."
 }

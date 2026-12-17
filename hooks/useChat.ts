@@ -4,6 +4,7 @@ import { supabase } from "@/lib/client-supabase";
 import { OpenAiChatClientError, useChatCompletion } from "@/hooks/useChatCompletion";
 import { useToast } from "@/hooks/use-toast";
 import { useState } from "react";
+import { parseMessageSegments } from "@/features/widget-runtime/lib/parseWidgetBlock";
 
 export interface FileAttachment {
   name: string;
@@ -32,6 +33,13 @@ export interface Message {
     };
   };
   created_at?: string;
+}
+
+export class WidgetGenerationRetry extends Error {
+  constructor(message: string, readonly userMessage: Message) {
+    super(message);
+    this.name = 'WidgetGenerationRetry';
+  }
 }
 
 export interface ChatSession {
@@ -145,11 +153,13 @@ export const useChat = (chatId: string) => {
       attachments,
       useWidgetMode,
       openAiModel,
+      retryMessage,
     }: {
       content: string;
       attachments?: FileAttachment[];
       useWidgetMode?: boolean;
       openAiModel?: string;
+      retryMessage?: Message;
     }) => {
       setIsMessageSending(true);
       try {
@@ -295,17 +305,19 @@ export const useChat = (chatId: string) => {
           attachments: attachments || [],
         };
 
-        const { data: savedMessage, error: userMessageError } = await supabase
-          .from("chat_messages")
-          .insert([userMessage])
-          .select()
-          .single();
-
-        if (userMessageError) throw userMessageError;
+        let savedMessage = retryMessage?.id && retryMessage.chat_id === chatId && retryMessage.role === 'user'
+          ? retryMessage : null;
+        if (!savedMessage) {
+          const {data, error: userMessageError} = await supabase
+            .from("chat_messages").insert([userMessage]).select().single();
+          if (userMessageError) throw userMessageError;
+          savedMessage = {...userMessage, id: data.id, created_at: data.created_at};
+        }
 
         // Get the message history for context - limit to last 10 messages for token efficiency
         // For previous messages with attachments, we need to reconstruct enriched content
-        const messageHistory = messages
+        const retryIndex = retryMessage ? messages.findIndex(message => message.id === savedMessage.id) : -1;
+        const messageHistory = (retryIndex < 0 ? messages : messages.slice(0, retryIndex))
           .slice(-10)
           .map(msg => {
             // If message has attachments, add their info to context for AI
@@ -350,6 +362,9 @@ export const useChat = (chatId: string) => {
         );
 
         if (error) {
+          if (errorCode === 'widgetIncomplete' || errorCode === 'widgetInvalidOutput') {
+            throw new WidgetGenerationRetry(error, savedMessage);
+          }
           if (errorCode) throw new OpenAiChatClientError(errorCode, error);
           throw new Error(error);
         }
@@ -379,7 +394,7 @@ export const useChat = (chatId: string) => {
         const { error: updateError } = await supabase
           .rpc('increment_chat_tokens', { chat_id: chatId, amount: newTokens }) as { error: { message: string } | null };
 
-        if (updateError) throw updateError;
+        if (updateError) console.warn('Could not update chat token count');
 
         // If the chat title is "Новый чат", generate a new title based on the conversation
         if (chat?.title === "Новый чат" && messages.length <= 1) {
@@ -388,7 +403,10 @@ export const useChat = (chatId: string) => {
             text: msg.content
           }));
 
-          const newTitle = await generateChatTitle(allMessages, openAiModel);
+          const widget = parseMessageSegments(text).find(segment => segment.type === 'widget');
+          const newTitle = widget?.type === 'widget'
+            ? (widget.widget.manifest.title === 'Widget' ? content.trim() : widget.widget.manifest.title).slice(0, 100)
+            : await generateChatTitle(allMessages, openAiModel);
 
           if (newTitle && newTitle !== "Новый чат") {
             updateChatTitle.mutate(newTitle);
@@ -406,9 +424,10 @@ export const useChat = (chatId: string) => {
       queryClient.invalidateQueries({ queryKey: ["chats"] });
     },
     onError: (error) => {
+      // The user message may already exist even if generation failed.
+      queryClient.invalidateQueries({queryKey: ["messages", chatId]});
+      if (error instanceof WidgetGenerationRetry) return;
       if (!(error instanceof OpenAiChatClientError)) console.error("Error sending message:", error);
-      // The user message is stored before the provider request, even when it fails.
-      if (error instanceof OpenAiChatClientError) queryClient.invalidateQueries({queryKey: ["messages", chatId]});
       toast({
         title: "Ошибка",
         description: error instanceof OpenAiChatClientError ? error.message : "Не удалось отправить сообщение",

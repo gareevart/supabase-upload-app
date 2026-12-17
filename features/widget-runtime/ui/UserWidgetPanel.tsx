@@ -45,7 +45,7 @@ export function UserWidgetPanel({
       try {
         const { grant } = await WidgetApi.getWidget(widget.id);
         if (cancelled) return;
-        const granted = (grant?.permissions || []) as WidgetPermission[];
+        const granted = widget.permissions.filter(permission => grant?.permissions.includes(permission));
         const missing = widget.permissions.filter((permission) => !granted.includes(permission));
         if (missing.length > 0) {
           setNeedsConsent(true);

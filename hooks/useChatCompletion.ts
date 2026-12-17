@@ -11,6 +11,7 @@ export class OpenAiChatClientError extends Error {
   }
 }
 
+export type WidgetGenerationErrorCode = 'widgetIncomplete' | 'widgetInvalidOutput';
 export interface ChatCompletionResponse {
   text: string;
   usage?: {
@@ -28,7 +29,7 @@ export interface ChatCompletionResponse {
     }[];
   };
   error?: string;
-  errorCode?: OpenAiChatErrorCode;
+  errorCode?: OpenAiChatErrorCode | WidgetGenerationErrorCode;
 }
 
 export interface MessageContext {
@@ -50,7 +51,8 @@ export const useChatCompletion = () => {
     systemPrompt?: string,
     messageContext?: MessageContext[],
     widgetMode?: boolean,
-    openAiModel?: string
+    openAiModel?: string,
+    intent?: 'title'
   ): Promise<ChatCompletionResponse> => {
     setIsGenerating(true);
     setError(null);
@@ -75,11 +77,15 @@ export const useChatCompletion = () => {
           model: selectedModel,
           openAiModel,
           widgetMode: Boolean(widgetMode),
+          intent,
         })
       });
 
       if (!response.ok) {
         const errorData = await response.json().catch(() => ({}));
+        if (errorData.errorCode === 'widgetIncomplete' || errorData.errorCode === 'widgetInvalidOutput') {
+          return {text: '', error: t('chatView.' + errorData.errorCode), errorCode: errorData.errorCode};
+        }
         if (isOpenAiChatErrorCode(errorData.errorCode)) {
           throw new OpenAiChatClientError(errorData.errorCode, t('chatView.' + errorData.errorCode));
         }
@@ -122,9 +128,11 @@ export const useChatCompletion = () => {
       const { text } = await generateText(
         "Сгенерируй короткий и информативный заголовок для чата на основе этих сообщений.",
         "Ты эксперт по классификации и маркировке текстов. Твоя задача - создать краткий и точный заголовок до 5 слов для диалога на основе его содержания. Не используй кавычки в заголовке.",
-        messages.slice(0, 3), // Используем первые 3 сообщения для контекста
+        messages.filter(message => message.role === 'user').slice(0, 3)
+          .map(message => ({...message, text: message.text.slice(0, 300)})),
         false,
-        openAiModel
+        openAiModel,
+        'title'
       );
 
       return text.trim().replace(/^["']|["']$/g, ''); // Удаляем кавычки в начале и конце, если они есть

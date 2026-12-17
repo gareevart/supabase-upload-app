@@ -58,7 +58,7 @@ export class WidgetApi {
     return this.request(`/${id}`);
   }
 
-  static async createWidget(widget: NewWidget): Promise<{ data: UserWidget }> {
+  static async createWidget(widget: NewWidget): Promise<{ data: UserWidget; warning?: 'widgetNotEnabled' }> {
     return this.request('', {
       method: 'POST',
       body: JSON.stringify(widget),
