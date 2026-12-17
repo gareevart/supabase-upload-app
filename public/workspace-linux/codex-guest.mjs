@@ -100,6 +100,52 @@ if [ -z "$model" ]; then
   echo 'Workspace did not return a Codex model. Reload Workspace and try again.' >&2
   exit 1
 fi
+# Luna's bundled profile requires Code Mode, which this narrow relay does
+# not support. Use the same API model with Codex's direct local tools.
+(
+  umask 077
+  cat > "$tmp/models.json" <<EOF
+{
+  "models": [
+    {
+      "slug": "$model",
+      "display_name": "GPT-6 Luna",
+      "default_reasoning_level": "low",
+      "supported_reasoning_levels": [
+        {
+          "effort": "low",
+          "description": "Light reasoning"
+        },
+        {
+          "effort": "medium",
+          "description": "Balanced reasoning"
+        }
+      ],
+      "shell_type": "unified_exec",
+      "visibility": "list",
+      "supported_in_api": true,
+      "priority": 0,
+      "support_verbosity": false,
+      "apply_patch_tool_type": "freeform",
+      "truncation_policy": {
+        "mode": "bytes",
+        "limit": 12000
+      },
+      "experimental_supported_tools": [],
+      "input_modalities": [
+        "text"
+      ],
+      "include_apps_usage_instructions": false,
+      "tool_mode": "direct",
+      "use_responses_lite": false,
+      "model_messages": {
+        "instructions_template": "You are a coding assistant in Workspace. Inspect and edit the current project using local tools. Preserve existing user changes and verify your work."
+      }
+    }
+  ]
+}
+EOF
+)
 if [ ! -x "$dest/bin/codex" ]; then
   mkdir -p "$data"
   free=$(df -Pk "$data" | awk 'NR==2 {print $4}')
@@ -146,6 +192,8 @@ prepared=1
 cd /workspace
 "$dest/bin/codex" --sandbox workspace-write --ask-for-approval on-request \
   -c "model=\"$model\"" -c 'model_provider="workspace"' -c 'web_search="disabled"' \
+  -c 'features.incremental_tools=false' -c 'features.incremental_tools_legacy=false' \
+  -c "model_catalog_json=\"$tmp/models.json\"" \
   -c check_for_update_on_startup=false \
   -c 'model_providers.workspace.name="Workspace"' -c 'model_providers.workspace.wire_api="responses"' \
   -c 'model_providers.workspace.supports_websockets=false' \
@@ -156,3 +204,4 @@ cd /workspace
 export const codexShellRc = String.raw`
 codex() { /bin/bash /run/gareev-workspace-codex.sh "$@"; }
 `;
+
