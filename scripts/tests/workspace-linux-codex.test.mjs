@@ -61,7 +61,15 @@ test('Codex launcher uses the relay model and rejects missing or unsafe model ID
   try {
     const bin = join(root, '.local', 'share', 'gareev-workspace-codex', codexVersion, 'bin');
     mkdirSync(bin, {recursive: true});
-    writeFileSync(join(bin, 'codex'), '#!/bin/bash\nprintf "%s\\n" "$@" > "$HOME/args"\n', {mode: 0o700});
+    writeFileSync(join(bin, 'codex'), `#!/bin/bash
+printf '%s\\n' "$@" > "$HOME/args"
+for arg; do
+  if [[ $arg == model_catalog_json=* ]]; then
+    conf=$(printf '%s' "$arg" | sed 's/^model_catalog_json=.//;s/.$//')
+    cp -- "$conf" "$HOME/model-catalog.json"
+  fi
+done
+`, {mode: 0o700});
     writeFileSync(join(root, 'kwbox'), '#!/bin/bash\nread -r msg\n' +
       'if [[ $msg == *\'"/status"\'* ]]; then printf \'%s\\n\' \'{"status":200,"type":"application/json"}\' "$STATUS_BODY"; ' +
       'else printf \'%s\\n\' \'{"status":200,"type":"application/json"}\' \'{}\'; fi\n', {mode: 0o700});
@@ -85,6 +93,15 @@ test('Codex launcher uses the relay model and rejects missing or unsafe model ID
     assert(args.includes('model="gpt-6-luna"'));
     assert(args.includes('model_providers.workspace.base_url="http://127.0.0.1:12345/v1"'));
     assert(args.includes('workspace-write'));
+    assert(args.includes('on-request'));
+    assert(args.includes('features.incremental_tools=false'));
+    assert(args.includes('features.incremental_tools_legacy=false'));
+    const {models} = JSON.parse(readFileSync(join(root, 'model-catalog.json'), 'utf8'));
+    assert.equal(models.length, 1);
+    assert.equal(models[0].slug, 'gpt-6-luna');
+    assert.equal(models[0].tool_mode, 'direct');
+    assert.equal(models[0].use_responses_lite, false);
+    assert.deepEqual(models[0].input_modalities, ['text']);
   } finally {
     rmSync(root, {recursive: true, force: true});
   }
