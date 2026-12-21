@@ -198,12 +198,9 @@ export default function Playground({ linuxPreviewEnabled = true, browserLinuxEna
       if (browserLinuxEnabled && !resumeCloudLinux) {
         // Seed the shared Linux mount only after loading the project.
         setBrowserLinuxMode(true);
-        setMobilePane('terminal');
       }
-      if (resumeCloudLinux) setMobilePane('terminal');
       if (resumePreview) {
         setPreview(active);
-        setMobilePane(active.source === 'html' ? 'preview' : 'terminal');
       } else cache(ACTIVE, null);
     };
     if (accountPersistence) void loadAccountProject(local, controller.signal).then(boot);
@@ -643,7 +640,7 @@ export default function Playground({ linuxPreviewEnabled = true, browserLinuxEna
       />
       <div className={styles.activity}>
         <div className={styles.activityTools}>
-          <SegmentedRadioGroup size="l" aria-label={msg('mobilePanels')}
+          <SegmentedRadioGroup size="m" aria-label={msg('mobilePanels')}
             value={visibleMobilePane === 'terminal' ? 'terminal' : 'files'}
             onUpdate={(value) => setMobilePane(value === 'terminal' ? 'terminal' : 'files')}
             options={[
@@ -661,7 +658,7 @@ export default function Playground({ linuxPreviewEnabled = true, browserLinuxEna
             content={<div className={styles.mobileMenu}>
               {renderBudget(mobileBudgetTitleId)}
             </div>}>
-            <Button className={styles.mobileMore} size="l" view="flat" aria-label={msg('moreOptions')}>
+            <Button className={styles.mobileMore} size="m" view="flat" aria-label={msg('moreOptions')}>
               <Button.Icon><Icon data={Ellipsis} size={18} /></Button.Icon>
             </Button>
           </Popover>
@@ -671,14 +668,14 @@ export default function Playground({ linuxPreviewEnabled = true, browserLinuxEna
           {canViewPreview && visibleMobilePane !== 'preview' && <MobilePaneButton icon={Eye} label={msg('preview')}
             onClick={() => setMobilePane('preview')} />}
           {preview ? (
-            <Button className={styles.primaryAction} view="outlined" size="l" loading={busy} aria-label={msg('stopPreview')} onClick={() => void stop()}>
+            <Button className={styles.primaryAction} view="outlined" size="m" loading={busy} aria-label={msg('stopPreview')} onClick={() => void stop()}>
               <Button.Icon><Icon data={Square} size={16} /></Button.Icon>
               <span className={styles.desktopActionText}>{msg('stopPreview')}</span>
               <span className={styles.mobileActionText}>{msg('mobileStop')}</span>
             </Button>
           ) : activeFile && visibleMobilePane !== 'terminal' ? (
             <ActionTooltip title={runLabel} hotkey="mod+enter">
-              <Button className={styles.primaryAction} view="action" size="l" aria-label={runLabel} disabled={runDisabled} loading={busy} onClick={() => void run()}>
+              <Button className={styles.primaryAction} view="action" size="m" aria-label={runLabel} disabled={runDisabled} loading={busy} onClick={() => void run()}>
                 <Button.Icon><Icon data={PlayFill} size={16} /></Button.Icon>
                 <span className={styles.desktopActionText}>{msg('run')}</span>
                 <span className={styles.mobileActionText}>{msg('run')}</span>
@@ -931,7 +928,7 @@ function MobilePaneButton({ icon, label, onClick }: {
   label: string;
   onClick: () => void;
 }) {
-  return <Button view="flat" size="l"
+  return <Button view="flat" size="m"
     aria-label={label} title={label} onClick={onClick}>
     <Button.Icon><Icon data={icon} size={18} /></Button.Icon>
   </Button>;

@@ -9,7 +9,7 @@
   "playground.projects": "Проекты",
   "playground.title": "Workspace",
   "playground.cardDescription": "Облачная IDE с терминалом и предпросмотром.",
-  "playground.sharedRuntime": "Общее время запуска Workspace",
+  "playground.sharedRuntime": "Cloud Runtime",
   "playground.loadingBudget": "Загружаем лимиты…",
   "playground.unavailableBudget": "Лимиты временно недоступны.",
   "playground.window": "{hours} ч на 30 дней",

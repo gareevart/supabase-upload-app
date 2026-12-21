@@ -144,6 +144,7 @@ body.navigation-position-bottom {
     width: auto;
     min-width: 0;
     margin: var(--g-spacing-3);
+    margin-left: 0;
     box-sizing: border-box;
     background-color: var(--g-color-base-background);
     border-radius: var(--g-border-radius-xl);

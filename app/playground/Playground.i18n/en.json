@@ -9,7 +9,7 @@
   "playground.projects": "Projects",
   "playground.title": "Workspace",
   "playground.cardDescription": "Cloud IDE with a terminal and live preview.",
-  "playground.sharedRuntime": "Shared Workspace runtime",
+  "playground.sharedRuntime": "Cloud Runtime",
   "playground.loadingBudget": "Loading budget…",
   "playground.unavailableBudget": "Budget temporarily unavailable.",
   "playground.window": "{hours}h every 30 days",

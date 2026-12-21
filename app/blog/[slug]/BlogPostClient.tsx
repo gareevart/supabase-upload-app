@@ -280,11 +280,9 @@ export default function BlogPostClient({ post }: { post: BlogPost }) {
             {canEditPost ? (
               <DropdownMenu
                 renderSwitcher={(props) => (
-                  <ActionTooltip title={t('blogView.showMore')} openDelay={150}>
-                    <Button {...props} view="flat" size="m" aria-label={t('blogView.showMore')}>
-                      <Icon data={Ellipsis} size={16} />
-                    </Button>
-                  </ActionTooltip>
+                  <Button {...props} view="flat" size="m" aria-label={t('blogView.showMore')}>
+                    <Icon data={Ellipsis} size={16} />
+                  </Button>
                 )}
                 items={[
                   {

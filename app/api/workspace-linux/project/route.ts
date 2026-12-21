@@ -3,6 +3,7 @@ import {NextResponse, type NextRequest} from 'next/server';
 import {withApiAuth} from '@/app/auth/withApiAuth';
 import {validRunId} from '@/lib/playground/input';
 import {MAX_PROJECT_REQUEST, parseProjectBackup} from '@/lib/playground/project-storage';
+import {workspaceProjectEnvironment} from '@/lib/playground/project-environment';
 
 export const runtime = 'nodejs';
 const json = (body: object, status = 200) => NextResponse.json(body, {
@@ -15,8 +16,6 @@ function database() {
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   return url && key ? createClient(url, key, {auth: {persistSession: false, autoRefreshToken: false}}) : null;
 }
-
-const environment = () => process.env.VERCEL_ENV === 'production' ? 'production' : 'preview';
 
 async function readSave(req: Request, limit = MAX_PROJECT_REQUEST) {
   if (req.headers.get('content-type')?.split(';')[0] !== 'application/json' ||
@@ -41,7 +40,7 @@ const load = withApiAuth(async (_req, user) => {
   const db = database();
   if (!db) return failed();
   const {data, error} = await db.from('workspace_project_backups').select('revision, backup')
-    .eq('user_id', user.id).eq('environment', environment()).abortSignal(AbortSignal.timeout(8000)).maybeSingle();
+    .eq('user_id', user.id).eq('environment', workspaceProjectEnvironment()).abortSignal(AbortSignal.timeout(8000)).maybeSingle();
   if (error || (data && (!validRunId(data.revision) || !parseProjectBackup(data.backup)))) return failed();
   return json({owner: user.id, project: data});
 });
@@ -58,7 +57,7 @@ const save = withApiAuth(async (req, user) => {
   const db = database();
   if (!db) return failed();
   const table = db.from('workspace_project_backups');
-  const env = environment();
+  const env = workspaceProjectEnvironment();
   const result = base === null
     ? await table.insert({user_id: user.id, environment: env, revision, backup}).select('revision')
       .abortSignal(AbortSignal.timeout(8000)).maybeSingle()

@@ -5,13 +5,13 @@ import {withApiAuth} from '@/app/auth/withApiAuth';
 import {readBoundedJson, validRunId} from '@/lib/playground/input';
 import {isWorkspacePath} from '@/lib/playground/workspace';
 import {parseProjectBackup} from '@/lib/playground/project-storage';
+import {workspaceProjectEnvironment} from '@/lib/playground/project-environment';
 import {
   collaborationTextFits, decodeUpdate, encodeUpdate, fingerprintOutsideFile, openSharedFile, serializeSharedFile, sharedText,
   type SharedFileState,
 } from '@/lib/playground/collaboration';
 
 export const runtime = 'nodejs';
-const environment = () => process.env.VERCEL_ENV === 'production' ? 'production' : 'preview';
 const json = (body: object, status = 200) => NextResponse.json(body, {
   status, headers: {'Cache-Control': 'private, no-store'},
 });
@@ -36,7 +36,7 @@ const syncFile = withApiAuth(async (req, user) => {
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !key) return problem('Workspace unavailable', 503);
   const db = createClient(url, key, {auth: {persistSession: false, autoRefreshToken: false}});
-  const env = environment();
+  const env = workspaceProjectEnvironment();
   for (let attempt = 0; attempt < 5; attempt++) {
     const {data, error} = await db.from('workspace_project_backups').select('revision, backup, collaboration')
       .eq('user_id', user.id).eq('environment', env).abortSignal(AbortSignal.timeout(6000)).maybeSingle();

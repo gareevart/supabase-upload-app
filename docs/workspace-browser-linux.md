@@ -45,6 +45,15 @@ reopening the session. OS-level installs are stored on the separate Ubuntu
 disk; the Ubuntu disk is separate from the old Alpine disk. Browser-local
 data does not migrate between origins.
 
+## Use production project files locally
+
+Local development uses the separate `preview` project by default. To use the
+same account project as production, add `WORKSPACE_PROJECT_ENV=production` to
+`.env.local` and restart the development server. Edits and deletions in the
+local Workspace then save to the production project too. Remove the setting or
+set it to `preview` and restart to return to the separate local project. This
+override applies only to local development, not hosted preview deployments.
+
 The shell is root **inside the guest** so APT does not need sudo. APT can read
 official Ubuntu ARM64 packages from the fixed Noble mirror; standard package
 signature verification is still enabled. Browser requests use the Preview

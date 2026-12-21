@@ -58,11 +58,11 @@ export default function WorkspaceTree({ paths, folders, selected, collapsed, dis
 
   return <UIKitNormalizedList
     list={list}
-    size="xl"
+    size="s"
     className={styles.files}
     mapItemDataToContentProps={({ path, kind }) => ({
       title: leafName(path),
-      startSlot: <span aria-hidden="true">{kind === 'folder'
+      startSlot: <span className={styles.treeIcon} aria-hidden="true">{kind === 'folder'
         ? <Icon data={collapsed.includes(path) ? Folder : FolderOpen} size={14} />
         : <FileBadge name={path} />}</span>,
     })}

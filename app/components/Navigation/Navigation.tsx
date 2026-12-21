@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import useSWR from 'swr';
 
 import { useRouter, usePathname } from 'next/navigation';
-import { Icon, Button, Popover, Text } from '@gravity-ui/uikit';
+import { ActionTooltip, Icon, Button, Text } from '@gravity-ui/uikit';
 import { House, Circles4Square, Person, Magnifier, BookOpen, Bars, Xmark, Circles3Plus, Calculator, Camera, Gear, ArrowLeft, Star } from '@gravity-ui/icons';
 import { useFavorites } from '@/features/favorites/model/useFavorites';
 import { getFavoriteKindIcon } from '@/entities/favorite/lib/favoriteKindIcon';
@@ -513,16 +513,15 @@ const Navigation: React.FC<NavigationProps> = ({ onSheetWillOpen, onSheetMotionC
             ) : (
               <>
             {mainNavItems.map((item) => (
-              <Popover
+              <ActionTooltip
                 key={item.id}
-                content={item.label}
-                placement={navigationPosition === 'bottom' ? "top" : "left"}
-                hasArrow
+                title={item.label}
+                placement={navigationPosition === 'bottom' ? "top" : "right"}
                 openDelay={50}
                 closeDelay={20}
-                className='profile-popup'
               >
                 <Button
+                  aria-label={item.label}
                   view={activeItem === item.id ? "action" : "flat"}
                   selected={activeItem === item.id}
                   size="xl"
@@ -536,16 +535,15 @@ const Navigation: React.FC<NavigationProps> = ({ onSheetWillOpen, onSheetMotionC
                 >
                   <Icon data={item.icon} size={20} />
                 </Button>
-              </Popover>
+              </ActionTooltip>
             ))}
 
-            <Popover
-              content="Commands (⌘K)"
-              placement={navigationPosition === 'bottom' ? "top" : "left"}
-              hasArrow
+            <ActionTooltip
+              title="Commands"
+              hotkey="mod+k"
+              placement={navigationPosition === 'bottom' ? "top" : "right"}
               openDelay={50}
               closeDelay={20}
-              className='profile-popup'
             >
               <Button
                 view={isCommandMenuOpen ? "action" : "flat"}
@@ -557,16 +555,14 @@ const Navigation: React.FC<NavigationProps> = ({ onSheetWillOpen, onSheetMotionC
               >
                 <Icon data={Magnifier} size={20} />
               </Button>
-            </Popover>
+            </ActionTooltip>
 
             {(isMobileViewport || navigationPosition === 'bottom') && (
-              <Popover
-                content="Menu"
+              <ActionTooltip
+                title="Menu"
                 placement="top"
-                hasArrow
                 openDelay={50}
                 closeDelay={20}
-                className='profile-popup'
               >
                 <Button
                   view={isDrawerOpen ? "action" : "flat"}
@@ -578,24 +574,22 @@ const Navigation: React.FC<NavigationProps> = ({ onSheetWillOpen, onSheetMotionC
                 >
                   <Icon data={isDrawerOpen ? Xmark : Bars} size={20} />
                 </Button>
-              </Popover>
+              </ActionTooltip>
             )}
               </>
             )}
           </div>
           {!editorMenu && !isMobileViewport && navigationPosition !== 'bottom' && (
-            <Popover
-              content="Profile"
-              placement="left"
-              hasArrow
+            <ActionTooltip
+              title="Profile"
+              placement="right"
               openDelay={50}
               closeDelay={20}
-              className='profile-popup'
             >
               <Link href="/auth/profile">
                 <UserAvatar />
               </Link>
-            </Popover>
+            </ActionTooltip>
           )}
         </div>
       </nav>
