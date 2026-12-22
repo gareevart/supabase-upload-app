@@ -1,95 +1,143 @@
-# Infrastructure Design Brief — From Signals to Action
+# Infrastructure Design Brief — от сигнала к действию
 
-December 18, 2026 · December 12–18
+18 декабря 2026 · Обзор за 12–18 декабря
 
-This week, five interface updates show how to move from information to action without losing context. We look at monitoring dashboards, problem lists, contextual actions, agent traces and interactive tools inside chat.
+Когда растёт число ошибок в одном дата-центре, хочется выбрать его один раз и увидеть изменения на всех связанных графиках. Когда падает проверка в pull request — перезапустить её прямо из списка.
 
-## 1. Cloudflare — One dashboard, many ways to investigate
+На этой неделе Cloudflare, Grafana и GitHub выпустили пять обновлений, которые помогают решать такие задачи без лишних переходов между экранами.
 
-**December 16 · Workers Metrics · Available to all Workers**
+## 1. Cloudflare — общие фильтры для дашбордов
 
-A Worker is a small application that runs on Cloudflare. Its rebuilt Metrics tab includes new runtime charts, requests by type and a location health table. Users can filter the built-in request charts together by data center, request result or HTTP status.
+*16 декабря · Workers Metrics · Доступно всем Workers*
 
-Users can also add charts from other datasets, resize and move panels, and save the layout as a reusable account-level view. A saved view works across Workers and can become the default.
+**Что изменилось**
 
-**UI pattern:** Linked filters and reusable dashboard views. Users can focus on a problem in one location without setting the same filter on every chart.
+Cloudflare обновил вкладку Metrics. Добавил графики работы среды выполнения, распределение запросов по типам и таблицу состояния локаций.
 
-**Design tradeoff:** More freedom can make dashboards harder to compare. Show active filters clearly, keep standard views available and explain which charts use a filter. A highlighted location needs a readable reason, not just a different color.
+Встроенные графики запросов теперь можно одновременно фильтровать по дата-центру, результату запроса и HTTP-статусу.
 
-**Reuse:** Add shared filters for data center, deployment version and request status to service monitoring pages. Let teams save investigation layouts without changing the resource itself.
+Можно добавлять графики из других источников данных, менять размер и расположение панелей. Конфигурацию дашборда можно сохранить на уровне аккаунта, использовать для разных Workers и назначить представлением по умолчанию.
 
-[Official release with dashboard screenshots, December 16](https://developers.cloudflare.com/changelog/post/2026-12-16-new-workers-metrics-page/)
+**Что перенять**
 
-## 2. Grafana — Start with the problem, not the resource list
+Добавьте на страницу мониторинга общие фильтры по дата-центрам, версиям деплоя и статусам запросов. Позвольте командам сохранять собственные представления для диагностики, не меняя конфигурацию сервиса.
 
-**December 14 · Database Observability · Public preview**
+**Что учесть**
 
-Grafana adds a Recommendations tab for teams that manage many databases. A database stores application data. The new list shows affected databases or queries, the detected problem, its severity and the value that triggered the finding.
+Чем больше возможностей для настройки дашборда, тем сложнее сравнивать показатели. Показывайте активные фильтры и графики, на которые они распространяются. Сохраните доступ к стандартным представлениям.
 
-Selecting an item opens a details drawer with charts, timing and related findings. For some slow queries, a What changed card compares measurements from before and during the slowdown. Users can filter the list and save their filters.
+Если выделяете проблемную локацию цветом, объясните причину текстом.
 
-**UI pattern:** Prioritized findings with evidence on demand. Instead of checking each database separately, users can start with a problem and then open the relevant context.
+[Changelog со скриншотами интерфейса](https://developers.cloudflare.com/changelog/post/2026-12-16-new-workers-metrics-page/)
 
-**Design tradeoff:** A recommendation is not a confirmed cause. Distinguish missing evidence from healthy results and explain why each item is important. The feature also needs enough historical data to make comparisons.
+## 2. Grafana — единый список проблем для всех баз данных
 
-**Reuse:** Add a cross-resource problem list to deployment, virtual machine or quota dashboards. Keep the affected object, evidence and next steps close together.
+*14 декабря · Database Observability · Public preview*
 
-[Official release, December 14](https://grafana.com/whats-new/2026-12-14-see-which-databases-need-attention-with-recommendations-in-database-observability/) · [Official investigation workflow](https://grafana.com/docs/grafana-cloud/observe-and-act/monitor-infrastructure/database-observability/investigate/investigate-recommendations/)
+**Что изменилось**
 
-## 3. GitHub — Put recovery actions next to the failure
+В Grafana появилась вкладка Recommendations. Теперь можно увидеть, какие базы данных и запросы требуют внимания, насколько серьёзна проблема и какое значение метрики вызвало рекомендацию.
 
-**December 17 · Pull request Overview · Public preview**
+По нажатию открывается боковая панель с графиками, временем возникновения проблемы и связанными событиями. Для некоторых медленных запросов карточка What changed сравнивает показатели до и во время замедления.
 
-A pull request is a proposal to change code. In the new Overview page, users can now expand the list of checks, open the menu on an eligible failed check and choose Re-run job. They no longer need to open that check's details page just to retry it.
+Список можно фильтровать, а наборы фильтров — сохранять.
 
-Users with the right permission can also dismiss a review from its comment card and enter a reason. The reason remains visible on the review.
+**Что перенять**
 
-**UI pattern:** Contextual recovery actions. Put an action beside the item that needs attention, rather than making the user navigate to another page.
+Соберите проблемы виртуальных машин, деплоев или квот в одном списке. Показывайте затронутый ресурс, критичность проблемы и метрику, по которой её обнаружили. Детали и возможные действия вынесите в боковую панель.
 
-**Design tradeoff:** Retrying a job and dismissing a review have different consequences. Show which action is available, why it is available and what changed after it runs. Keep the full details accessible for investigation.
+**Что учесть**
 
-**Reuse:** Put retry actions beside failed rollout steps, tasks or backups. For actions that override a decision, record the reason in the activity history.
+Рекомендация ещё не подтверждает причину проблемы. Для сравнения показателей нужна достаточная история наблюдений.
 
-[Official release with original UI screenshots, December 17](https://blog.github.com/changelog/2026-12-17-pull-request-overview-page-improvements-public-preview/)
+Различайте состояния «Проблем не обнаружено» и «Недостаточно данных». Они требуют разных действий от пользователя.
 
-## 4. Cloudflare — A timeline for AI agent activity
+[Changelog](https://grafana.com/whats-new/2026-12-14-see-which-databases-need-attention-with-recommendations-in-database-observability/) · [Документация](https://grafana.com/docs/grafana-cloud/observe-and-act/monitor-infrastructure/database-observability/investigate/investigate-recommendations/)
 
-**December 17 · Agents dashboard**
+## 3. GitHub — перезапуск CI прямо из pull request
 
-Cloudflare introduces fuller agent tracing. A trace is a record of the steps a system takes. Users can inspect a session in two ways: an activity view that replays events, and a waterfall timeline that shows the order, length and nesting of operations.
+*17 декабря · Pull request Overview · Public preview*
 
-The new tracing can keep a multi-step agent run together across retries and restarts. Model requests and tool calls can be inspected within the run.
+**Что изменилось**
 
-**UI pattern:** Two views of the same event history. The activity view helps users understand what happened; the waterfall helps them see which step took time and how operations relate.
+GitHub добавил возможность перезапускать упавшие CI-задачи прямо из списка проверок в pull request. Если повторный запуск доступен, достаточно выбрать Re-run job в меню проверки.
 
-**Design tradeoff:** A detailed trace can be noisy and may contain private prompts or tool results. Provide clear access controls and ways to reduce recorded content. Cloudflare records content by default but supports a metadata-only setup.
+Пользователи с соответствующими правами также могут отменить результат ревью из карточки комментария и указать причину. Она останется видна в ревью.
 
-**Reuse:** Give infrastructure agents a readable activity log and a technical timing view. Connect them to the same operation ID so users can move from the story to the evidence.
+**Что перенять**
 
-[Official release with session and timeline screenshots, December 17](https://developers.cloudflare.com/changelog/post/2026-12-17-agent-tracing/) · [Official tracing documentation](https://developers.cloudflare.com/agents/runtime/observability/tracing/)
+Разместите Retry рядом с упавшим этапом деплоя, задачей или операцией резервного копирования. Оставьте рядом ссылку на логи для диагностики.
 
-## 5. GitHub — Interactive tools inside an AI conversation
+**Что учесть**
 
-**December 16 · Copilot app · Public preview**
+Повторный запуск задачи и отмена чужого решения имеют разные последствия. Объясняйте, кому доступно действие и что произойдёт после его выполнения.
 
-MCP is a way for AI tools to connect to other services. GitHub Copilot now supports interactive views from connected MCP servers. A tool can return a chart, a form or a diagram that users interact with inside the chat. Supported views can also open in a side panel while the conversation continues.
+Если пользователь отменяет ранее принятое решение, сохраняйте причину в истории изменений.
 
-GitHub gives examples of a Datadog latency chart and an Excalidraw architecture diagram. Tools without interactive views continue to work as before.
+[Changelog со скриншотами интерфейса](https://blog.github.com/changelog/2026-12-17-pull-request-overview-page-improvements-public-preview/)
 
-**UI pattern:** Embedded task-specific interfaces and a persistent side panel. A conversation can guide the task while a structured interface handles the details.
+## 4. Cloudflare — два представления работы AI-агента
 
-**Design tradeoff:** A tool view may be more useful than text, but it needs predictable navigation, error handling and a clear difference between reading data and changing resources. Do not put important controls only inside a temporary chat result.
+*17 декабря · Agents Dashboard*
 
-**Reuse:** Let infrastructure agents return interactive deployment diffs, log filters or configuration forms. Keep the chat for explanation and use structured UI for precise decisions.
+**Что изменилось**
 
-[Official release, December 16](https://blog.github.com/changelog/2026-12-16-mcp-apps-in-ghcp-app-public-preview/) 
+Cloudflare расширил возможности трассировки AI-агентов. Теперь одну сессию можно исследовать в двух представлениях.
 
-## Design pattern of the week — Keep context close to the action
+- **Activity** воспроизводит последовательность событий.
+- **Waterfall** показывает порядок, длительность и вложенность операций.
 
-A monitoring chart, a failed check and an AI conversation can all lead to the same design question: how can users investigate a problem and act without losing their place?
+Трассировка объединяет этапы работы агента даже после повторных попыток и перезапусков. Внутри можно изучить обращения к моделям и вызовы инструментов.
 
-Use shared filters to keep related data in sync. Prioritize problems and show evidence in a details panel. Put safe recovery actions beside the affected item. Offer a technical timeline when an agent's activity needs investigation. Use interactive views when a form or chart works better than text.
+**Что перенять**
 
-In your next design review, check whether users can move from a signal to its evidence and then to a safe action, without opening several unrelated pages.
+Дайте пользователю возможность переключаться между историей действий агента и технической диагностикой.
 
-Keep information and actions connected. Make the result of every action visible.
+В первом представлении можно разобраться, что сделал агент. Во втором — выяснить, на каком этапе он потратил больше всего времени. Свяжите оба представления через общий ID операции.
+
+**Что учесть**
+
+Трейсы могут содержать приватные промпты и результаты вызовов инструментов. Cloudflare по умолчанию записывает содержимое, но позволяет ограничить запись метаданными.
+
+Предусмотрите управление доступом, настройку состава записываемых данных и фильтрацию событий.
+
+[Changelog со скриншотами интерфейса](https://developers.cloudflare.com/changelog/post/2026-12-17-agent-tracing/) · [Документация](https://developers.cloudflare.com/agents/runtime/observability/tracing/)
+
+## 5. GitHub — интерактивные интерфейсы внутри Copilot
+
+*16 декабря · Copilot app · Public preview*
+
+**Что изменилось**
+
+GitHub Copilot научился отображать интерактивные интерфейсы от подключённых MCP-серверов. Теперь инструмент может вернуть график, форму или диаграмму, с которыми можно работать прямо в чате.
+
+Среди примеров GitHub — график задержек Datadog и архитектурная схема Excalidraw.
+
+Некоторые представления можно открыть в боковой панели и продолжить диалог с агентом. Инструменты без интерактивного интерфейса продолжают работать как прежде.
+
+**Что перенять**
+
+Позвольте инфраструктурным агентам возвращать интерактивные сравнения конфигураций перед деплоем, фильтры логов и формы настройки ресурсов.
+
+Пользователь может обсудить изменения с агентом, проверить параметры в форме и подтвердить действие.
+
+**Что учесть**
+
+Пользователь должен понимать, когда он просматривает данные, а когда меняет конфигурацию ресурса.
+
+Предусмотрите обработку ошибок, понятную навигацию и доступ к важным действиям за пределами истории чата.
+
+[Changelog](https://blog.github.com/changelog/2026-12-16-mcp-apps-in-ghcp-app-public-preview/)
+
+## Принцип недели — сохраняйте контекст
+
+На следующем дизайн-ревью разберите один сценарий. Например, деплой остановился из-за ошибки в одном из дата-центров.
+
+Проверьте, может ли пользователь прямо на странице деплоя:
+
+- понять, где и на каком этапе произошла ошибка;
+- посмотреть связанные метрики и логи;
+- оценить последствия повторного запуска;
+- перезапустить упавший этап и увидеть результат.
+
+Если для этого приходится открывать несколько сервисов, копировать идентификаторы и заново выставлять фильтры, стоит пересмотреть сценарий.
