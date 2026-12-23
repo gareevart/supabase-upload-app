@@ -74,7 +74,8 @@
 .fileActions { display: flex; align-items: center; gap: 2px; }
 .treeLocation { display: flex; align-items: center; min-width: 0; gap: 6px; padding: 0 8px 4px; }
 .treeLocation > :last-child { min-width: 0; }
-.treeLocation[data-drop-target], .files [data-drop-target] {
+.projectRoot { display: flex; }
+.projectRoot[data-drop-target], .files [data-drop-target] {
   background: var(--g-color-base-selection);
   outline: 2px solid var(--g-color-line-focus);
   outline-offset: -2px;
@@ -229,7 +230,6 @@
   .gravitySetup :global(input), .gravitySetup :global(select) { font-size: 16px; }
 
   .browserControls .diskInfo { display: none; }
-  .terminalForm button { --g-button-height: 44px; }
 
   .statusbar { display: none; }
   .statusbar[data-size-limit='true'] { display: flex; }

@@ -17,7 +17,7 @@ import {
   ActionTooltip, Alert, Button, Dialog, Icon, Label, PlaceholderContainer, Popover, Progress,
   SegmentedRadioGroup, Select, Spin, Tab, TabList, TabPanel, TabProvider, Text, TextInput,
 } from '@gravity-ui/uikit';
-import { ArrowLeft, ArrowRight, ArrowUpRightFromSquare, Code, Ellipsis, Eye, FilePlus, FolderPlus, FolderOpen, Pencil, PlayFill, Square, Terminal, TrashBin } from '@gravity-ui/icons';
+import { ArrowLeft, ArrowRight, ArrowUpRightFromSquare, Code, Ellipsis, Eye, FilePlus, FolderPlus, FolderOpen, House, Pencil, PlayFill, Square, Terminal, TrashBin } from '@gravity-ui/icons';
 import { useI18n } from '@/app/contexts/I18nContext';
 import { PageActionBar } from '@/shared/ui/PageActionBar';
 import { translatePlayground, translateRunError, type MessageKey } from './messages';
@@ -690,6 +690,14 @@ export default function Playground({ linuxPreviewEnabled = true, browserLinuxEna
           <div className={styles.sideHeading}>
             <Text as="h2" variant="caption-2">{msg('explorer')}</Text>
             <div className={styles.fileActions}>
+              <div className={styles.projectRoot} {...explorerDrag.root}>
+                <ActionTooltip title={msg('projectRoot')}>
+                  <Button size="m" view="flat" selected={selectedFolder === ''} disabled={busy}
+                    aria-label={msg('projectRoot')} onClick={() => { cancelNameAction(); setSelectedFolder(''); }}>
+                    <Button.Icon><Icon data={House} size={16} /></Button.Icon>
+                  </Button>
+                </ActionTooltip>
+              </div>
               <TreeAction icon={FilePlus} label={msg('newFile')} disabled={workspaceLocked}
                 action={openNewFile} />
               <TreeAction icon={FolderPlus} label={msg('newFolder')} disabled={workspaceLocked}
@@ -704,18 +712,16 @@ export default function Playground({ linuxPreviewEnabled = true, browserLinuxEna
               </>}
             </div>
           </div>
-          <div className={styles.treeLocation} {...explorerDrag.root}>
-            <Button size="l" view="flat" selected={selectedFolder === ''} disabled={busy}
-              onClick={() => { cancelNameAction(); setSelectedFolder(''); }}>{msg('projectRoot')}</Button>
-            {currentFolder && <Text variant="caption-2" color="secondary" ellipsis title={currentFolder}>/{currentFolder}</Text>}
-          </div>
+          {currentFolder && <div className={styles.treeLocation}>
+            <Text variant="caption-2" color="secondary" ellipsis title={currentFolder}>/{currentFolder}</Text>
+          </div>}
           {nameAction && <form className={styles.createFile} onSubmit={submitName}>
-            <TextInput key={nameAction.kind} autoFocus size="l"
+            <TextInput key={nameAction.kind} autoFocus size="m"
               controlProps={{ maxLength: MAX_NAME_BYTES, 'aria-label': msg(nameAction.kind === 'rename' ? 'newName' : nameAction.kind === 'folder' ? 'folderName' : 'filename') }}
               placeholder={msg(nameAction.kind === 'rename' ? 'newName' : nameAction.kind === 'folder' ? 'folderName' : 'filename')}
               value={newFileName} disabled={workspaceLocked} onUpdate={(value) => { setNewFileName(value); setFileError(null); }}
               onKeyDown={(event) => { if (event.key === 'Escape') cancelNameAction(); }} />
-            <Button type="submit" view="normal" size="l" disabled={workspaceLocked}>{msg(nameAction.kind === 'rename' ? 'saveName' : 'create')}</Button>
+            <Button type="submit" view="normal" size="m" disabled={workspaceLocked}>{msg(nameAction.kind === 'rename' ? 'saveName' : 'create')}</Button>
           </form>}
           {fileError && <div className={styles.fileError} role="alert"><Text color="danger" variant="caption-2">
             {msg(fileError, { count: fileError === 'tooManyFolders' ? MAX_FOLDERS : MAX_FILES })}</Text></div>}
@@ -735,7 +741,7 @@ export default function Playground({ linuxPreviewEnabled = true, browserLinuxEna
         <TabProvider value={workspace.entry} onUpdate={pickFile}>
           <section className={styles.editArea} aria-label={msg('editor')} hidden={visibleMobilePane === 'terminal'}>
             <div className={styles.mobileFile}>
-              <Button size="l" view="flat" aria-label={msg('mobileFiles')} onClick={() => setMobilePane('files')}>
+              <Button size="m" view="flat" aria-label={msg('mobileFiles')} onClick={() => setMobilePane('files')}>
                 <Button.Icon><Icon data={ArrowLeft} size={16} /></Button.Icon>
               </Button>
               {visibleMobilePane === 'preview' ? <Text variant="body-1">{msg('preview')}</Text> : activeFile && <>
@@ -773,7 +779,7 @@ export default function Playground({ linuxPreviewEnabled = true, browserLinuxEna
                     <Text as="h2" variant="caption-2">{msg('htmlPreview')}</Text>
                     <div className={styles.htmlPreviewActions}>
                       <Text variant="caption-1" color="secondary">{msg('sandboxExpires', { time: previewExpired ?? '' })}</Text>
-                      <Button size="s" view="flat" href={htmlPreview.previewUrl} target="_blank" rel="noopener noreferrer">
+                      <Button size="m" view="flat" href={htmlPreview.previewUrl} target="_blank" rel="noopener noreferrer">
                         {msg('openHtmlPreview')} <Icon data={ArrowUpRightFromSquare} size={12} />
                       </Button>
                     </div>
@@ -786,7 +792,7 @@ export default function Playground({ linuxPreviewEnabled = true, browserLinuxEna
                 <section className={styles.htmlPreview} aria-label={msg('linuxDevPreview')}>
                   <div className={styles.htmlPreviewHeader}>
                     <Text as="h2" variant="caption-2">{msg('linuxDevPreview')} · {linuxPort.number}</Text>
-                    <Button size="s" view="flat" href={linuxPort.url} target="_blank" rel="noopener noreferrer">
+                    <Button size="m" view="flat" href={linuxPort.url} target="_blank" rel="noopener noreferrer">
                       {msg('open')} <Icon data={ArrowUpRightFromSquare} size={12} />
                     </Button>
                   </div>
@@ -804,16 +810,16 @@ export default function Playground({ linuxPreviewEnabled = true, browserLinuxEna
             <Text as="h2" variant="caption-2">{msg('terminal')}</Text>
             <div className={styles.terminalActions}>
               {browserLinuxEnabled && !linuxMode && !browserActive &&
-                <Button view={browserFallback ? 'outlined' : 'flat'} size="s" disabled={!!session || busy || !!preview || !!gravitySetup || linuxActive}
+                <Button view={browserFallback ? 'outlined' : 'flat'} size="m" disabled={!!session || busy || !!preview || !!gravitySetup || linuxActive}
                   onClick={() => setBrowserLinuxMode(value => !value)}>
                   {msg(browserFallback ? 'browserLinuxFallback' : browserLinuxMode ? 'linuxQuick' : 'browserLinux')}
                 </Button>}
-              {linuxPreviewEnabled && !browserLinuxMode && <Button view="flat" size="s" disabled={!!session || busy || !!preview || !!gravitySetup || linuxActive}
+              {linuxPreviewEnabled && !browserLinuxMode && <Button view="flat" size="m" disabled={!!session || busy || !!preview || !!gravitySetup || linuxActive}
                 onClick={() => setLinuxMode((value) => !value)}>{msg(linuxMode ? 'linuxQuick' : 'linuxTerminal')}</Button>}
-              {preview && !htmlPreview && <Button href={preview.previewUrl} target="_blank" rel="noopener noreferrer" view="flat" size="s">
+              {preview && !htmlPreview && <Button href={preview.previewUrl} target="_blank" rel="noopener noreferrer" view="flat" size="m">
                 {msg('open')} <Icon data={ArrowUpRightFromSquare} size={12} />
               </Button>}
-              {!linuxMode && !browserLinuxMode && <Button view="flat" size="s" disabled={busy || (!transcript.length && !previewError)}
+              {!linuxMode && !browserLinuxMode && <Button view="flat" size="m" disabled={busy || (!transcript.length && !previewError)}
                 onClick={clearTerminal}>{msg('clear')}</Button>}
             </div>
           </div>
@@ -865,10 +871,10 @@ export default function Playground({ linuxPreviewEnabled = true, browserLinuxEna
           </div>
           <form className={styles.terminalForm} onSubmit={runTerminal}>
             <code>/{terminalCwd} $</code>
-            <TextInput controlRef={terminalInput} value={terminalCommand} onUpdate={setTerminalCommand}
+            <TextInput size="m" controlRef={terminalInput} value={terminalCommand} onUpdate={setTerminalCommand}
               disabled={!projectLoaded || busy || !!preview} placeholder="npm create @gravity-ui" autoComplete="off"
               controlProps={{ maxLength: 320, 'aria-label': msg('terminalCommand') }} />
-            <Button type="submit" view="action" disabled={!projectLoaded || busy || !!preview || !terminalCommand.trim()}>{msg('run')}</Button>
+            <Button size="m" type="submit" view="action" disabled={!projectLoaded || busy || !!preview || !terminalCommand.trim()}>{msg('run')}</Button>
           </form>
           </>}
         </section>
@@ -883,7 +889,7 @@ export default function Playground({ linuxPreviewEnabled = true, browserLinuxEna
             }[backup.status] as MessageKey)}</span>
           </Label>
           {tooLarge && <span role="alert"><Text color="danger">{msg('sizeLimit')}</Text></span>}
-          {collaborationEnvironment && (session || canJoin) && <Button view="outlined" size="s"
+          {collaborationEnvironment && (session || canJoin) && <Button view="outlined" size="m"
             disabled={!!session && !canLeave} onClick={toggleCollaboration}>
             {msg(!session ? 'collabJoin' : collaboration.phase === 'ready' ? 'collabLeave' :
               ['conflict', 'offline', 'limit'].includes(collaboration.phase) ? 'collabRecover' : 'collabLeave')}
@@ -892,7 +898,7 @@ export default function Playground({ linuxPreviewEnabled = true, browserLinuxEna
             joining: 'collabJoining', ready: collaboration.socketReady ? 'collabReady' : 'collabSocket', saving: 'projectSaving',
             offline: 'collabOffline', conflict: 'collabConflict', limit: 'collabLimit',
           }[collaboration.phase] as MessageKey)}</Text>}
-          {activeFile && <Button view="flat" size="xs" aria-label={msg('deleteActive')}
+          {activeFile && <Button view="flat" size="m" aria-label={msg('deleteActive')}
             disabled={workspaceLocked} onClick={() => setPendingDelete({ path: activeFile.name, kind: 'file' })}><Icon data={TrashBin} size={13} /></Button>}
         </div>
         <div>{activeFile && <><Text variant="caption-2">{language}</Text><Text variant="caption-2">UTF-8</Text><Text variant="caption-2">{canRun ? msg('runShortcut') : ''}</Text></>}</div>
@@ -900,7 +906,7 @@ export default function Playground({ linuxPreviewEnabled = true, browserLinuxEna
       <Dialog open={!!pendingDelete} onClose={() => setPendingDelete(null)} size="s" initialFocus="cancel">
         <Dialog.Header caption={msg(pendingDelete?.kind === 'folder' ? 'deleteFolderQuestion' : 'deleteQuestion')} />
         <Dialog.Body>{msg(pendingDelete?.kind === 'folder' ? 'deleteFolderPrompt' : 'deletePrompt', { name: pendingDelete?.path ?? '' })}</Dialog.Body>
-        <Dialog.Footer preset="danger" textButtonApply={msg('delete')} textButtonCancel={msg('cancel')}
+        <Dialog.Footer propsButtonApply={{size: 'm'}} propsButtonCancel={{size: 'm'}} preset="danger" textButtonApply={msg('delete')} textButtonCancel={msg('cancel')}
           onClickButtonApply={confirmDelete} onClickButtonCancel={() => setPendingDelete(null)} />
       </Dialog>
       <Dialog open={!!moveNode} onClose={() => setMoveNode(null)} size="s">
@@ -908,7 +914,7 @@ export default function Playground({ linuxPreviewEnabled = true, browserLinuxEna
         <Dialog.Body>
           <div className={styles.moveForm}>
             <Text>{moveNode?.path}</Text>
-            <Select width="max" label={msg('destination')} aria-label={msg('destination')}
+            <Select size="m" width="max" label={msg('destination')} aria-label={msg('destination')}
               value={[destination || '/']} onUpdate={([value]) => { setDestination(value === '/' ? '' : value); setMoveError(null); }}
               options={[{ value: '/', content: msg('projectRoot') },
                 ...workspace.folders.filter((folder) => moveNode?.kind !== 'folder' || !includesPath(moveNode.path, folder))
@@ -916,7 +922,7 @@ export default function Playground({ linuxPreviewEnabled = true, browserLinuxEna
             {moveError && <Text color="danger" role="alert">{msg(moveError)}</Text>}
           </div>
         </Dialog.Body>
-        <Dialog.Footer textButtonApply={msg('move')} textButtonCancel={msg('cancel')}
+        <Dialog.Footer propsButtonApply={{size: 'm'}} propsButtonCancel={{size: 'm'}} textButtonApply={msg('move')} textButtonCancel={msg('cancel')}
           onClickButtonApply={applyMove} onClickButtonCancel={() => setMoveNode(null)} />
       </Dialog>
     </div>
@@ -941,7 +947,7 @@ function TreeAction({ icon, label, disabled, action }: {
   action: () => void;
 }) {
   return <ActionTooltip title={label}>
-    <Button view="flat" size="l" aria-label={label} disabled={disabled} onClick={action}>
+    <Button view="flat" size="m" aria-label={label} disabled={disabled} onClick={action}>
       <Icon data={icon} size={14} />
     </Button>
   </ActionTooltip>;

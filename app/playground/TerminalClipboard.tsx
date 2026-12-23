@@ -94,11 +94,11 @@ export default function TerminalClipboard({getTerminal, enabled, msg}: Props) {
   }
 
   return <>
-    <Button size="s" view="flat" className={styles.clipboardButton} aria-label={msg('terminalPaste')}
+    <Button size="m" view="flat" className={styles.clipboardButton} aria-label={msg('terminalPaste')}
       title={msg('terminalPaste')} disabled={!enabled} onClick={() => open('paste')}>
       <Icon data={ArrowRightToSquare} size={16} /><span className={styles.clipboardLabel}>{msg('terminalPaste')}</span>
     </Button>
-    <Button size="s" view="flat" className={styles.clipboardButton} aria-label={msg('terminalCopy')}
+    <Button size="m" view="flat" className={styles.clipboardButton} aria-label={msg('terminalCopy')}
       title={msg('terminalCopy')} disabled={!enabled} onClick={() => open('copy')}>
       <Icon data={Copy} size={16} /><span className={styles.clipboardLabel}>{msg('terminalCopy')}</span>
     </Button>
@@ -136,8 +136,8 @@ export default function TerminalClipboard({getTerminal, enabled, msg}: Props) {
           </div>
         </Dialog.Body>
         {mode === 'paste' && <Dialog.Footer textButtonApply={msg('terminalPasteApply')} textButtonCancel={msg('cancel')}
-          propsButtonApply={{disabled: !text.trim() || !enabled}} onClickButtonApply={submitPaste} onClickButtonCancel={close} />}
-        {mode === 'copy' && <Dialog.Footer textButtonCancel={msg('terminalClipboardClose')} onClickButtonCancel={close} />}
+          propsButtonCancel={{size: 'm'}} propsButtonApply={{size: 'm', disabled: !text.trim() || !enabled}} onClickButtonApply={submitPaste} onClickButtonCancel={close} />}
+        {mode === 'copy' && <Dialog.Footer propsButtonCancel={{size: 'm'}} textButtonCancel={msg('terminalClipboardClose')} onClickButtonCancel={close} />}
       </>}
     </Dialog>
   </>;

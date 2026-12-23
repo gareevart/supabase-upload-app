@@ -25,7 +25,7 @@ export default function GravitySetupForm({ setup, error, msg, onUpdate, onSubmit
         <Text variant="subheader-1">{msg('gravitySetup')}</Text>
         <div className={styles.gravityInputs}>
           <label>{msg('gravityFolder')}
-            <TextInput controlRef={folderInput} value={setup.folder} onUpdate={(folder) => onUpdate({ ...setup, folder })}
+            <TextInput size="m" controlRef={folderInput} value={setup.folder} onUpdate={(folder) => onUpdate({ ...setup, folder })}
               controlProps={{ maxLength: 64 }} autoComplete="off" />
           </label>
           <label>{msg('gravityLanguage')}
@@ -46,8 +46,8 @@ export default function GravitySetupForm({ setup, error, msg, onUpdate, onSubmit
         {error && <Alert theme="danger" message={error} />}
       </div>
       <div className={styles.gravityActions}>
-        <Button onClick={onCancel}>{msg('cancel')}</Button>
-        <Button type="submit" view="action">{msg('gravityInstall')}</Button>
+        <Button size="m" onClick={onCancel}>{msg('cancel')}</Button>
+        <Button size="m" type="submit" view="action">{msg('gravityInstall')}</Button>
       </div>
     </form>
   );
