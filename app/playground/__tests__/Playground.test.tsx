@@ -52,6 +52,26 @@ const addFile = (name: string) => {
   fireEvent.click(screen.getByRole('button', { name: 'Create' }));
 };
 
+it('uses the native medium size for Workspace actions and adjacent inputs', () => {
+  const { container } = render(<Playground browserLinuxEnabled={false} linuxPreviewEnabled={false} />, { wrapper: Providers });
+  const expectMedium = (buttons: Iterable<Element>) => {
+    for (const button of buttons) expect(button).toHaveClass('g-button_size_m');
+  };
+  expectMedium(container.querySelectorAll('.g-button'));
+  fireEvent.click(screen.getByRole('button', { name: 'New file' }));
+  const create = screen.getByRole('button', { name: 'Create' });
+  expect(create).toHaveClass('g-button_size_m');
+  expect(screen.getByRole('textbox', { name: 'New filename' }).closest('.g-text-input')).toHaveClass('g-text-input_size_m');
+  fireEvent.click(screen.getByRole('radio', { name: 'Terminal' }));
+  const terminal = screen.getByRole('region', { name: 'Terminal' });
+  expectMedium(terminal.querySelectorAll('.g-button'));
+  expect(within(terminal).getByRole('textbox', { name: 'Terminal command' }).closest('.g-text-input')).toHaveClass('g-text-input_size_m');
+  fireEvent.click(screen.getByRole('radio', { name: 'Files' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Delete selected item' }));
+  expect(screen.getByRole('button', { name: 'Delete' })).toHaveClass('g-button_size_m');
+  expect(screen.getByRole('button', { name: 'Cancel' })).toHaveClass('g-button_size_m');
+});
+
 it.each([
   ['script.js', 'console.log(4)'],
   ['script.ts', 'const value: number = 4; console.log(value)'],

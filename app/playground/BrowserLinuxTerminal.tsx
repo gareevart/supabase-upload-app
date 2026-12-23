@@ -293,17 +293,17 @@ export default function BrowserLinuxTerminal({
         {bootSummary}{bytes && ` · ${bytes}`}
       </Text>}
       {(phase === 'idle' || phase === 'failed') &&
-        <Button size="s" view="action" onClick={start}>{msg('browserLinuxStart')}</Button>}
+        <Button size="m" view="action" onClick={start}>{msg('browserLinuxStart')}</Button>}
       {phase === 'stopping' && <Text role="status">{msg('browserLinuxStopping')}</Text>}
       {phase === 'ready' && <>
-        <Button size="s" view="outlined" disabled={install === 'done'} loading={install === 'working'}
+        <Button size="m" view="outlined" disabled={install === 'done'} loading={install === 'working'}
           aria-label={msg(install === 'done' ? 'browserLinuxNodeReady' : 'browserLinuxInstall')}
           onClick={() => {setInstall('working'); worker.current?.postMessage({type: 'install-node'}); }}>
           <Icon data={install === 'done' ? Check : ArrowDownToLine} size={14} />
           <span className={styles.nodeLongLabel}>{msg(install === 'done' ? 'browserLinuxNodeReady' : 'browserLinuxInstall')}</span>
           <span className={styles.nodeShortLabel} aria-hidden="true">Node.js</span>
         </Button>
-        <Button size="s" onClick={() => shutdown()}>{msg('linuxStop')}</Button>
+        <Button size="m" onClick={() => shutdown()}>{msg('linuxStop')}</Button>
         <Text className={styles.diskInfo} variant="caption-2" color="secondary">{disk}</Text>
         <TerminalClipboard getTerminal={() => terminal.current} enabled={phase === 'ready'} msg={msg} />
       </>}
@@ -315,7 +315,7 @@ export default function BrowserLinuxTerminal({
       {saveError && <Text role="alert" color="danger">{msg('browserProjectSave')}</Text>}
       {recovery && <>
         <Text role="alert" color="danger">{msg('browserProjectConflict')}</Text>
-        <Button size="s" onClick={() => {
+        <Button size="m" onClick={() => {
           const url = URL.createObjectURL(new Blob([JSON.stringify(recovery, null, 2)], {type: 'application/json'}));
           const link = document.createElement('a');
           link.href = url;
@@ -326,7 +326,7 @@ export default function BrowserLinuxTerminal({
       </>}
       {phase === 'idle' && <Text variant="caption-2" color="secondary">{msg('browserLinuxHint')}</Text>}
       {bootStage && <ActionTooltip title={detailsLabel}>
-        <Button className={styles.browserBootDetails} size="l" view="flat" aria-label={detailsLabel}
+        <Button className={styles.browserBootDetails} size="m" view="flat" aria-label={detailsLabel}
           aria-expanded={logOpen} aria-controls={logId} onClick={() => setLogOpen(open => !open)}>
           <Button.Icon><Icon data={CircleInfo} size={16} /></Button.Icon>
         </Button>

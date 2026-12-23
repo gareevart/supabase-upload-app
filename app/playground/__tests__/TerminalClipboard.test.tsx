@@ -1,3 +1,4 @@
+import '@testing-library/jest-dom';
 import {ThemeProvider} from '@gravity-ui/uikit';
 import {TextEncoder} from 'node:util';
 import {fireEvent, render, screen, waitFor} from '@testing-library/react';
@@ -39,6 +40,17 @@ function setup(bracketed = false) {
   render(<ThemeProvider theme="light"><TerminalClipboard enabled getTerminal={() => t as unknown as Terminal} msg={key => key} /></ThemeProvider>);
   return t;
 }
+
+test('uses medium Gravity UI buttons in the toolbar and clipboard dialog actions', () => {
+  setup();
+  const paste = screen.getByRole('button', {name: 'terminalPaste'});
+  expect(paste).toHaveClass('g-button_size_m');
+  expect(screen.getByRole('button', {name: 'terminalCopy'})).toHaveClass('g-button_size_m');
+  fireEvent.click(paste);
+  for (const name of ['terminalClipboardRead', 'terminalPasteApply', 'cancel']) {
+    expect(screen.getByRole('button', {name})).toHaveClass('g-button_size_m');
+  }
+});
 
 test('inserts a command without an automatic Enter, including a trailing copied CRLF', () => {
   const terminal = setup();

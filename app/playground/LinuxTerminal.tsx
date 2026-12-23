@@ -394,30 +394,30 @@ export default function LinuxTerminal({ workspace, blocked, published, msg, onAc
     <div className={styles.linuxTerminal}>
       {!session && <div className={styles.linuxSetup}>
         <Text variant="body-1">{msg('linuxHint')}</Text>
-        <Button view="action" size="s" loading={op === 'start'} disabled={blocked || !screenReady} onClick={start}>{msg('linuxStart')}</Button>
+        <Button view="action" size="m" loading={op === 'start'} disabled={blocked || !screenReady} onClick={start}>{msg('linuxStart')}</Button>
       </div>}
       {session && <div className={styles.linuxControls}>
         {connected && <TerminalClipboard getTerminal={() => terminal.current} enabled={connected && screenReady} msg={msg} />}
         <Text variant="caption-2" color="secondary">{msg('sandboxExpires', { time: `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}` })}</Text>
-        {!connected && <Button size="s" disabled={!!op || !screenReady} onClick={() =>
+        {!connected && <Button size="m" disabled={!!op || !screenReady} onClick={() =>
           perform('connect', async () => { connect(await action({ action: 'connect', runId: session.runId })); })}>{msg('linuxReconnect')}</Button>}
-        <Button size="s" loading={op === 'stop'} disabled={!!op} onClick={() => stop()}>{msg('linuxStop')}</Button>
-        {saveFailed && <Button size="s" view="outlined-danger" disabled={!!op} onClick={() => stop(true)}>{msg('linuxDiscard')}</Button>}
+        <Button size="m" loading={op === 'stop'} disabled={!!op} onClick={() => stop()}>{msg('linuxStop')}</Button>
+        {saveFailed && <Button size="m" view="outlined-danger" disabled={!!op} onClick={() => stop(true)}>{msg('linuxDiscard')}</Button>}
         <select aria-label={msg('linuxPort')} value={port} disabled={!!op} onChange={(event) => setPort(Number(event.target.value))}>
           {DEV_PORTS.map((available) => <option key={available} value={available}>{available}</option>)}
         </select>
-        <Button size="s" disabled={!!op} onClick={() => perform('publish', async () => {
+        <Button size="m" disabled={!!op} onClick={() => perform('publish', async () => {
           const data = await action({ action: 'publish', runId: session.runId, port });
           if (!isSandboxPreviewUrl(data.url)) throw new Error('Unexpected port origin.');
           onPort({ url: data.url, number: port });
         })}>{msg('linuxOpenPort')}</Button>
-        {published && <Button size="s" disabled={!!op} onClick={() => perform('unpublish', async () => {
+        {published && <Button size="m" disabled={!!op} onClick={() => perform('unpublish', async () => {
           await action({ action: 'unpublish', runId: session.runId });
           onPort(null);
         })}>{msg('linuxClosePort')}</Button>}
       </div>}
       {error && <Alert theme="danger" message={msg(error)} />}
-      {error === 'linuxConflict' && <Button size="s" disabled={!!op} onClick={replaceDraft}>{msg('linuxTakeRemote')}</Button>}
+      {error === 'linuxConflict' && <Button size="m" disabled={!!op} onClick={replaceDraft}>{msg('linuxTakeRemote')}</Button>}
       <div ref={element} className={styles.linuxViewport} data-active={!!session} aria-label={msg('linuxTerminal')} />
     </div>
   );

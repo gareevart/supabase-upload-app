@@ -229,7 +229,6 @@
   .gravitySetup :global(input), .gravitySetup :global(select) { font-size: 16px; }
 
   .browserControls .diskInfo { display: none; }
-  .terminalForm button { --g-button-height: 44px; }
 
   .statusbar { display: none; }
   .statusbar[data-size-limit='true'] { display: flex; }
