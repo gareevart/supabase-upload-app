@@ -52,6 +52,28 @@ const addFile = (name: string) => {
   fireEvent.click(screen.getByRole('button', { name: 'Create' }));
 };
 
+it('places the icon-only root action alongside create file and folder and returns creation to the root', () => {
+  sessionStorage.setItem('gareev-playground-files-v2', JSON.stringify({
+    files: [], entry: '', folders: ['docs'],
+  }));
+  render(<Playground />, { wrapper: Providers });
+  const explorer = screen.getByRole('complementary', { name: 'Explorer' });
+  const root = within(explorer).getByRole('button', { name: 'Project root' });
+  const createFile = within(explorer).getByRole('button', { name: 'New file' });
+  const createFolder = within(explorer).getByRole('button', { name: 'New folder' });
+  expect(root).toHaveClass('g-button_size_m');
+  expect(root).toHaveTextContent(/^$/);
+  expect(root.querySelector('svg')).toBeInTheDocument();
+  expect(root.parentElement?.parentElement).toContainElement(createFile);
+  expect(root.parentElement?.parentElement).toContainElement(createFolder);
+  fireEvent.click(screen.getByRole('treeitem', { name: 'docs' }));
+  fireEvent.click(root);
+  fireEvent.click(createFile);
+  fireEvent.change(within(explorer).getByRole('textbox', { name: 'New filename' }), { target: { value: 'root.js' } });
+  fireEvent.click(within(explorer).getByRole('button', { name: 'Create' }));
+  expect(screen.getByRole('textbox', { name: 'root.js' })).toBeInTheDocument();
+});
+
 it('uses the native medium size for Workspace actions and adjacent inputs', () => {
   const { container } = render(<Playground browserLinuxEnabled={false} linuxPreviewEnabled={false} />, { wrapper: Providers });
   const expectMedium = (buttons: Iterable<Element>) => {

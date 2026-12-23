@@ -17,7 +17,7 @@ import {
   ActionTooltip, Alert, Button, Dialog, Icon, Label, PlaceholderContainer, Popover, Progress,
   SegmentedRadioGroup, Select, Spin, Tab, TabList, TabPanel, TabProvider, Text, TextInput,
 } from '@gravity-ui/uikit';
-import { ArrowLeft, ArrowRight, ArrowUpRightFromSquare, Code, Ellipsis, Eye, FilePlus, FolderPlus, FolderOpen, Pencil, PlayFill, Square, Terminal, TrashBin } from '@gravity-ui/icons';
+import { ArrowLeft, ArrowRight, ArrowUpRightFromSquare, Code, Ellipsis, Eye, FilePlus, FolderPlus, FolderOpen, House, Pencil, PlayFill, Square, Terminal, TrashBin } from '@gravity-ui/icons';
 import { useI18n } from '@/app/contexts/I18nContext';
 import { PageActionBar } from '@/shared/ui/PageActionBar';
 import { translatePlayground, translateRunError, type MessageKey } from './messages';
@@ -690,6 +690,14 @@ export default function Playground({ linuxPreviewEnabled = true, browserLinuxEna
           <div className={styles.sideHeading}>
             <Text as="h2" variant="caption-2">{msg('explorer')}</Text>
             <div className={styles.fileActions}>
+              <div className={styles.projectRoot} {...explorerDrag.root}>
+                <ActionTooltip title={msg('projectRoot')}>
+                  <Button size="m" view="flat" selected={selectedFolder === ''} disabled={busy}
+                    aria-label={msg('projectRoot')} onClick={() => { cancelNameAction(); setSelectedFolder(''); }}>
+                    <Button.Icon><Icon data={House} size={16} /></Button.Icon>
+                  </Button>
+                </ActionTooltip>
+              </div>
               <TreeAction icon={FilePlus} label={msg('newFile')} disabled={workspaceLocked}
                 action={openNewFile} />
               <TreeAction icon={FolderPlus} label={msg('newFolder')} disabled={workspaceLocked}
@@ -704,11 +712,9 @@ export default function Playground({ linuxPreviewEnabled = true, browserLinuxEna
               </>}
             </div>
           </div>
-          <div className={styles.treeLocation} {...explorerDrag.root}>
-            <Button size="m" view="flat" selected={selectedFolder === ''} disabled={busy}
-              onClick={() => { cancelNameAction(); setSelectedFolder(''); }}>{msg('projectRoot')}</Button>
-            {currentFolder && <Text variant="caption-2" color="secondary" ellipsis title={currentFolder}>/{currentFolder}</Text>}
-          </div>
+          {currentFolder && <div className={styles.treeLocation}>
+            <Text variant="caption-2" color="secondary" ellipsis title={currentFolder}>/{currentFolder}</Text>
+          </div>}
           {nameAction && <form className={styles.createFile} onSubmit={submitName}>
             <TextInput key={nameAction.kind} autoFocus size="m"
               controlProps={{ maxLength: MAX_NAME_BYTES, 'aria-label': msg(nameAction.kind === 'rename' ? 'newName' : nameAction.kind === 'folder' ? 'folderName' : 'filename') }}
