@@ -7,7 +7,9 @@ import CodeEditor from './CodeEditor';
 import GravitySetupForm from './GravitySetupForm';
 import { workspaceChanges, type LinuxChange } from '@/lib/playground/linux-workspace-sync';
 import LinuxTerminal, { lastLinuxSession } from './LinuxTerminal';
-import WorkspaceTree, { FileBadge } from './WorkspaceTree';
+import WorkspaceTree from './WorkspaceTree';
+import EditorTabs from './EditorTabs';
+import {reconcileTabs, restoreTabs, retainTabs, type EditorTabsState} from './editor-tabs';
 import { useWorkspaceDrag } from './useWorkspaceDrag';
 import {useWorkspaceBackup} from './useWorkspaceBackup';
 import {useFileCollaboration} from './useFileCollaboration';
@@ -20,7 +22,7 @@ import {ServerBudget} from './ServerBudget';
 import { useTypingNavigation } from './useTypingNavigation';
 import {
   ActionTooltip, Alert, Button, Dialog, Icon, Label, PlaceholderContainer, Popover, Progress,
-  SegmentedRadioGroup, Select, Spin, Tab, TabList, TabPanel, TabProvider, Text, TextInput,
+  SegmentedRadioGroup, Select, Spin, TabPanel, TabProvider, Text, TextInput,
 } from '@gravity-ui/uikit';
 import { ArrowLeft, ArrowRight, ArrowRotateRight, ArrowUpRightFromSquare, Code, Ellipsis, Eye, FilePlus, FolderPlus, FolderOpen, House, Pencil, PlayFill, Square, Terminal, TrashBin } from '@gravity-ui/icons';
 import { useI18n } from '@/app/contexts/I18nContext';
@@ -90,7 +92,8 @@ export default function Playground({ spriteTerminalEnabled = false, linuxPreview
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [workspace, setWorkspace] = useState<Workspace>(DEFAULT_WORKSPACE);
   const persistentBrowserDraft = useRef(false);
-  const [projectLoaded, setProjectLoaded] = useState(!accountPersistence);
+  const [projectLoaded, setProjectLoaded] = useState(false);
+  const [openFiles, setOpenFiles] = useState<string[]>();
   const backup = useWorkspaceBackup(accountPersistence);
   const loadAccountProject = backup.load;
   const [session, setSession] = useState<{owner: string; path: string; content: string; environment: string} | null>(null);
@@ -137,7 +140,7 @@ export default function Playground({ spriteTerminalEnabled = false, linuxPreview
   const refreshLinuxBudget = useCallback(() => refreshBudget((version) => version + 1), []);
   const workspaceLocked = !!session || !projectLoaded || busy || linuxClosing || (browserActive && !browserReady);
   const htmlPreview = preview?.source === 'html' ? preview : null;
-  const activeFile = workspace.files.find((file) => file.name === workspace.entry);
+  const activeFile = openFiles?.length ? workspace.files.find(file => file.name === workspace.entry) : undefined;
   const collaboration = useFileCollaboration(session, async (commit, before) => {
     if (!session || !browserReady) return false;
     if (!await backup.adoptCollaboration(session.path, commit.revision, commit.content, commit.outsideHash)) return false;
@@ -166,8 +169,8 @@ export default function Playground({ spriteTerminalEnabled = false, linuxPreview
     }
   }
   const canRun = activeFile && runnableKind(activeFile.name);
-  const candidate = useMemo(() => spriteAvailable || checkingServer
-    ? reactProjectRoot(workspace, selectedFolder) : null, [spriteAvailable, checkingServer, workspace, selectedFolder]);
+  const candidate = useMemo(() => (spriteAvailable || checkingServer) && (activeFile || selectedFolder !== null)
+    ? reactProjectRoot(workspace, selectedFolder) : null, [spriteAvailable, checkingServer, workspace, selectedFolder, activeFile]);
   const projectRoot = spriteAvailable ? candidate : null;
   const checkingProject = checkingServer && candidate !== null;
   const projectBuild = !preview && !linuxPort ? projectPreview.build : undefined;
@@ -216,6 +219,7 @@ export default function Playground({ spriteTerminalEnabled = false, linuxPreview
     }
     const boot = (restored: Workspace) => {
       if (controller.signal.aborted) return;
+      setOpenFiles(undefined);
       setWorkspace(restored);
       setProjectLoaded(true);
       if (resumeCloudLinux) { setLinuxMode(true); setLinuxActive(true); }
@@ -234,6 +238,20 @@ export default function Playground({ spriteTerminalEnabled = false, linuxPreview
     else boot(local);
     return () => controller.abort();
   }, [accountPersistence, browserLinuxEnabled, linuxPreviewEnabled, loadAccountProject]);
+
+  // Tab selection is local to this browser tab and account. It is never
+  // inferred from the complete file list or included in a filesystem sync.
+  const tabsKey = 'gareev-workspace-tabs-v1:' + (backup.owner || 'local');
+  useEffect(() => {
+    if (!projectLoaded || openFiles) return;
+    const {paths, active} = restoreTabs(cached(tabsKey), workspace);
+    setOpenFiles(paths);
+    if (active && active !== workspace.entry) setWorkspace({...workspace, entry: active});
+  }, [projectLoaded, openFiles, tabsKey, workspace]);
+
+  useEffect(() => {
+    if (openFiles) cache(tabsKey, {paths: openFiles, active: openFiles.length ? workspace.entry : ''});
+  }, [openFiles, tabsKey, workspace.entry]);
 
   useEffect(() => {
     if (!preview) return;
@@ -301,6 +319,14 @@ export default function Playground({ spriteTerminalEnabled = false, linuxPreview
   }
 
   function updateWorkspace(next: Workspace, fromLinux = false, projectEdit?: ProjectEdit) {
+    if (openFiles?.length && (fromLinux || projectEdit?.kind === 'rename' || projectEdit?.kind === 'remove')) {
+      const {paths, active} = reconcileTabs(openFiles, workspaceRef.current.entry, next, projectEdit);
+      if (paths.length !== openFiles.length || paths.some((path, index) => path !== openFiles[index])) {
+        setOpenFiles(paths);
+        if (!paths.length && mobilePane === 'editor') setMobilePane('files');
+      }
+      if (active && active !== next.entry) next = {...next, entry: active};
+    }
     if (!fromLinux && browserReady && projectEdit) {
       backup.markDirty();
       browserProject.current?.edit(projectEdit, next);
@@ -353,7 +379,10 @@ export default function Playground({ spriteTerminalEnabled = false, linuxPreview
     if ('error' in result) return setFileError(result.error);
 
     const kind = nameAction.kind === 'rename' ? nameAction.node.kind : nameAction.kind;
-    if (nameAction.kind === 'file') setMobilePane('editor');
+    if (nameAction.kind === 'file') {
+      openTab(result.path);
+      setMobilePane('editor');
+    }
     updateWorkspace(result.workspace, false, nameAction.kind === 'rename'
       ? structuralEdit(workspace, nameAction.node, result.path)
       : nameAction.kind === 'folder' ? {kind: 'mkdir', path: result.path}
@@ -541,6 +570,7 @@ export default function Playground({ spriteTerminalEnabled = false, linuxPreview
       if (!next) return appendTerminal({ command: prompt, logs, error: { key: 'terminalExportFailed' } });
       updateWorkspace(next);
       if (command.kind === 'create') {
+        openTab(next.entry);
         setTerminalCwd(joinPath(cwd, command.folder));
         setSelectedFolder(null);
         reveal(next.entry);
@@ -605,12 +635,38 @@ export default function Playground({ spriteTerminalEnabled = false, linuxPreview
     : /\.jsx$/i.test(activeFile.name) ? 'JavaScript' : !canRun ? msg('plainText') : canRun === 'python' ? 'Python' : canRun === 'html' ? 'HTML'
     : /\.[cm]?ts$/i.test(activeFile.name) ? 'TypeScript' : 'JavaScript';
 
+  function openTab(name: string) {
+    if (name) setOpenFiles(paths => paths?.includes(name) ? paths : [...(paths ?? []), name]);
+  }
+
+  // Navigation alone must not enqueue project saves or Linux filesystem edits.
+  function selectEntry(name: string) {
+    if (workspaceRef.current.entry === name) return;
+    const next = {...workspaceRef.current, entry: name};
+    workspaceRef.current = next;
+    setWorkspace(next);
+  }
+
+  function keepTabs({paths, active}: EditorTabsState) {
+    if (session || busy) return;
+    setOpenFiles(paths);
+    if (!active) {
+      setSelectedFolder(null);
+      if (mobilePane === 'editor') setMobilePane('files');
+    } else if (active !== workspace.entry) {
+      setSelectedFolder(null);
+      reveal(active);
+      selectEntry(active);
+    }
+  }
+
   function pickFile(name: string) {
     if (session || busy || !workspace.files.some((file) => file.name === name)) return;
     cancelNameAction();
     setSelectedFolder(null);
     reveal(name);
-    updateWorkspace({ ...workspace, entry: name });
+    openTab(name);
+    selectEntry(name);
     setMobilePane('editor');
   }
 
@@ -812,26 +868,22 @@ export default function Playground({ spriteTerminalEnabled = false, linuxPreview
             <Text as="p" className={styles.sidebarNote} color="secondary" variant="caption-2">{msg('addFileHint')}</Text>}
         </aside>
 
-        <TabProvider value={workspace.entry} onUpdate={pickFile}>
+        <TabProvider value={activeFile?.name ?? ''} onUpdate={pickFile}>
           <section className={styles.editArea} aria-label={msg('editor')} hidden={showingTerminal}>
-            {(!projectBuild || visibleMobilePane !== 'preview') && <div className={styles.mobileFile}>
+            {visibleMobilePane === 'preview' && !projectBuild && <div className={styles.mobileFile}>
               <Button size="m" view="flat" aria-label={msg('mobileFiles')} onClick={() => setMobilePane('files')}>
                 <Button.Icon><Icon data={ArrowLeft} size={16} /></Button.Icon>
               </Button>
-              {visibleMobilePane === 'preview' ? <Text variant="body-1">{msg('preview')}</Text> : activeFile && <>
-                <FileBadge name={activeFile.name} />
-                <Text variant="body-1" ellipsis title={activeFile.name}>{activeFile.name}</Text>
-              </>}
+              <Text variant="body-1">{msg('preview')}</Text>
             </div>}
             {showPublicNotice && <Text as="p" variant="caption-1" color="secondary" className={styles.mobileHtmlNotice}>
               {msg('htmlPublicNotice')}
             </Text>}
-            {workspace.files.length > 0 && <TabList className={styles.tabs} aria-label={msg('editorTabs')} contentOverflow="scroll" size="m">
-              {workspace.files.map((file) => (
-                <Tab key={file.name} value={file.name} disabled={busy} aria-label={file.name} title={file.name}
-                  icon={<span aria-hidden="true"><FileBadge name={file.name} /></span>}>{leafName(file.name)}</Tab>
-              ))}
-            </TabList>}
+            {activeFile && openFiles && <EditorTabs paths={openFiles} active={activeFile.name} msg={msg}
+              disabled={busy || !!session} onPick={pickFile} onBack={() => setMobilePane('files')}
+              onClose={name => keepTabs(retainTabs(openFiles, activeFile.name, path => path !== name))}
+              onCloseOthers={() => keepTabs({paths: [activeFile.name], active: activeFile.name})}
+              onCloseAll={() => keepTabs({paths: [], active: ''})} />}
             <div className={styles.canvas} data-html-preview={canViewPreview}>
               {activeFile ? (
                 <TabPanel value={activeFile.name} className={styles.editorPane}>
