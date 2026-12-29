@@ -151,6 +151,14 @@
 .gravityOptions, .gravityActions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .gravityActions { justify-content: flex-end; padding: 6px 12px; border-top: 1px solid var(--line); }
 
+.workbench[data-view='terminal'][data-targets='true'] { grid-template-rows: auto minmax(0, 1fr); }
+.terminalTarget {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px;
+  padding: 6px 12px; border-bottom: 1px solid var(--line);
+}
+.serverDetails { display: grid; gap: 4px; padding: 12px 12px 0; }
+.spritePanel { display: grid; min-height: 0; min-width: 0; grid-template-rows: minmax(0, 1fr); }
+.spritePanel[hidden],
 .terminalPanel[hidden],
 .workbench[data-view='terminal'] > .explorer,
 .workbench[data-view='terminal'] > .editArea { display: none; }

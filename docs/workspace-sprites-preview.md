@@ -1,9 +1,10 @@
 # Workspace · Fly Sprites 2 pilot
 
-This Preview-only diagnostic binds one signed-in Supabase account to one
-existing Sprite. Browser Linux, the Vercel Sandbox terminal, Run, project
-storage and their quotas are unchanged. The pilot has no UI, shell, file
-sync, project upload, public port or automatic provisioning.
+This Preview-only pilot binds one signed-in Supabase account to one
+existing Sprite. The diagnostics and interactive shell have separate flags.
+Browser Linux, Vercel Sandbox and Run keep their project files and quotas.
+The server has its own persistent disk. There is no project upload, file
+sync, public port or automatic provisioning.
 
 ## Setup
 
@@ -28,9 +29,48 @@ sync, project upload, public port or automatic provisioning.
 | `WORKSPACE_SPRITE_NAME` | Lowercase Sprite name |
 | `WORKSPACE_SPRITE_ID` | ID returned by Fly |
 | `WORKSPACE_SPRITES_TOKEN` | Secret scoped token |
-| `WORKSPACE_SPRITES` | `1` to enable |
+| `WORKSPACE_SPRITES` | `1` to enable diagnostics |
+| `WORKSPACE_SPRITES_TERMINAL` | `1` to also allow the owner to open a shell |
 
-## Smoke test
+## Interactive terminal
+
+Enable the second flag only on a trusted branch after reviewing its code.
+The owner can execute arbitrary shell commands inside the dedicated Sprite.
+Never share this machine with another customer or put credentials on its disk.
+
+Open Workspace → Terminal → On server. The selector uses the existing
+Terminal panel. It appears only after an owner-only capability check.
+Selecting the server does not start it. **Connect to server** opens a new
+metered Bash session. The project terminal stays mounted. Running a project
+file returns to its own console. Network access and package downloads are
+blocked on the server.
+
+The browser makes a same-origin WebSocket request to
+`/api/workspace-linux/sprites/terminal`. The Node.js route checks the
+origin, owner and flags before upgrading. It checks the binding, disk,
+budget and network policy before opening a [Fly exec session](https://docs.fly.io/sprites/api/2026-12-01/websockets/open-an-exec-session).
+Credentials and the upstream session ID stay on the server. This requires
+[Vercel Fluid compute](https://vercel.com/docs/functions/websockets).
+A standalone Next.js dev server cannot perform the upgrade.
+
+A connection ends after 60 seconds without input or 4 minutes total.
+Per-session limits are 1 MiB input and 8 MiB output. Resize events and
+output do not extend idle time. There is no automatic reconnect or replay.
+Disconnect closes the shell connection. It does not guarantee that the
+machine has stopped. Stop server affects all sessions on that machine.
+
+### Terminal smoke test
+
+1. Check that production and a second account have no server selector.
+   The owner should see only Files and Terminal in the primary navigation.
+2. Check status before and after selecting On server. It must not wake the VM.
+3. Connect. Run `pwd`, `node --version` and `stty size`. Resize, check
+   `stty size` again and interrupt `sleep 10` with Ctrl+C.
+4. Switch between the two consoles. Verify that each keeps its output and
+   that the project budget and save status are hidden in the server view.
+5. Disconnect. Use Stop server and verify the status independently.
+
+## Diagnostic smoke test
 
 Sign in on the selected Preview deployment. In its browser console, use the
 following helper. A status read does not wake the VM. Both `start` and
@@ -58,14 +98,15 @@ the spending cap or a provider limit was reached. Check the Fly dashboard.
 A second account should see 404. A signed-out request should return 401
 when auth is available. Production always returns 404.
 
-To disable the pilot, stop the VM and verify its state, remove the flag and
-token from Preview, revoke the scoped token in Fly and redeploy. Disabling
+To disable the pilot, stop the VM and verify its state, remove both flags and
+the token from Preview, revoke the scoped token in Fly and redeploy. Disabling
 the flag alone does not stop a VM or invalidate an earlier deployment's token.
 
 ## Offline checks
 
 ```sh
-npm test -- --runInBand lib/workspace-runtime app/api/workspace-linux/sprites lib/playground app/api/playground app/api/workspace-linux app/auth/__tests__/withApiAuth.test.ts
+npm test -- --runInBand app/playground lib/workspace-runtime lib/playground app/api/playground app/api/workspace-linux app/auth/__tests__/withApiAuth.test.ts
 ```
 
-These tests mock Fly and require no live credentials or VM.
+The bridge test uses two local WebSockets. Fly responses are simulated.
+No live credentials or VM are needed.

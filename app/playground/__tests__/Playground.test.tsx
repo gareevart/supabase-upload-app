@@ -4,6 +4,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { ThemeProvider } from '@gravity-ui/uikit';
 import { TextEncoder } from 'node:util';
 import Playground from '../Playground';
+import {useAuth} from '@/app/contexts/AuthContext';
 import { translateRunError } from '../messages';
 import { playgroundFetch } from '@/lib/playground/request';
 
@@ -13,6 +14,11 @@ jest.mock('@gravity-ui/navigation', () => {
   return { ActionBar: Object.assign(ActionBar, { Section: Slot, Group: Slot, Item: Slot }) };
 });
 jest.mock('@/features/favorites/ui/FavoriteToggleButton', () => ({ FavoriteToggleButton: () => null }));
+jest.mock('@/app/contexts/AuthContext', () => ({useAuth: jest.fn(() => ({user: null}))}));
+jest.mock('../SpriteTerminal', () => ({
+  __esModule: true,
+  default: ({visible}: {visible: boolean}) => <div data-testid="sprite" data-visible={visible} />,
+}));
 jest.mock('@/lib/playground/request', () => ({ playgroundFetch: jest.fn() }));
 jest.mock('../CodeEditor', () => ({
   __esModule: true,
@@ -32,6 +38,7 @@ beforeEach(() => {
   }));
   localStorage.clear();
   jest.clearAllMocks();
+  (useAuth as jest.Mock).mockReturnValue({user: null});
   (playgroundFetch as jest.Mock).mockReset();
   Object.assign(globalThis, { fetch: jest.fn(() => new Promise(() => {})) });
 });
@@ -238,8 +245,8 @@ it('switches between Files and a full terminal without discarding the draft or r
 it('displays the shared quota and disables Run when it runs out', async () => {
   (fetch as jest.Mock).mockResolvedValue(mockBudget({ ...demoBudget, remainingSeconds: 0 }));
   render(<Playground />, { wrapper: Providers });
-  fireEvent.click(screen.getByRole('button', { name: 'Shared Workspace runtime' }));
-  const budget = within(await screen.findByRole('group', { name: 'Shared Workspace runtime' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Cloud Runtime' }));
+  const budget = within(await screen.findByRole('group', { name: 'Cloud Runtime' }));
   expect(await budget.findByText('5h every 30 days')).toBeInTheDocument();
   expect(budget.getByRole('progressbar')).toHaveAttribute('aria-valuetext', '0h 00m 00s');
   expect(screen.queryByText(/starts left today/i)).not.toBeInTheDocument();
@@ -256,7 +263,7 @@ it.each([
 ])('shows %i seconds inside the progress bar with %s tone', async (remainingSeconds, tone, time) => {
   (fetch as jest.Mock).mockResolvedValue(mockBudget({ ...demoBudget, remainingSeconds }));
   render(<Playground />, { wrapper: Providers });
-  const trigger = screen.getByRole('button', { name: 'Shared Workspace runtime' });
+  const trigger = screen.getByRole('button', { name: 'Cloud Runtime' });
   expect(trigger).toHaveTextContent('Budget');
   fireEvent.click(trigger);
   const bar = await screen.findByRole('progressbar');
@@ -273,9 +280,9 @@ it('does not block Run or Terminal on a legacy zero count when runtime is availa
     } }),
   });
   render(<Playground />, { wrapper: Providers });
-  fireEvent.click(screen.getByRole('button', { name: 'Shared Workspace runtime' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Cloud Runtime' }));
   expect(await screen.findByRole('progressbar')).toHaveAttribute('aria-valuetext', '4h 56m 40s');
-  fireEvent.click(screen.getByRole('button', { name: 'Shared Workspace runtime' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Cloud Runtime' }));
   expect(screen.getByRole('button', { name: 'Run main.js' })).toBeEnabled();
   fireEvent.click(screen.getByRole('radio', { name: 'Terminal' }));
   const terminal = within(screen.getByRole('region', { name: 'Terminal' }));
@@ -349,7 +356,7 @@ it('runs an HTML file, keeps the editor open, restores the preview on reload, an
 it('blocks an HTML preview when shared runtime is enough only for a script', async () => {
   (fetch as jest.Mock).mockResolvedValue(mockBudget({ ...demoBudget, remainingSeconds: 60 }));
   render(<Playground />, { wrapper: Providers });
-  const trigger = screen.getByRole('button', { name: 'Shared Workspace runtime' });
+  const trigger = screen.getByRole('button', { name: 'Cloud Runtime' });
   fireEvent.click(trigger);
   expect(await screen.findByRole('progressbar')).toHaveAttribute('aria-valuetext', '0h 01m 00s');
   fireEvent.click(trigger);
@@ -679,15 +686,16 @@ it('recognizes the existing API quota error after the Workspace rename', () => {
     .toBe('playground.quotaUnavailable');
 });
 
-it('opens Browser Linux without a click when enabled and restores the existing editor draft', async () => {
+it('boots Browser Linux in the background and restores the existing editor draft', async () => {
   sessionStorage.setItem('gareev-playground-files-v2', JSON.stringify({
     entry: 'saved.txt', files: [{name: 'saved.txt', content: 'saved before boot'}], folders: [],
   }));
   render(<Playground browserLinuxEnabled />, {wrapper: Providers});
-  expect(screen.getByRole('radio', {name: 'Terminal'})).toBeChecked();
+  expect(screen.getByRole('radio', {name: 'Files'})).toBeChecked();
   // JSDOM has no JSPI runtime. Reaching this state proves the terminal
   // checked for support on mount, without pressing Start or selecting a mode.
   expect(await screen.findByText('This browser cannot run Ubuntu (WebAssembly JSPI is required).')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('radio', {name: 'Terminal'}));
   fireEvent.click(screen.getByRole('button', {name: 'Use quick commands'}));
   expect(screen.getByRole('textbox', {name: 'Terminal command'})).toBeEnabled();
   fireEvent.click(screen.getByRole('radio', { name: 'Files' }));
@@ -711,4 +719,61 @@ it('opens a clean Workspace with no starter or disabled Run, then keeps the firs
   render(<Playground />, {wrapper: Providers});
   expect(screen.getByRole('textbox', {name: 'first.js'})).toHaveValue('console.log(1)');
   expect(within(screen.getByRole('tree')).getAllByRole('treeitem')).toHaveLength(1);
+});
+
+const terminalPath = '/api/workspace-linux/sprites/terminal';
+it('keeps the pilot hidden and skips discovery outside the enabled signed-in Preview', () => {
+  const view = render(<Playground spriteTerminalEnabled />, {wrapper: Providers});
+  (useAuth as jest.Mock).mockReturnValue({user: {id: 'owner'}});
+  view.rerender(<Playground />);
+  expect(fetch).not.toHaveBeenCalledWith(terminalPath, expect.anything());
+  expect(screen.queryByRole('radio', {name: 'On server'})).toBeNull();
+});
+
+it('keeps both terminals mounted when switching and removes Fly on account change', async () => {
+  (useAuth as jest.Mock).mockReturnValue({user: {id: 'owner'}});
+  (fetch as jest.Mock).mockImplementation((path: string) =>
+    path === terminalPath ? Promise.resolve(mockBudget({enabled: true})) : new Promise(() => {}));
+  const view = render(<Playground spriteTerminalEnabled />, {wrapper: Providers});
+  expect(screen.queryByRole('radio', {name: 'On server'})).toBeNull();
+  expect(screen.queryByTestId('sprite')).toBeNull();
+  fireEvent.click(screen.getByRole('radio', {name: 'Terminal'}));
+  const original = screen.getByRole('textbox', {name: 'Terminal command'});
+  fireEvent.change(original, {target: {value: 'pwd'}});
+  const server = await screen.findByRole('radio', {name: 'On server'});
+  expect(screen.getByRole('radio', {name: 'In project'})).toBeChecked();
+  fireEvent.click(server);
+  const sprite = await screen.findByTestId('sprite');
+  expect(sprite).toHaveAttribute('data-visible', 'true');
+  expect(original).not.toBeVisible();
+  expect(screen.queryByRole('button', {name: 'Cloud Runtime'})).toBeNull();
+  expect(screen.getByRole('radio', {name: 'Terminal'})).toBeChecked();
+  fireEvent.click(screen.getByRole('radio', {name: 'In project'}));
+  expect(original).toBeVisible();
+  expect(original).toHaveValue('pwd');
+  expect(sprite).toHaveAttribute('data-visible', 'false');
+  fireEvent.click(server);
+  (fetch as jest.Mock).mockResolvedValue({ok: false, status: 404});
+  (useAuth as jest.Mock).mockReturnValue({user: {id: 'other'}});
+  await act(async () => view.rerender(<Playground spriteTerminalEnabled />));
+  expect(screen.queryByRole('radio', {name: 'On server'})).toBeNull();
+  expect(sprite).not.toBeInTheDocument();
+  expect(original).toBeVisible();
+});
+
+it('names the command location in Russian and routes Run back to the project', async () => {
+  localStorage.setItem('app-language', 'ru');
+  (useAuth as jest.Mock).mockReturnValue({user: {id: 'owner'}});
+  (fetch as jest.Mock).mockImplementation((path: string) =>
+    path === terminalPath ? Promise.resolve(mockBudget({enabled: true})) : new Promise(() => {}));
+  (playgroundFetch as jest.Mock).mockResolvedValue(mockBudget({kind: 'output', output: 'ok', exitCode: 0}));
+  render(<Playground spriteTerminalEnabled />, {wrapper: Providers});
+  fireEvent.click(screen.getByRole('radio', {name: 'Терминал'}));
+  fireEvent.click(await screen.findByRole('radio', {name: 'На сервере'}));
+  expect(screen.getByText('Где выполнять команды')).toBeVisible();
+  expect(screen.queryByText(/Fly|Sprites/i)).toBeNull();
+  fireEvent.click(screen.getByRole('radio', {name: 'Файлы'}));
+  fireEvent.click(screen.getByRole('button', {name: /main.js/}));
+  expect(await screen.findByText('ok')).toBeVisible();
+  expect(screen.getByRole('radio', {name: 'В проекте'})).toBeChecked();
 });

@@ -1,7 +1,9 @@
 /** @jest-environment node */
+import WebSocket from 'ws';
 import {spritesProvider} from '../providers/sprites';
 
 jest.mock('server-only', () => ({}), {virtual: true});
+jest.mock('ws', () => jest.fn());
 
 const binding = {name: 'pilot', id: 'sprite-test', token: 'mock-token'};
 const provider = spritesProvider(binding, new AbortController().signal);
@@ -101,4 +103,39 @@ test('preserves the provider rate-limit signal without replaying or exposing res
   fetcher.mockResolvedValueOnce(new Response('private', {status: 429}));
   await expect(provider.getStatus()).rejects.toMatchObject({code: 'busy', message: 'busy'});
   expect(fetcher).toHaveBeenCalledTimes(1);
+});
+
+test('opens a fixed PTY with server credentials only after the same spend and egress checks as exec', async () => {
+  const socket = jest.mocked(WebSocket);
+  socket.mockClear();
+  preflight({}, {rules: []});
+  await expect(provider.openTerminal()).rejects.toMatchObject({code: 'configuration'});
+  fetcher.mockResolvedValueOnce(Response.json({...info, spend_limit: {...spend, reached: true}}));
+  await expect(provider.openTerminal()).rejects.toMatchObject({code: 'budget'});
+  expect(socket).not.toHaveBeenCalled();
+
+  preflight();
+  await provider.openTerminal();
+  expect(socket).toHaveBeenCalledTimes(1);
+  const [target, options] = socket.mock.calls[0];
+  const url = new URL(String(target));
+  expect(url.origin + url.pathname).toBe('wss://api.sprites.dev/v1/sprites/pilot/exec');
+  expect(Object.fromEntries(url.searchParams)).toEqual({
+    cmd: '/bin/bash', tty: 'true', stdin: 'true', env: 'TERM=xterm-256color', cols: '80', rows: '24',
+  });
+  expect(options).toMatchObject({
+    headers: {Authorization: 'Bearer mock-token', 'Sprites-Api-Version': '2026-12-01'},
+    followRedirects: false, perMessageDeflate: false,
+  });
+});
+
+test('an abandoned browser handshake cannot wake the Sprite after the policy checks', async () => {
+  const socket = jest.mocked(WebSocket);
+  socket.mockClear();
+  const controller = new AbortController();
+  preflight();
+  const pending = spritesProvider(binding, controller.signal).openTerminal();
+  controller.abort();
+  await expect(pending).rejects.toThrow();
+  expect(socket).not.toHaveBeenCalled();
 });

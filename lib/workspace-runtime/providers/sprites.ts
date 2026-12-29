@@ -1,6 +1,7 @@
 import 'server-only';
+import WebSocket from 'ws';
 import {z} from 'zod';
-import {RuntimeError, type ComputeProvider, type RuntimeStatus} from '../types';
+import {RuntimeError, type TerminalProvider, type RuntimeStatus} from '../types';
 
 const API = 'https://api.sprites.dev/v1/sprites/';
 const API_VERSION = '2026-12-01';
@@ -77,15 +78,16 @@ async function readReply(response: Response, streaming: boolean): Promise<unknow
 
 type Binding = {name: string; id: string; token: string};
 
-export function spritesProvider(binding: Binding, signal: AbortSignal): ComputeProvider {
+export function spritesProvider(binding: Binding, signal: AbortSignal): TerminalProvider {
   const base = API + encodeURIComponent(binding.name);
+  const headers = {Authorization: 'Bearer ' + binding.token, 'Sprites-Api-Version': API_VERSION};
   async function request(path: '' | '/policy/network' | '/start' | '/stop' | '/exec', payload?: object) {
     const deadline = AbortSignal.timeout(payload ? 38_000 : 6_000);
     try {
       const response = await fetch(base + path, {
         method: payload ? 'POST' : 'GET', cache: 'no-store', redirect: 'error',
         headers: {
-          Authorization: 'Bearer ' + binding.token, 'Sprites-Api-Version': API_VERSION,
+          ...headers,
           ...(payload && {'Content-Type': 'application/json'}),
         },
         body: payload && JSON.stringify(payload), signal: AbortSignal.any([signal, deadline]),
@@ -118,6 +120,21 @@ export function spritesProvider(binding: Binding, signal: AbortSignal): ComputeP
 
   return {
     async getStatus() { return (await inspect()).state; },
+    async openTerminal() {
+      // An exec socket can wake the VM. Recheck the binding on every connection.
+      await preflight();
+      signal.throwIfAborted();
+      const url = new URL(base + '/exec');
+      url.protocol = 'wss:';
+      url.search = new URLSearchParams({
+        cmd: '/bin/bash', tty: 'true', stdin: 'true', env: 'TERM=xterm-256color',
+        cols: '80', rows: '24',
+      }).toString();
+      return new WebSocket(url, {
+        headers, handshakeTimeout: 30_000, followRedirects: false,
+        maxPayload: 256 * 1024, perMessageDeflate: false,
+      });
+    },
     async start() {
       if (await preflight() === 'running') return;
       const event = await request('/start', {});

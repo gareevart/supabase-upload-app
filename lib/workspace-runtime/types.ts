@@ -9,6 +9,10 @@ export interface ComputeProvider {
   exec(argv: readonly [string, ...string[]]): Promise<CommandResult>;
 }
 
+export interface TerminalProvider extends ComputeProvider {
+  openTerminal(): Promise<import('ws').WebSocket>;
+}
+
 export class RuntimeError extends Error {
   constructor(readonly code: 'configuration' | 'budget' | 'timeout' | 'busy' | 'upstream') {
     super(code);
