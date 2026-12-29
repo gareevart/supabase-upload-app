@@ -5,6 +5,28 @@ import {createProjectFs, editProject, projectSnapshot} from '../../public/worksp
 
 const seed = {files: [{name: 'main.js', content: 'start\n'}], folders: []};
 
+test('removing the last file notifies the backup worker and leaves an empty snapshot', () => {
+  const fs = createProjectFs(MemoryFs, seed);
+  const changes = [];
+  fs.onChange(event => changes.push(event));
+  const edit = {kind: 'remove', path: 'main.js', directory: false, before: 'start\n'};
+  assert.throws(() => editProject(fs, {...edit, before: 'stale'}));
+  assert.deepEqual(changes, []);
+  editProject(fs, edit);
+  assert.deepEqual(changes, [{type: 'remove', path: '/main.js'}]);
+  assert.deepEqual(projectSnapshot(fs, seed), {files: [], folders: [], limited: false});
+});
+
+test('guarded folder removal emits backup events for files and directories in child-first order', () => {
+  const fs = createProjectFs(MemoryFs, {files: [{name: 'a/b/c', content: 'text'}], folders: ['a', 'a/b']});
+  const changes = [];
+  fs.onChange(event => changes.push(event));
+  editProject(fs, {kind: 'remove', directory: true, path: 'a',
+    expected: ['a', 'a/b', 'a/b/c'], contents: {'a/b/c': 'text'}});
+  assert.deepEqual(changes, ['/a/b/c', '/a/b', '/a'].map(path => ({type: 'remove', path})));
+  assert.deepEqual(fs.readdir('/'), []);
+});
+
 test('preserves Linux edits on conflict, and never follows or recursively deletes hidden entries', () => {
   const fs = createProjectFs(MemoryFs, seed);
   fs.writeFile('/main.js', 'from Linux');

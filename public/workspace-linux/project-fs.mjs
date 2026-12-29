@@ -157,16 +157,15 @@ export function editProject(fs, edit) {
             if (child.type === 'dir') collect(next);
             else if (child.type !== 'file' || Number(fs.getattr(next).size) > maxBytes ||
               decoder.decode(fs.readFile(next)) !== edit.contents[next.slice(1)]) throw new Error('Folder changed in Linux');
-            entries.push(next);
+            entries.push({path: next, directory: child.type === 'dir'});
           }
         }
         collect(source);
-        for (const path of entries) fs.rm(path);
-        fs.rm(source);
-      } else {
-        guardFile();
-        fs.rm(source);
-      }
+        for (const {path, directory} of entries) fs.remove(path, directory);
+      } else guardFile();
+      // MemoryFs.rm is silent. Use the mount operation so onChange schedules
+      // an account backup even when the last file was just removed.
+      fs.remove(source, edit.directory);
       break;
     default:
       throw new Error('Unknown project edit');
