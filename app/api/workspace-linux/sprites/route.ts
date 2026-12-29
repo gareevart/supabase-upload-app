@@ -3,7 +3,7 @@ import {z} from 'zod';
 import {withApiAuth} from '@/app/auth/withApiAuth';
 import {readBoundedJson} from '@/lib/playground/input';
 import {spritesPreviewEnabled, workspacePilot} from '@/lib/workspace-runtime/registry';
-import {RuntimeError, type ComputeProvider} from '@/lib/workspace-runtime/types';
+import {RuntimeError, runtimeErrorStatus, type ComputeProvider} from '@/lib/workspace-runtime/types';
 
 export const runtime = 'nodejs';
 export const maxDuration = 60;
@@ -13,7 +13,6 @@ const json = (data: object, status = 200) => NextResponse.json(data, {
   status, headers: {'Cache-Control': 'private, no-store'},
 });
 const missing = () => json({error: 'disabled'}, 404);
-const errors = {configuration: 409, budget: 429, busy: 429, timeout: 504, upstream: 502, conflict: 409, unsupported: 422, offline: 409};
 
 // Only these fixed diagnostics cross the HTTP boundary. Never echo guest logs.
 async function version(provider: ComputeProvider, binary: 'node' | 'npm') {
@@ -43,7 +42,7 @@ const authenticated = withApiAuth(async (req, user) => {
     }
   } catch (error) {
     const code = error instanceof RuntimeError ? error.code : 'upstream';
-    return json({error: code}, errors[code]);
+    return json({error: code}, runtimeErrorStatus[code]);
   }
 });
 

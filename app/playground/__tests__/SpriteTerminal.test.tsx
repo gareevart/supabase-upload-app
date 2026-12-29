@@ -2,6 +2,7 @@ import '@testing-library/jest-dom';
 import {ThemeProvider} from '@gravity-ui/uikit';
 import {act, fireEvent, render, screen, waitFor} from '@testing-library/react';
 import {TextEncoder} from 'node:util';
+import {MAX_PREVIEW_BYTES, PREVIEW_PREFIX} from '@/lib/workspace-runtime/preview-document';
 import SpriteTerminal from '../SpriteTerminal';
 
 const mockTerm = {
@@ -164,6 +165,7 @@ test('disconnect does not stop the VM or reconnect, and old messages cannot affe
 
 test.each([
   ['{"type":"error","code":"budget"}', 'spriteBudget'],
+  ['{"type":"error","code":"access"}', 'spriteAccess'],
   ['{"type":"error","code":"idle"}', 'spriteIdle'],
   ['{"type":"error","code":"unknown","detail":"private details"}', 'spriteFailed'],
   ['private details', 'spriteFailed'],
@@ -220,4 +222,114 @@ test('offers to stop an already running server without opening another session',
   expect(button('spriteStop')).toBeEnabled();
   expect(Socket.connections).toHaveLength(0);
   expect(request).toHaveBeenCalledTimes(1);
+});
+
+const respond = (body: unknown, ok = true) => ({ok, json: async () => body});
+
+test('builds and refreshes only on request, isolates the app and returns to the same terminal', async () => {
+  const {ws} = await setup();
+  expect(screen.queryByRole('button', {name: 'spritePreview'})).toBeNull();
+  ws.receive('{"type":"ready"}');
+  expect(request).toHaveBeenCalledTimes(1);
+  const html = PREVIEW_PREFIX + '<div title="&quot;">First app</div><script>window.counter = 1</script>';
+  request.mockResolvedValueOnce(respond({html}));
+  fireEvent.click(button('spritePreview'));
+  expect(screen.getByText('spritePreviewLoading')).toBeVisible();
+  const frame = await screen.findByTitle('preview');
+  expect(request).toHaveBeenLastCalledWith('/api/workspace-linux/sprites/preview', expect.objectContaining({
+    method: 'POST', body: '{}', mode: 'same-origin', credentials: 'same-origin', cache: 'no-store', redirect: 'error',
+    headers: {'Content-Type': 'application/json'},
+  }));
+  expect(frame).toHaveAttribute('sandbox', 'allow-scripts');
+  expect(frame).toHaveAttribute('referrerpolicy', 'no-referrer');
+  const child = (element: HTMLElement) => {
+    const wrapper = element.getAttribute('srcdoc')!;
+    expect(wrapper.startsWith(PREVIEW_PREFIX)).toBe(true);
+    const doc = new DOMParser().parseFromString(wrapper, 'text/html');
+    expect(doc.querySelector('script')).toBeNull();
+    expect(doc.querySelectorAll('iframe')).toHaveLength(1);
+    return doc.querySelector('iframe')!;
+  };
+  const embedded = child(frame);
+  expect(embedded.getAttribute('sandbox')).toBe('allow-scripts');
+  expect(embedded.getAttribute('srcdoc')).toBe(html);
+  expect(frame).not.toHaveAttribute('src');
+  expect(screen.getByLabelText('serverTerminal')).not.toBeVisible();
+  expect(screen.getByText('spritePreviewNotice')).toBeVisible();
+  expect(screen.queryByRole('button', {name: 'spriteInterrupt'})).toBeNull();
+  request.mockResolvedValueOnce(respond({html: PREVIEW_PREFIX + '<p>Updated</p>'}));
+  fireEvent.click(button('spritePreviewRefresh'));
+  expect(child(await screen.findByTitle('preview')).getAttribute('srcdoc')).toBe(PREVIEW_PREFIX + '<p>Updated</p>');
+  fireEvent.click(button('spriteBackToTerminal'));
+  expect(screen.queryByTitle('preview')).toBeNull();
+  expect(screen.getByLabelText('serverTerminal')).toBeVisible();
+  expect(mockTerm.focus).toHaveBeenCalledTimes(2);
+  expect(ws.close).not.toHaveBeenCalled();
+  expect(Socket.connections).toHaveLength(1);
+  expect(request).toHaveBeenCalledTimes(3);
+});
+
+test.each([
+  ['not_running', 'spritePreviewStart'], ['build_failed', 'spritePreviewBuild'],
+  ['too_large', 'spritePreviewSize'], ['access', 'spriteAccess'], ['busy', 'spriteBusy'],
+  ['budget', 'spriteBudget'], ['timeout', 'spritePreviewTimeout'], ['configuration', 'spriteConfiguration'],
+  ['offline', 'spritePreviewOffline'], ['upstream', 'previewUnavailable'],
+])('shows a local preview message for %s and leaves the terminal connected', async (error, label) => {
+  const {ws} = await setup();
+  ws.receive('{"type":"ready"}');
+  request.mockResolvedValueOnce(respond({error, message: 'private details'}, false));
+  fireEvent.click(button('spritePreview'));
+  expect(await screen.findByText(label)).toBeVisible();
+  expect(screen.queryByText(/private details/)).toBeNull();
+  expect(screen.queryByTitle('preview')).toBeNull();
+  fireEvent.click(button('spriteBackToTerminal'));
+  expect(button('spritePreview')).toBeEnabled();
+  expect(ws.close).not.toHaveBeenCalled();
+});
+
+test('rejects unguarded, malformed and over-budget preview documents', async () => {
+  const {ws} = await setup();
+  ws.receive('{"type":"ready"}');
+  for (const html of ['<script>bad()</script>', PREVIEW_PREFIX, undefined,
+    PREVIEW_PREFIX + 'ё'.repeat(MAX_PREVIEW_BYTES / 2)]) {
+    request.mockResolvedValueOnce(respond({html}));
+    fireEvent.click(button('spritePreview'));
+    expect(await screen.findByText(html && html.length > 1024 ? 'spritePreviewSize' : 'previewUnavailable')).toBeVisible();
+    expect(screen.queryByTitle('preview')).toBeNull();
+    fireEvent.click(button('spriteBackToTerminal'));
+  }
+});
+
+test.each(['disconnect', 'hide', 'idle', 'back', 'unmount'])('aborts a pending preview on %s and ignores a late response', async action => {
+  const {ws, rerender, unmount} = await setup();
+  ws.receive('{"type":"ready"}');
+  let finish!: () => void;
+  request.mockReturnValueOnce(new Promise(resolve => {
+    finish = () => resolve(respond({html: PREVIEW_PREFIX + 'stale'}));
+  }));
+  fireEvent.click(button('spritePreview'));
+  const {signal} = request.mock.calls[1][1];
+  expect(signal.aborted).toBe(false);
+  if (action === 'hide') { rerender(view(false)); rerender(view()); }
+  else if (action === 'idle') ws.receive('{"type":"error","code":"idle"}');
+  else if (action === 'unmount') unmount();
+  else fireEvent.click(button(action === 'back' ? 'spriteBackToTerminal' : 'spriteDisconnect'));
+  expect(signal.aborted).toBe(true);
+  await act(async () => { finish(); });
+  expect(screen.queryByTitle('preview')).toBeNull();
+  expect(screen.queryByText('spritePreviewLoading')).toBeNull();
+});
+
+test('expires a slow build without retry or closing the terminal', async () => {
+  const {ws} = await setup();
+  ws.receive('{"type":"ready"}');
+  jest.useFakeTimers();
+  try {
+    fireEvent.click(button('spritePreview'));
+    act(() => jest.advanceTimersByTime(55_000));
+    expect(screen.getByText('spritePreviewTimeout')).toBeVisible();
+    expect(request.mock.calls[1][1].signal.aborted).toBe(true);
+    expect(ws.close).not.toHaveBeenCalled();
+    expect(request).toHaveBeenCalledTimes(2);
+  } finally { jest.useRealTimers(); }
 });

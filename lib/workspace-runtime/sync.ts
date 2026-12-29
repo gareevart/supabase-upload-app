@@ -8,7 +8,11 @@ export const SYNC_EXCLUDED_NAMES = [
   '.netrc', '.pypirc', '.yarnrc.yml', '.env', '.envrc', '.docker', '.kube',
   'id_rsa', 'id_ed25519', 'id_ecdsa', 'id_dsa',
 ] as const;
-export const SYNC_EXCLUDED_SUFFIXES = ['.key', '.pem', '.p12', '.pfx'] as const;
+// Common Vite assets stay on the durable disk and are bundled into the
+// preview. Exclude by path on both sides so absence never signals deletion.
+export const SYNC_EXCLUDED_SUFFIXES = [
+  '.key', '.pem', '.p12', '.pfx', '.png', '.jpg', '.jpeg', '.gif', '.webp', '.avif', '.ico', '.woff', '.woff2', '.ttf',
+] as const;
 const excluded = new Set<string>(SYNC_EXCLUDED_NAMES);
 
 export function isSyncPath(path: string): boolean {

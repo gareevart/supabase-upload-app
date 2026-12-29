@@ -10,12 +10,18 @@ export interface ComputeProvider {
 }
 
 export interface TerminalProvider extends ComputeProvider {
+  preview(): Promise<string>;
   syncFiles(changes: import('../playground/linux-workspace-sync').LinuxChange[]): Promise<import('../playground/workspace').Workspace>;
   openTerminal(): Promise<import('ws').WebSocket>;
 }
 
+export const runtimeErrorStatus = {
+  configuration: 409, budget: 429, timeout: 504, busy: 429, upstream: 502, conflict: 409,
+  unsupported: 422, offline: 409, access: 503, not_running: 409, too_large: 413, build_failed: 422,
+} as const;
+
 export class RuntimeError extends Error {
-  constructor(readonly code: 'configuration' | 'budget' | 'timeout' | 'busy' | 'upstream' | 'conflict' | 'unsupported' | 'offline') {
+  constructor(readonly code: keyof typeof runtimeErrorStatus) {
     super(code);
   }
 }

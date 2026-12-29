@@ -4,7 +4,7 @@ import {MAX_CODE_BYTES, readBoundedJson} from '@/lib/playground/input';
 import {parseLinuxChanges, type LinuxChange} from '@/lib/playground/linux-workspace-sync';
 import {spritesTerminalEnabled, workspacePilot} from '@/lib/workspace-runtime/registry';
 import {isSyncPath, isSyncText} from '@/lib/workspace-runtime/sync';
-import {RuntimeError} from '@/lib/workspace-runtime/types';
+import {RuntimeError, runtimeErrorStatus} from '@/lib/workspace-runtime/types';
 
 export const runtime = 'nodejs';
 export const maxDuration = 60;
@@ -14,10 +14,6 @@ const json = (data: object, status = 200) => NextResponse.json(data, {
 });
 const missing = () => json({error: 'disabled'}, 404);
 const invalid = () => json({error: 'invalid_changes'}, 400);
-const errors = {
-  configuration: 409, budget: 429, busy: 429, timeout: 504, upstream: 502,
-  conflict: 409, offline: 409, unsupported: 422,
-};
 
 function parseChanges(body: unknown): LinuxChange[] | null {
   if (!body || typeof body !== 'object' || !('changes' in body) || Object.keys(body).length !== 1) return null;
@@ -51,7 +47,7 @@ const authenticated = withApiAuth(async (req, user) => {
     return json({workspace: await provider.syncFiles(changes)});
   } catch (error) {
     const code = error instanceof RuntimeError ? error.code : 'upstream';
-    return json({error: code}, errors[code]);
+    return json({error: code}, runtimeErrorStatus[code]);
   }
 });
 

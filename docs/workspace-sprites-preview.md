@@ -18,12 +18,24 @@ no public port or automatic provisioning.
    of at most $4 for this VM. The cap excludes cold storage and enforcement
    can lag. It cannot guarantee a zero bill for the organization. Configure
    the [outbound policy](https://docs.fly.io/sprites/sprites-2/egress-policies)
-   with exactly `{"rules":[{"domain":"*","action":"deny"}]}`. Empty rules
-   allow internet access. The pilot never changes these settings.
-3. Mint a short-lived [scoped token](https://docs.fly.io/sprites/sprites-2/scoped-tokens)
-   for that Sprite with `read`, `start`, `stop` and `exec`. Keep the admin
-   token out of the app. Set these **server-only** environment variables for
-   the trusted Vercel Preview branch only, then redeploy that preview.
+   below for package installs. For an offline shell use only the final
+   deny rule. Empty rules allow internet access and fail the preflight.
+3. Create a [token](https://docs.fly.io/sprites/sprites-2/scoped-tokens)
+   restricted to the dedicated Sprite. The dashboard pilot uses the exact
+   Sprite name with no expiry so subsequent sign-ins and deploys keep working.
+   Verify its scope before storing it. Never use an unrestricted organization
+   credential. Save the token as a write-only Vercel Secret for the trusted
+   Preview branch only. Redeploy the branch after any rotation. Old deployments
+   retain the old secret until it expires or is revoked.
+
+```json
+{"rules":[
+  {"domain":"registry.npmjs.org","action":"allow","methods":["GET","HEAD"]},
+  {"domain":"pypi.org","action":"allow","methods":["GET","HEAD"]},
+  {"domain":"files.pythonhosted.org","action":"allow","methods":["GET","HEAD"]},
+  {"domain":"*","action":"deny"}
+]}
+```
 
 | Variable | Value |
 | --- | --- |
@@ -44,8 +56,12 @@ Open Workspace → Terminal → On server. The selector uses the existing
 Terminal panel. It appears only after an owner-only capability check.
 Selecting the server does not start it. **Connect to server** opens a new
 metered Bash session. The project terminal stays mounted. Running a project
-file returns to its own console. Network access and package downloads are
-blocked on the server.
+file returns to its own console. The shell uses HTTPS for npm and PyPI.
+The network policy permits GET and HEAD on the three listed domains over
+HTTP and HTTPS. It blocks other domains, including downloads from GitHub.
+Use trusted packages. The allowlist does not validate install scripts.
+Npm audit is off because it needs POST. Python packages install in the
+user's persistent environment at `/home/sprite/.workspace-python`.
 
 The browser makes a same-origin WebSocket request to
 `/api/workspace-linux/sprites/terminal`. The Node.js route checks the
@@ -78,9 +94,36 @@ checks the VM again before each operation and rejects a stopped machine.
 A separate non-TTY exec runs the fixed Python 3 helper. Only stdin carries
 project changes. The server validates the returned tree before forwarding it.
 Limits are 100 files, 100 folders and 1 MiB of UTF-8 text in the editor.
-Dependency, build and sensitive paths such as `node_modules`, `.git`, `.env`,
-and private key files are excluded by path. This cannot detect secrets in
-source code. Unsupported links or binary files on the server pause sync.
+Dependencies, build output, common image and font binaries, `.git`, `.env`
+and private keys stay out of text sync. The preview can still bundle assets
+from disk. This cannot detect secrets embedded in source. Other unsupported
+binaries or links pause sync.
+
+## React preview
+
+In an empty directory, run these commands once.
+
+```sh
+npm create vite@latest my-app -- --template react --no-interactive --no-immediate
+cd my-app
+npm install
+npm run dev
+```
+
+Click **Preview** once Vite is listening on port 5173. Try the starter
+counter. **Refresh** rebuilds from disk and resets app state. **Back to
+terminal** returns to the same shell. After a server stop, run
+`cd my-app && npm run dev` again. No public port or additional service is needed.
+
+The owner-only POST to `/api/workspace-linux/sprites/preview` accepts only
+an empty JSON object. It checks the running machine and matches the Vite
+listener to a working directory under the workspace. A fixed guest helper
+runs the project's Vite build in memory without writing dist. Project config
+and plugins can execute inside the VM. Use trusted code. One HTML document
+of at most 2 MiB is returned as private JSON. A sandboxed frame inside an
+isolated wrapper renders it with inline scripts, styles and data assets.
+It cannot use the Workspace origin. There is no proxy to arbitrary ports,
+HMR, backend API forwarding or remote resource loading.
 
 The first snapshot merges distinct paths without inferring deletions.
 While connected, the common version stays in memory. Concurrent changes

@@ -95,6 +95,18 @@ test('neither uploads secrets and dependencies nor removes a directory containin
   expect(readFileSync(join(src, '.env'), 'utf8')).toBe('hidden');
 });
 
+test('keeps binary Vite assets on the server while syncing source without deleting their folder', () => {
+  const path = 'src/hero.PNG';
+  const image = Buffer.of(0x89, 80, 78, 71, 0, 255);
+  mkdirSync(join(root, 'src'));
+  writeFileSync(join(root, path), image);
+  const source = file('App.jsx', null, 'import hero from "./src/hero.PNG"');
+  expect(run([source])).toMatchObject({folders: ['src'], files: [{name: 'App.jsx'}]});
+  run([{kind: 'folder', path: 'src', create: false}], 73);
+  run([file(path, null, 'overwritten')], 74);
+  expect(readFileSync(join(root, path))).toEqual(image);
+});
+
 test('rejects deleting an unexpected child, missing parents and case-insensitive collisions', () => {
   mkdirSync(join(root, 'src'), {recursive: true});
   writeFileSync(join(root, 'src', 'new'), 'terminal');

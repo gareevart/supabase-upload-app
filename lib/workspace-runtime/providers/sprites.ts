@@ -2,6 +2,7 @@ import 'server-only';
 import WebSocket from 'ws';
 import {z} from 'zod';
 import {SYNC_ROOT} from '../sync-guest';
+import {capturePreview, previewCommand} from './preview-session';
 import {exchangeFiles, syncCommand} from './sync-session';
 import {RuntimeError, type TerminalProvider, type RuntimeStatus} from '../types';
 
@@ -38,9 +39,38 @@ const pilot = z.object({
     amount_cents: z.int().positive().max(400), month_spend_cents: z.int().nonnegative().nullable(), reached: z.boolean(),
   }),
 });
-const offline = z.object({
-  rules: z.tuple([z.strictObject({domain: z.literal('*'), action: z.literal('deny')})]),
+// Fly gives exact domains precedence over the wildcard. Only allow the
+// original offline policy or all three read-only registry exceptions.
+// Address rules bypass the policy proxy, even on port 443.
+const registries = ['registry.npmjs.org', 'pypi.org', 'files.pythonhosted.org'] as const;
+const readMethod = z.enum(['GET', 'HEAD']);
+const rule = z.discriminatedUnion('action', [
+  z.strictObject({domain: z.literal('*'), action: z.literal('deny')}),
+  z.strictObject({
+    domain: z.enum(registries), action: z.literal('allow'),
+    methods: z.tuple([readMethod, readMethod]).refine(([a, b]) => a !== b),
+  }),
+]);
+const egress = z.strictObject({
+  rules: z.array(rule).refine(rules => {
+    if (rules.length === 1) return rules[0].action === 'deny';
+    return rules.length === registries.length + 1 && new Set(rules.map(r => r.domain)).size === rules.length;
+  }),
 });
+// Registry traffic uses the Sprite's injected CA. The proxy allows GET/HEAD
+// only, so skip npm's automatic audit POST. Keep packages out of text sync.
+const shellCommand = ['/bin/bash', '-c', [
+  `mkdir -p -m 700 -- ${SYNC_ROOT} && test ! -L ${SYNC_ROOT} || exit 1`,
+  'export npm_config_registry=https://registry.npmjs.org/ npm_config_audit=false',
+  'export PIP_INDEX_URL=https://pypi.org/simple PIP_DISABLE_PIP_VERSION_CHECK=1',
+  'venv=/home/sprite/.workspace-python',
+  'if test ! -L "$venv" && { test -x "$venv/bin/pip" || python3 -Im venv "$venv"; }; then',
+  '  export VIRTUAL_ENV="$venv" PATH="$venv/bin:$PATH"',
+  'else',
+  '  export PIP_USER=1',
+  'fi',
+  `cd -- ${SYNC_ROOT} && exec /bin/bash -i`,
+].join('\n')];
 const result = z.object({
   type: z.literal('exec'), exit_status: z.int(), stdout: z.string().default(''), stderr: z.string().default(''),
   truncated: z.literal(false).optional(), lossy: z.literal(false).optional(),
@@ -71,6 +101,7 @@ function failure(event: unknown, httpStatus: number): never {
   if (code === 'sprite_spend_limit_reached') throw new RuntimeError('budget');
   if (httpStatus === 429 || code === 'org_limit_exceeded' || code === 'rate_limited') throw new RuntimeError('busy');
   if (code === 'exec_timeout' || code === 'operation_timeout') throw new RuntimeError('timeout');
+  if (httpStatus === 401 || httpStatus === 403) throw new RuntimeError('access');
   throw new RuntimeError('upstream');
 }
 
@@ -150,7 +181,7 @@ export function spritesProvider(binding: Binding, signal: AbortSignal): Terminal
     const limit = settings.data.spend_limit;
     if (limit.reached || (limit.month_spend_cents !== null && limit.month_spend_cents >= limit.amount_cents)) throw new RuntimeError('budget');
     const policy = await request('/policy/network');
-    const network = offline.safeParse(policy);
+    const network = egress.safeParse(policy);
     if (!network.success) return misconfigured('network', policy, network.error);
     return state;
   }
@@ -177,13 +208,16 @@ export function spritesProvider(binding: Binding, signal: AbortSignal): Terminal
     async getStatus() { return (await inspect()).state; },
     async openTerminal() {
       await preflight();
-      return openSession(['/bin/bash', '-c',
-        `mkdir -p -m 700 -- ${SYNC_ROOT} && test ! -L ${SYNC_ROOT} && cd -- ${SYNC_ROOT} && exec /bin/bash -i`], true);
+      return openSession(shellCommand, true);
     },
     async syncFiles(changes) {
       // Only an explicit terminal connection should start a stopped VM.
       if (await preflight() !== 'running') throw new RuntimeError('offline');
       return exchangeFiles(openSession(syncCommand, false), changes, signal);
+    },
+    async preview() {
+      if (await preflight() !== 'running') throw new RuntimeError('offline');
+      return capturePreview(openSession(previewCommand, false), signal);
     },
     async start() {
       if (await preflight() === 'running') return;

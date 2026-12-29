@@ -4,6 +4,7 @@ import '@xterm/xterm/css/xterm.css';
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {ActionTooltip, Alert, Button, Text} from '@gravity-ui/uikit';
 import type {Terminal} from '@xterm/xterm';
+import {MAX_PREVIEW_BYTES, PREVIEW_PREFIX} from '@/lib/workspace-runtime/preview-document';
 import type {MessageKey} from './messages';
 import {useServerSync, type SyncProject} from './useServerSync';
 import TerminalClipboard from './TerminalClipboard';
@@ -20,8 +21,77 @@ type Notice = {key: MessageKey; code?: number; error?: boolean};
 const API = '/api/workspace-linux/sprites';
 const errors = new Map<string, MessageKey>([
   ['configuration', 'spriteConfiguration'], ['budget', 'spriteBudget'], ['busy', 'spriteBusy'],
-  ['timeout', 'spriteTimeout'], ['limit', 'spriteLimit'], ['idle', 'spriteIdle'],
+  ['timeout', 'spriteTimeout'], ['limit', 'spriteLimit'], ['idle', 'spriteIdle'], ['access', 'spriteAccess'],
 ]);
+const previewErrors = new Map<string, MessageKey>([
+  ['not_running', 'spritePreviewStart'], ['build_failed', 'spritePreviewBuild'],
+  ['too_large', 'spritePreviewSize'], ['offline', 'spritePreviewOffline'], ['timeout', 'spritePreviewTimeout'],
+  ['access', 'spriteAccess'], ['busy', 'spriteBusy'], ['budget', 'spriteBudget'], ['configuration', 'spriteConfiguration'],
+]);
+type Preview = {loading: true} | {error: MessageKey} | {html: string};
+
+// The preview's own CSP limits subresources but does not stop it navigating
+// itself. A trusted wrapper also enforces frame-src 'none' on those navigations.
+// Only the nested opaque sandbox runs project scripts.
+function wrapPreview(html: string) {
+  const source = html.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;');
+  return PREVIEW_PREFIX + '<style>body{margin:0}iframe{display:block;width:100%;height:100vh;border:0}</style>' +
+    '<iframe title="Vite" sandbox="allow-scripts" referrerpolicy="no-referrer" srcdoc="' + source + '"></iframe>';
+}
+
+function useServerPreview(enabled: boolean) {
+  const [preview, setPreview] = useState<Preview>();
+  const pending = useRef<AbortController>();
+  const dismiss = useCallback(() => {
+    pending.current?.abort();
+    pending.current = undefined;
+    setPreview(undefined);
+  }, []);
+
+  useEffect(() => {
+    if (!enabled) dismiss();
+    return () => pending.current?.abort();
+  }, [enabled, dismiss]);
+
+  async function refresh() {
+    if (!enabled || pending.current) return;
+    const controller = new AbortController();
+    pending.current = controller;
+    setPreview({loading: true});
+    const deadline = window.setTimeout(() => {
+      controller.abort();
+      if (pending.current === controller) {
+        pending.current = undefined;
+        setPreview({error: 'spritePreviewTimeout'});
+      }
+    }, 55_000);
+    controller.signal.addEventListener('abort', () => window.clearTimeout(deadline), {once: true});
+    try {
+      const response = await fetch(API + '/preview', {
+        method: 'POST', credentials: 'same-origin', mode: 'same-origin', cache: 'no-store',
+        redirect: 'error', signal: controller.signal, headers: {'Content-Type': 'application/json'}, body: '{}',
+      });
+      const data = await response.json();
+      if (controller.signal.aborted) return;
+      if (!response.ok) {
+        setPreview({error: previewErrors.get(data?.error) ?? 'previewUnavailable'});
+      } else if (typeof data?.html !== 'string' || !data.html.startsWith(PREVIEW_PREFIX) ||
+          data.html.length === PREVIEW_PREFIX.length) {
+        setPreview({error: 'previewUnavailable'});
+      } else if (new TextEncoder().encode(data.html).byteLength > MAX_PREVIEW_BYTES) {
+        setPreview({error: 'spritePreviewSize'});
+      } else {
+        setPreview({html: wrapPreview(data.html)});
+      }
+    } catch {
+      if (!controller.signal.aborted) setPreview({error: 'previewUnavailable'});
+    } finally {
+      window.clearTimeout(deadline);
+      if (pending.current === controller) pending.current = undefined;
+    }
+  }
+  return {preview: enabled ? preview : undefined, refresh, dismiss};
+}
 
 export default function SpriteTerminal({msg, visible, project}: Props) {
   const viewport = useRef<HTMLDivElement>(null);
@@ -32,6 +102,8 @@ export default function SpriteTerminal({msg, visible, project}: Props) {
   const [screenReady, setScreenReady] = useState(false);
   const [phase, setPhase] = useState<'idle' | 'connecting' | 'ready' | 'stopping'>('idle');
   const [notice, setNotice] = useState<Notice>();
+  const {preview, refresh, dismiss} = useServerPreview(visible && phase === 'ready');
+  const showingPreview = !!preview;
   const sync = useServerSync(phase === 'ready', project);
   const syncIssue = sync.state === 'conflict' || sync.state === 'failed' || sync.state === 'unsupported';
 
@@ -114,8 +186,8 @@ export default function SpriteTerminal({msg, visible, project}: Props) {
   }, [close, send]);
 
   useEffect(() => {
-    if (visible && phase === 'ready') terminal.current?.focus();
-  }, [visible, phase]);
+    if (visible && phase === 'ready' && !showingPreview) terminal.current?.focus();
+  }, [visible, phase, showingPreview]);
 
   function connect() {
     const term = terminal.current;
@@ -189,7 +261,14 @@ export default function SpriteTerminal({msg, visible, project}: Props) {
     </div>}
     <div className={styles.linuxControls}>
       <Text variant="caption-2" color="secondary" role="status">{msg(phase === 'connecting' ? 'spriteConnecting' : 'spriteDuration')}</Text>
-      {visible && phase === 'ready' && <>
+      {preview ? <>
+        <Button size="m" onClick={dismiss}>{msg('spriteBackToTerminal')}</Button>
+        <Button size="m" loading={'loading' in preview} disabled={'loading' in preview}
+          onClick={() => void refresh()}>{msg('spritePreviewRefresh')}</Button>
+      </> : visible && phase === 'ready' && <>
+        <ActionTooltip title={msg('spritePreviewHint')}>
+          <Button size="m" view="action" onClick={() => void refresh()}>{msg('spritePreview')}</Button>
+        </ActionTooltip>
         <TerminalClipboard getTerminal={() => terminal.current} enabled msg={msg} />
         <ActionTooltip title={msg('spriteInterrupt')} hotkey="ctrl+c">
           <Button size="m" view="flat" onClick={() => {
@@ -207,7 +286,7 @@ export default function SpriteTerminal({msg, visible, project}: Props) {
           onClick={() => void stop()}>{msg('spriteStop')}</Button>
       )}
     </div>
-    {phase === 'ready' && sync.state !== 'off' && <div className={styles.linuxSetup}>
+    {phase === 'ready' && (sync.state !== 'off' || preview) && <div className={styles.linuxSetup}>
       {syncIssue ? <>
         <Text role="alert" color="danger" variant="body-1" className={styles.syncProblem}>
           {sync.state === 'conflict'
@@ -215,12 +294,19 @@ export default function SpriteTerminal({msg, visible, project}: Props) {
             : msg(sync.state === 'unsupported' ? 'spriteSyncUnsupported' : 'spriteSyncError')}
         </Text>
         <Button size="m" onClick={sync.retry}>{msg('spriteRetry')}</Button>
-      </> : <Text role="status" color="secondary" variant="caption-2">
+      </> : sync.state !== 'off' && <Text role="status" color="secondary" variant="caption-2">
         {msg(sync.state === 'paused' ? 'spriteSyncPaused' : sync.state === 'synced' ? 'spriteSynced' : 'spriteSyncing')}
       </Text>}
+      {preview && 'html' in preview && <Text variant="caption-2" color="secondary">{msg('spritePreviewNotice')}</Text>}
     </div>}
     {notice && (notice.error ? <Alert theme="danger" message={msg(notice.key)} /> :
       <Text role="status" className={styles.linuxSetup} variant="body-1">{msg(notice.key, notice.code === undefined ? undefined : {code: notice.code})}</Text>)}
-    <div ref={viewport} className={styles.linuxViewport} hidden={!hasSession && !active} aria-label={msg('serverTerminal')} />
+    <div ref={viewport} className={styles.linuxViewport} hidden={showingPreview || (!hasSession && !active)} aria-label={msg('serverTerminal')} />
+    {preview && ('loading' in preview
+      ? <Text role="status" className={styles.linuxSetup} variant="body-1">{msg('spritePreviewLoading')}</Text>
+      : 'error' in preview
+        ? <Alert theme="danger" message={msg(preview.error)} />
+        : <iframe className={styles.preview} title={msg('preview')} sandbox="allow-scripts"
+            referrerPolicy="no-referrer" srcDoc={preview.html} />)}
   </div>;
 }
