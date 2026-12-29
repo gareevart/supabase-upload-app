@@ -14,6 +14,11 @@ const info = {
   services: {}, url_settings: {auth: 'sprite'}, config, spend_limit: spend,
 };
 const policy = {rules: [{action: 'deny', domain: '*'}]};
+const http = {
+  desired_state: 'running', endpoint: {port: 8080, protocol: 'http'},
+  exposure: 'authenticated', grants: [], restart: 'always',
+  internal_url: 'http://private.test', public_url: 'https://private.test',
+};
 const fetcher = jest.fn();
 const originalFetch = global.fetch;
 beforeEach(() => { global.fetch = fetcher.mockReset(); });
@@ -24,7 +29,19 @@ function preflight(overrides = {}, network: unknown = policy) {
     .mockResolvedValueOnce(Response.json(network));
 }
 
+test('accepts a default authenticated endpoint and omitted idle overrides', async () => {
+  preflight({services: {http}, config: {ephemeral_disk: false}, status: 'suspended'});
+  fetcher.mockResolvedValueOnce(Response.json({type: 'sprite_resumed'}));
+  await expect(provider.start()).resolves.toBeUndefined();
+  expect(fetcher).toHaveBeenCalledTimes(3);
+});
+
 test.each([
+  {services: {http, web: {}}}, {services: {http: {...http, exposure: 'public'}}},
+  {services: {http: {...http, cmd: 'worker'}}}, {services: {http: {...http, grants: ['other']}}},
+  {services: {http: {...http, endpoint: {port: 3000, protocol: 'http'}}}},
+  {services: {http: {...http, exposure: undefined}}}, {config: {}},
+  {config: {auto_idle: false, ephemeral_disk: false}}, {config: {ephemeral_disk: false, idle_timeout_ms: 0}},
   {id: 'another'}, {name: 'another'}, {backend: 'sprites_1'}, {status: 'deleting'}, {status: 'error'},
   {services: {web: {}}}, {url_settings: {auth: 'public'}}, {spend_limit: null},
   {spend_limit: {...spend, amount_cents: 401}}, {spend_limit: {...spend, amount_cents: null}},
@@ -155,11 +172,11 @@ test('file requests never wake a cold, warm or suspended server', async () => {
 test('identifies failing guard fields in logs without printing provider data', async () => {
   const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
   try {
-    preflight({config: {auto_idle: 'private-value', ephemeral_disk: false}, services: {'secret-name': {}}});
+    preflight({config: {auto_idle: 'private-value', ephemeral_disk: false, idle_timeout_ms: 0}, services: {'secret-name': {}}});
     await expect(provider.openTerminal()).rejects.toMatchObject({code: 'configuration'});
     const logs = JSON.stringify(warn.mock.calls);
     expect(logs).toContain('config.auto_idle=string');
-    expect(logs).toContain('config.idle_timeout_ms=undefined');
+    expect(logs).toContain('config.idle_timeout_ms=0');
     expect(logs).not.toMatch(/private-value|secret-name|mock-token/);
   } finally { warn.mockRestore(); }
 });

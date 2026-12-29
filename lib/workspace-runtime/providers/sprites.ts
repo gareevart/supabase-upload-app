@@ -16,12 +16,23 @@ const metadata = z.object({
   id: z.string(), name: z.string(), backend: z.literal('sprites_2'),
   status: z.enum(['cold', 'warm', 'running', 'suspended', 'deleting', 'error']),
 });
+// A fresh Sprite can have an authenticated route with no process attached.
+// Reject extra services, commands, grants and public exposure.
+const services = z.strictObject({
+  http: z.strictObject({
+    desired_state: z.literal('running'),
+    endpoint: z.strictObject({port: z.literal(8080), protocol: z.literal('http')}),
+    exposure: z.literal('authenticated'), grants: z.tuple([]), restart: z.literal('always'),
+    internal_url: z.string().optional(), public_url: z.string().optional(),
+  }).optional(),
+});
 const pilot = z.object({
   url_settings: z.object({auth: z.literal('sprite')}),
-  services: z.strictObject({}),
+  services,
   config: z.object({
-    auto_idle: z.literal([true, 'warm', 'suspend']), ephemeral_disk: z.literal(false),
-    idle_timeout_ms: z.int().min(10_000).max(60_000).nullable(),
+    // Fly omits unset idle overrides. The platform suspends after 30s by default.
+    auto_idle: z.literal([true, 'warm', 'suspend']).optional(), ephemeral_disk: z.literal(false),
+    idle_timeout_ms: z.int().min(10_000).max(60_000).nullish(),
   }),
   spend_limit: z.object({
     amount_cents: z.int().positive().max(400), month_spend_cents: z.int().nonnegative().nullable(), reached: z.boolean(),

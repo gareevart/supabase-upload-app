@@ -9,8 +9,10 @@ no public port or automatic provisioning.
 ## Setup
 
 1. Use a dedicated, empty [Sprites 2](https://docs.fly.io/sprites/quickstart)
-   VM with a durable disk, private URL, no named services and automatic idle
-   enabled (10–60 seconds, default 30). Use the Fly API version `2026-12-01`.
+   VM with a durable disk, private URL and [automatic idle](https://docs.fly.io/sprites/concepts/lifecycle)
+   enabled (10–60 seconds, default 30). Leave services empty or keep only the
+   built-in authenticated HTTP route on port 8080 without a process or grants.
+   Use the Fly API version `2026-12-01`.
    Record the Sprite name and ID. Recreating a Sprite requires rebinding it.
 2. In Fly, set a [monthly spend limit](https://docs.fly.io/sprites/sprites-2/spend-limits)
    of at most $4 for this VM. The cap excludes cold storage and enforcement
