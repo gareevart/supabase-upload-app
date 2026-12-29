@@ -347,3 +347,4 @@
   .activity[data-project='true'] .activityTools,
   .activity[data-project='true'] .toolbarActions { flex-basis: 100%; }
 }
+.projectSwitcher { max-width: min(42vw, 360px); }

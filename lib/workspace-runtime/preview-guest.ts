@@ -118,7 +118,7 @@ async function outputPreview(root) {
 
 export const PREVIEW_GUEST = String.raw`
 ${VITE_RENDERER}
-const workspace = '${SYNC_ROOT}';
+const workspace = process.argv[2] ?? '${SYNC_ROOT}';
 const port = 5173;
 // Match the listener to its actual process, rather than guessing from
 // package.json files. A different process on the port is not a Vite project.

@@ -175,3 +175,16 @@ test('never reports a missing mount as an empty project or recreates it on a wri
   run([file('main', null, 'new')], 73);
   expect(existsSync(root)).toBe(false);
 });
+
+test('synchronizes identical filenames independently in the original and named project', () => {
+  const other = join(temp, 'workspace-b4d99cd6-713f-4bb3-9914-f2935d1d9f4d');
+  mkdirSync(other);
+  writeFileSync(join(root, 'main.ts'), 'first');
+  const result = spawnSync('python3', ['-I', '-c', SYNC_GUEST.replace(SYNC_ROOT, root), other], {
+    input: JSON.stringify({changes: [file('main.ts', null, 'second')]}), encoding: 'utf8', timeout: 4000,
+  });
+  expect(result.status).toBe(0);
+  expect(JSON.parse(result.stdout).files).toEqual([{name: 'main.ts', content: 'second'}]);
+  expect(readFileSync(join(other, 'main.ts'), 'utf8')).toBe('second');
+  expect(run([])?.files).toEqual([{name: 'main.ts', content: 'first'}]);
+});

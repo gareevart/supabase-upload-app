@@ -5,9 +5,13 @@ import {fingerprintOutsideFile} from '@/lib/playground/collaboration';
 import {clear, journal, store} from './workspaceBackupJournal';
 import type {Workspace} from '@/lib/playground/workspace';
 
+import {FIRST_PROJECT, projectKey} from '@/lib/playground/projects';
+import {draftKey, projectEndpoint} from './project-catalog';
+
 type Status = 'loading' | 'local' | 'saved' | 'saving' | 'partial' | 'offline' | 'conflict';
-const endpoint = '/api/workspace-linux/project';
-export function useWorkspaceBackup(enabled: boolean) {
+
+export function useWorkspaceBackup(enabled: boolean, projectId = FIRST_PROJECT, expectedOwner?: string) {
+  const endpoint = expectedOwner || projectId !== FIRST_PROJECT ? projectEndpoint(projectId) : '/api/workspace-linux/project';
   const [status, setStatus] = useState<Status>(enabled ? 'loading' : 'local');
   const [cloud, setCloud] = useState(false);
   const [owner, setOwner] = useState('');
@@ -30,7 +34,7 @@ export function useWorkspaceBackup(enabled: boolean) {
         method: 'PUT', headers: {'Content-Type': 'application/json'}, body,
         keepalive: new Blob([body]).size < 60_000, signal: AbortSignal.timeout(20_000),
       });
-      if (result.status === 409 || result.status === 401 || result.status === 403) {
+      if ([401, 403, 404, 409].includes(result.status)) {
         s.conflict = true;
         if (active.current) setStatus('conflict');
         return;
@@ -41,10 +45,10 @@ export function useWorkspaceBackup(enabled: boolean) {
       const pending = state.current.pending;
       if (pending) {
         pending.base = s.revision;
-        void store(pending);
+        void store(pending, projectKey(s.owner, projectId));
       } else {
-        void clear(s.owner, save.revision);
-        try { sessionStorage.removeItem('gareev-playground-files-v2'); } catch { /* Unavailable */ }
+        void clear(projectKey(s.owner, projectId), save.revision);
+        try { if (!expectedOwner) sessionStorage.removeItem(draftKey(projectId)); } catch { /* Unavailable */ }
         if (active.current) setStatus(save.limited ? 'partial' : 'saved');
       }
     } catch {
@@ -53,7 +57,7 @@ export function useWorkspaceBackup(enabled: boolean) {
       // Keep the last confirmed revision. If the previous request committed
       // without returning a response, CAS protects the cloud copy.
       s.pending.base = s.revision;
-      void store(s.pending);
+      void store(s.pending, projectKey(s.owner, projectId));
       clearTimeout(s.timer);
       if (active.current) s.timer = setTimeout(() => void upload(), 5000);
       return;
@@ -61,7 +65,7 @@ export function useWorkspaceBackup(enabled: boolean) {
       s.sending = null;
     }
     if (s.pending) void upload();
-  }, []);
+  }, [endpoint, expectedOwner, projectId]);
 
   const save = useCallback((backup: ProjectBackup) => {
     const s = state.current;
@@ -85,32 +89,34 @@ export function useWorkspaceBackup(enabled: boolean) {
       return;
     }
     s.pending = {...draft, owner: s.owner, base: s.revision, revision: crypto.randomUUID()};
-    void store(s.pending);
+    void store(s.pending, projectKey(s.owner, projectId));
     if (s.conflict) return;
     if (active.current) setStatus('saving');
     clearTimeout(s.timer);
     s.timer = setTimeout(() => void flush(), 300);
-  }, [flush]);
+  }, [flush, projectId]);
 
   const load = useCallback(async (local: Workspace, signal: AbortSignal): Promise<Workspace> => {
     if (!enabled) return local;
     try {
       const response = await fetch(endpoint, {signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]), cache: 'no-store'});
       if (signal.aborted) return local;
-      if (response.status === 401) { setStatus('local'); return local; }
+      if (response.status === 401 && !expectedOwner) { setStatus('local'); return local; }
       if (!response.ok) throw new Error('Load failed');
       const {owner, project} = await response.json();
       if (signal.aborted) return local;
       const remote = project ? parseProjectBackup(project.backup) : null;
-      if (typeof owner !== 'string' || (project && (!remote || !validRunId(project.revision)))) throw new Error('Invalid backup');
+      if (typeof owner !== 'string' || (expectedOwner && expectedOwner !== owner) || (project && (!remote || !validRunId(project.revision)))) throw new Error('Invalid backup');
       const s = state.current;
       s.owner = owner;
       s.revision = project?.revision ?? null;
-      const pending = await journal(owner);
+      const key = projectKey(owner, projectId);
+      const pending = await journal(key);
       if (signal.aborted) return local;
       s.saved = remote && stringify(remote);
       let preferred = remote;
-      if (pending && pending.revision === s.revision) void clear(owner, pending.revision);
+      if (pending && pending.owner !== owner) throw new Error('Account changed');
+      if (pending && pending.revision === s.revision) void clear(key, pending.revision);
       else if (pending) {
         preferred = pending;
         if (pending.base === s.revision) {
@@ -128,9 +134,10 @@ export function useWorkspaceBackup(enabled: boolean) {
     } catch {
       state.current.owner = '';
       if (!signal.aborted) setStatus('offline');
+      if (expectedOwner) throw new Error('Could not load project');
       return local;
     }
-  }, [enabled, flush]);
+  }, [enabled, endpoint, expectedOwner, flush, projectId]);
 
   const restoreFailed = useCallback(() => {
     state.current.blocked = true;

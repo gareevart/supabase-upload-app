@@ -1,4 +1,4 @@
-import {useEffect, useRef} from 'react';
+import {useEffect, useRef, useState} from 'react';
 import {ActionTooltip, Button, DropdownMenu, Icon, Tab, TabList} from '@gravity-ui/uikit';
 import {ArrowLeft, ChevronDown, Xmark} from '@gravity-ui/icons';
 import {leafName} from '@/lib/playground/workspace';
@@ -21,6 +21,7 @@ type Props = {
 export default function EditorTabs({paths, active, disabled, msg, onPick, onClose, onCloseOthers, onCloseAll, onBack}: Props) {
   const list = useRef<HTMLDivElement>(null);
   const focusAfterClose = useRef(false);
+  const [actionsOpen, setActionsOpen] = useState(false);
   useEffect(() => {
     const tab = list.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
     if (focusAfterClose.current) tab?.focus({preventScroll: true});
@@ -73,10 +74,10 @@ export default function EditorTabs({paths, active, disabled, msg, onPick, onClos
           );
         })}
       </TabList>
-      {paths.length > 1 && <DropdownMenu size="m" disabled={disabled}
+      {paths.length > 1 && <DropdownMenu size="m" disabled={disabled} open={actionsOpen} onOpenToggle={setActionsOpen}
         renderSwitcher={props => (
-          <ActionTooltip title={actions}>
-            <Button {...props} size="m" view="flat" aria-label={actions} disabled={disabled}>
+          <ActionTooltip title={actions} disabled={actionsOpen}>
+            <Button {...props} size="m" view="flat" aria-label={actions} aria-haspopup="menu" aria-expanded={actionsOpen} disabled={disabled}>
               <Button.Icon><Icon data={ChevronDown} size={16} /></Button.Icon>
             </Button>
           </ActionTooltip>

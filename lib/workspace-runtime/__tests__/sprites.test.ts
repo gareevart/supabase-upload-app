@@ -1,4 +1,5 @@
 /** @jest-environment node */
+import {EventEmitter} from 'node:events';
 import WebSocket from 'ws';
 import {spritesProvider} from '../providers/sprites';
 
@@ -266,4 +267,43 @@ test('reattaches only to a running, authorized PTY with no new command', async (
   const url = new URL(String(address));
   expect(url.origin + url.pathname).toBe('wss://api.sprites.dev/v1/sprites/pilot/exec');
   expect(Object.fromEntries(url.searchParams)).toEqual({id: resume.id, output_offset: '53'});
+});
+
+test('the terminal uses a sibling project folder and isolated dependencies without accepting paths', async () => {
+  const id = 'b4d99cd6-713f-4bb3-9914-f2935d1d9f4d';
+  const signal = new AbortController().signal;
+  expect(() => spritesProvider(binding, signal, '../other')).toThrow('configuration');
+  const socket = jest.mocked(WebSocket);
+  socket.mockClear();
+  preflight();
+  await spritesProvider(binding, signal, id).openTerminal();
+  const shell = new URL(String(socket.mock.calls[0][0])).searchParams.getAll('cmd')[2];
+  expect(shell).toContain('cd -- /home/sprite/workspace-' + id + ' && exec /bin/bash -i');
+  expect(shell).toContain('venv=/home/sprite/.workspace-python-' + id);
+  expect(shell).toContain('HISTFILE=/home/sprite/.workspace-history-' + id);
+});
+
+test('the owner’s file sync, live preview and editor build use the same project directory', async () => {
+  const id = 'b4d99cd6-713f-4bb3-9914-f2935d1d9f4d';
+  const directory = '/home/sprite/workspace-' + id;
+  const project = spritesProvider(binding, new AbortController().signal, id);
+  const socket = jest.mocked(WebSocket);
+  const workspace = {entry: '', files: [], folders: []};
+  for (const [operation, targets] of [
+    [() => project.syncFiles([]), [directory]],
+    [() => project.preview(), [directory]],
+    [() => project.runProject(workspace, ''), [directory, '/home/sprite/.workspace-vite-' + id]],
+  ] as const) {
+    socket.mockClear().mockImplementationOnce(() => {
+      const connection = Object.assign(new EventEmitter(), {terminate: jest.fn()});
+      // No network or project data is needed to inspect the helper command.
+      queueMicrotask(() => connection.emit('close'));
+      return connection as unknown as WebSocket;
+    });
+    preflight({status: 'running'});
+    await expect(operation()).rejects.toMatchObject({code: 'upstream'});
+    const target = new URL(String(socket.mock.calls[0][0]));
+    expect(target.searchParams.getAll('cmd').slice(-targets.length)).toEqual(targets);
+    expect(target.href.length).toBeLessThan(8000);
+  }
 });

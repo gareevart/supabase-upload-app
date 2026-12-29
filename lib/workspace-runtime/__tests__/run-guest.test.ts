@@ -40,7 +40,7 @@ linux('builds isolated React TSX with Gravity UI and disk assets, caching only d
   const guest = RUN_GUEST.replaceAll('/home/sprite', home);
   const command = runCommand.map(arg => arg.replace('/home/sprite', home)
     .replace(deflateSync(RUN_GUEST).toString('base64'), deflateSync(guest).toString('base64')));
-  const render = (title: string, version = 1) => {
+  const render = (title: string, version = 1, args: string[] = []) => {
     const files = [
       {name: root + '/package.json', content: JSON.stringify({version: '1.0.' + version, dependencies: {react: '18', vite: '6'}})},
       {name: root + '/index.html', content: '<div id="root"></div><script type="module" src="/src/index.tsx"></script>'},
@@ -53,7 +53,7 @@ linux('builds isolated React TSX with Gravity UI and disk assets, caching only d
       ].join('\n')},
     ];
     const workspace = {entry: root + '/index.html', folders: ['примеры', root, root + '/src', root + '/borrowed'], files};
-    return spawnSync(command[0], command.slice(1), {...opts, input: JSON.stringify({workspace, root}), encoding: 'utf8'});
+    return spawnSync(command[0], [...command.slice(1), ...args], {...opts, input: JSON.stringify({workspace, root}), encoding: 'utf8'});
   };
   try {
     const first = render('Запустить');
@@ -68,6 +68,17 @@ linux('builds isolated React TSX with Gravity UI and disk assets, caching only d
     expect(readFileSync(join(home, 'installs'), 'utf8')).toBe('i');
     expect(render('Обновить', 2).status).toBe(0);
     expect(readFileSync(join(home, 'installs'), 'utf8')).toBe('ii');
+    // Same project files and manifest, but different local media and dependency cache.
+    const sibling = join(home, 'workspace-second');
+    const other = [sibling, join(home, '.workspace-vite-second')];
+    mkdirSync(join(sibling, root, 'src'), {recursive: true});
+    writeFileSync(join(sibling, root, 'src', 'hero.png'), 'second-image');
+    const second = render('Second', 1, other);
+    expect(second.status).toBe(0);
+    expect(second.stdout).toContain(Buffer.from('second-image').toString('base64'));
+    expect(second.stdout).not.toContain(Buffer.from('png-fixture').toString('base64'));
+    expect(render('Обновить', 1, other).status).toBe(0);
+    expect(readFileSync(join(home, 'installs'), 'utf8')).toBe('iii');
     expect(readFileSync(join(disk, 'src/index.tsx'), 'utf8')).toBe('must not be overwritten');
     expect(readdirSync(join(home, '.workspace-vite')).every(name => name.startsWith('deps-'))).toBe(true);
   } finally {

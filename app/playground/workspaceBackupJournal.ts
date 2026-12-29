@@ -22,14 +22,14 @@ export async function journal(owner: string): Promise<ProjectSave | null> {
   } catch { return null; }
 }
 
-export async function store(save: ProjectSave) {
+export async function store(save: ProjectSave, key = save.owner) {
   try {
     const db = await open();
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction('pending', 'readwrite');
       tx.oncomplete = () => resolve();
       tx.onabort = () => reject(tx.error);
-      tx.objectStore('pending').put(save, save.owner);
+      tx.objectStore('pending').put(save, key);
     });
     return true;
   } catch { return false; }

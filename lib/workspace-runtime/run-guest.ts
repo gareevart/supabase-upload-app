@@ -12,8 +12,8 @@ import {spawn} from 'node:child_process';
 import {once} from 'node:events';
 import {createHash} from 'node:crypto';
 
-const cache = '/home/sprite/.workspace-vite';
-const source = '${SYNC_ROOT}';
+const source = process.argv[1] ?? '${SYNC_ROOT}';
+const cache = process.argv[2] ?? '/home/sprite/.workspace-vite';
 const save = (path, contents) => writeFileSync(path, contents, {flag: 'wx', mode: 0o600});
 
 // Only borrow binary images and fonts omitted by text sync, from the

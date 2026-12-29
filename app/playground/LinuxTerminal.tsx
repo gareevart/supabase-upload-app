@@ -15,11 +15,13 @@ import type { MessageKey } from './messages';
 import TerminalClipboard from './TerminalClipboard';
 import styles from './playground.module.css';
 
-const STORAGE = 'gareev-playground-linux-v1';
-const PENDING = 'gareev-playground-linux-changes-v1';
+import {projectKey} from '@/lib/playground/projects';
+const sessionKey = (id?: string) => projectKey('gareev-playground-linux-v1', id);
+
 const API = '/api/playground/session';
 type Ops = 'replace' | 'start' | 'connect' | 'publish' | 'unpublish' | 'stop';
 type Props = {
+  projectId?: string;
   workspace: Workspace; blocked: boolean; published: boolean;
   msg: (key: MessageKey, params?: Record<string, string | number>) => string;
   onActive: (active: boolean) => void;
@@ -30,18 +32,18 @@ type Props = {
   onBudget: () => void;
 };
 
-export function lastLinuxSession(): LinuxSession | null {
+export function lastLinuxSession(id?: string): LinuxSession | null {
   try {
-    const value = JSON.parse(sessionStorage.getItem(STORAGE) ?? 'null');
+    const value = JSON.parse(sessionStorage.getItem(sessionKey(id)) ?? 'null');
     return validRunId(value?.runId) && Number.isFinite(Date.parse(value?.expiresAt)) && Date.parse(value.expiresAt) > Date.now()
       ? { runId: value.runId, expiresAt: value.expiresAt } : null;
   } catch { return null; }
 }
 
-function remember(session: LinuxSession | null) {
+function remember(session: LinuxSession | null, id?: string) {
   try {
-    if (session) sessionStorage.setItem(STORAGE, JSON.stringify(session));
-    else sessionStorage.removeItem(STORAGE);
+    if (session) sessionStorage.setItem(sessionKey(id), JSON.stringify(session));
+    else sessionStorage.removeItem(sessionKey(id));
   } catch { /* session still works without storage */ }
 }
 
@@ -57,7 +59,8 @@ async function action(body: Record<string, unknown>, signal?: AbortSignal) {
   return res.json();
 }
 
-export default function LinuxTerminal({ workspace, blocked, published, msg, onActive, onClosing, editQueue, onSync, onPort, onBudget }: Props) {
+export default function LinuxTerminal({ projectId, workspace, blocked, published, msg, onActive, onClosing, editQueue, onSync, onPort, onBudget }: Props) {
+  const PENDING = projectKey('gareev-playground-linux-changes-v1', projectId);
   const element = useRef<HTMLDivElement>(null);
   const terminal = useRef<Terminal>();
   const fitter = useRef<FitAddon>();
@@ -90,7 +93,7 @@ export default function LinuxTerminal({ workspace, blocked, published, msg, onAc
       else sessionStorage.removeItem(PENDING);
       return true;
     } catch { return false; }
-  }, []);
+  }, [PENDING]);
 
   const flushEdits = useCallback(async (force = false): Promise<void> => {
     if (writing.current) return writing.current.completion;
@@ -145,15 +148,15 @@ export default function LinuxTerminal({ workspace, blocked, published, msg, onAc
     storeEdits();
     background.current?.controller.abort();
     disconnect();
-    remember(null);
+    remember(null, projectId);
     setSession(null);
     setSaveFailed(false);
     onPort(null);
     onBudget();
-  }, [disconnect, onBudget, onPort, storeEdits]);
+  }, [disconnect, onBudget, onPort, storeEdits, projectId]);
 
   useEffect(() => {
-    const previous = lastLinuxSession();
+    const previous = lastLinuxSession(projectId);
     activeId.current = previous?.runId;
     try {
       const saved = JSON.parse(sessionStorage.getItem(PENDING) ?? 'null');
@@ -161,7 +164,7 @@ export default function LinuxTerminal({ workspace, blocked, published, msg, onAc
     } catch { /* Older or unavailable tab storage. */ }
     setSession(previous);
     return () => { activeId.current = undefined; background.current?.controller.abort(); };
-  }, []);
+  }, [PENDING, projectId]);
   useEffect(() => { onActive(Boolean(session || op === 'start')); }, [onActive, session, op]);
   useEffect(() => {
     if (!session) return;
@@ -297,7 +300,7 @@ export default function LinuxTerminal({ workspace, blocked, published, msg, onAc
         const active = { runId: details.runId, expiresAt: details.expiresAt };
         activeId.current = active.runId;
         revision.current = undefined;
-        remember(active);
+        remember(active, projectId);
         setSession(active);
         onBudget();
         connect(details);

@@ -40,12 +40,13 @@ linux('bundles the active nested Vite app and its public images without creating
         if (address) { clearTimeout(timer); resolve(address[1]); }
       });
     });
-    const capture = (root: string) => spawnSync(process.execPath, ['--input-type=module', '-'], {
+    const capture = (root: string, ...scoped: string[]) => spawnSync(process.execPath, ['--input-type=module', '-', ...scoped], {
       input: PREVIEW_GUEST.replace(SYNC_ROOT, root).replace('port = 5173', 'port = ' + port),
       encoding: 'utf8', timeout: 12_000, maxBuffer: 3 * 1024 * 1024,
     });
     expect(capture(project + '/public').status).toBe(70);
-    const {status, stdout, stderr} = capture(workspace);
+    expect(capture(workspace, project + '/public').status).toBe(70);
+    const {status, stdout, stderr} = capture(project + '/public', workspace);
     expect(stderr).toBe('');
     expect(status).toBe(0);
     expect(stdout).toContain('Привет');
