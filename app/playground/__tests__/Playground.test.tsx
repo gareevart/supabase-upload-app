@@ -179,6 +179,105 @@ const addFolder = (name: string) => {
   fireEvent.click(screen.getByRole('button', { name: 'Create' }));
 };
 
+describe('editor tabs', () => {
+  const open = (name: string) => fireEvent.click(screen.getByRole('treeitem', {name}));
+  const close = (path: string) => fireEvent.click(screen.getByRole('button', {name: 'Close tab ' + path}));
+  const active = (path: string) => screen.getByRole('tab', {name: path, selected: true});
+  const paths = () => screen.queryAllByRole('tab').map(tab => tab.getAttribute('aria-label'));
+
+  it('opens just the entry of a 20-file project and never duplicates a reopened tab', () => {
+    const files = Array.from({length: 20}, (_, i) => ({name: `file-${i}.ts`, content: String(i)}));
+    const draft = JSON.stringify({files, folders: [], entry: 'file-12.ts'});
+    sessionStorage.setItem('gareev-playground-files-v2', draft);
+    const view = render(<Playground />, {wrapper: Providers});
+    expect(screen.getAllByRole('treeitem')).toHaveLength(20);
+    expect(paths()).toEqual(['file-12.ts']);
+    open('file-3.ts');
+    open('file-12.ts');
+    open('file-3.ts');
+    expect(paths()).toEqual(['file-12.ts', 'file-3.ts']);
+    expect(active('file-3.ts')).toBeInTheDocument();
+    close('file-12.ts');
+    expect(paths()).toEqual(['file-3.ts']);
+    expect(screen.getByRole('textbox', {name: 'file-3.ts'})).toHaveValue('3');
+    expect(sessionStorage.getItem('gareev-playground-files-v2')).toBe(draft);
+    view.unmount();
+    render(<Playground />, {wrapper: Providers});
+    expect(paths()).toEqual(['file-3.ts']);
+    expect(screen.getAllByRole('treeitem')).toHaveLength(20);
+  });
+
+  it('selects the next tab, then the previous tab, and keeps edits after closing the last tab', () => {
+    const view = render(<Playground />, {wrapper: Providers});
+    addFile('second.ts');
+    addFile('third.ts');
+    fireEvent.click(screen.getByRole('tab', {name: 'second.ts'}));
+    close('second.ts');
+    expect(active('third.ts')).toBeInTheDocument();
+    close('third.ts');
+    expect(active('main.js')).toBeInTheDocument();
+    fireEvent.change(screen.getByRole('textbox', {name: 'main.js'}), {target: {value: 'console.log(42)'}});
+    close('main.js');
+    expect(paths()).toEqual([]);
+    expect(screen.getByText('No open file')).toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'Run main.js'})).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'Delete active file'})).not.toBeInTheDocument();
+    view.unmount();
+    render(<Playground />, {wrapper: Providers});
+    expect(paths()).toEqual([]);
+    expect(screen.getAllByRole('treeitem')).toHaveLength(3);
+    open('main.js');
+    expect(screen.getByRole('textbox', {name: 'main.js'})).toHaveValue('console.log(42)');
+  });
+
+  it('closes a focused tab with Delete without deleting its file', () => {
+    render(<Playground />, {wrapper: Providers});
+    addFile('draft.ts');
+    const tab = active('draft.ts');
+    act(() => tab.focus());
+    fireEvent.keyDown(tab, {key: 'Delete', code: 'Delete'});
+    expect(active('main.js')).toBeInTheDocument();
+    expect(screen.queryByRole('tab', {name: 'draft.ts'})).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByRole('treeitem', {name: 'draft.ts'})).toBeInTheDocument();
+  });
+
+  it('can close other tabs or all tabs without changing the project tree', async () => {
+    render(<Playground />, {wrapper: Providers});
+    addFile('keep.ts');
+    addFile('third.ts');
+    open('keep.ts');
+    fireEvent.click(screen.getByRole('button', {name: 'Tab actions'}));
+    fireEvent.click(await screen.findByText('Close other tabs'));
+    expect(paths()).toEqual(['keep.ts']);
+    expect(active('keep.ts')).toBeInTheDocument();
+    open('main.js');
+    fireEvent.click(screen.getByRole('button', {name: 'Tab actions'}));
+    fireEvent.click(await screen.findByText('Close all tabs'));
+    expect(paths()).toEqual([]);
+    expect(screen.getByText('No open file')).toBeInTheDocument();
+    expect(screen.getAllByRole('treeitem')).toHaveLength(3);
+  });
+
+  it('renames and removes only the tabs under the affected folder, including duplicate basenames', async () => {
+    render(<Playground />, {wrapper: Providers});
+    addFolder('src');
+    addFile('main.js');
+    addFile('other.js');
+    expect(paths()).toEqual(['main.js', 'src/main.js', 'src/other.js']);
+    open('src');
+    fireEvent.click(screen.getByRole('button', {name: 'Rename selected item'}));
+    fireEvent.change(screen.getByRole('textbox', {name: 'New name'}), {target: {value: 'lib'}});
+    fireEvent.click(screen.getByRole('button', {name: 'Rename'}));
+    expect(paths()).toEqual(['main.js', 'lib/main.js', 'lib/other.js']);
+    expect(active('lib/other.js')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', {name: 'Delete selected item'}));
+    fireEvent.click(await screen.findByRole('button', {name: 'Delete'}));
+    expect(await screen.findByRole('tab', {name: 'main.js', selected: true})).toBeInTheDocument();
+    expect(paths()).toEqual(['main.js']);
+  });
+});
+
 it('creates and edits arbitrary text files in nested folders, then restores the tree and document', () => {
   const view = render(<Playground />, { wrapper: Providers });
   addFolder('src');
@@ -774,7 +873,7 @@ it('names the command location in Russian and routes Run back to the project', a
   expect(screen.getByText('Где выполнять команды')).toBeVisible();
   expect(screen.queryByText(/Fly|Sprites/i)).toBeNull();
   fireEvent.click(screen.getByRole('radio', {name: 'Файлы'}));
-  fireEvent.click(screen.getByRole('button', {name: /main.js/}));
+  fireEvent.click(screen.getByRole('button', {name: 'Запустить main.js'}));
   expect(await screen.findByText('ok')).toBeVisible();
   expect(screen.getByRole('radio', {name: 'В проекте'})).toBeChecked();
 });
