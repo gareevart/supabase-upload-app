@@ -1,4 +1,6 @@
 import {useLayoutEffect, useRef, useState} from 'react';
+import {FIRST_PROJECT} from '@/lib/playground/projects';
+import {projectQuery} from '@/lib/workspace-runtime/project-query';
 import {workspaceChanges, type LinuxChange} from '@/lib/playground/linux-workspace-sync';
 import {parseWorkspaceDraft, type Workspace} from '@/lib/playground/workspace';
 import {filterSyncWorkspace, mergeSyncWorkspaces} from '@/lib/workspace-runtime/sync';
@@ -21,8 +23,8 @@ function validate(value: unknown) {
   return workspace;
 }
 
-async function exchange(changes: LinuxChange[], signal: AbortSignal) {
-  const response = await fetch('/api/workspace-linux/sprites/sync', {
+async function exchange(changes: LinuxChange[], signal: AbortSignal, projectId: string) {
+  const response = await fetch('/api/workspace-linux/sprites/sync' + projectQuery(projectId), {
     method: 'POST', mode: 'same-origin', credentials: 'same-origin', cache: 'no-store', redirect: 'error',
     headers: {'Content-Type': 'application/json'}, body: JSON.stringify({changes}), signal,
   });
@@ -48,7 +50,7 @@ function combine(base: Workspace | null, local: Workspace, remote: Workspace) {
   return validate(result.workspace);
 }
 
-export function useServerSync(connected: boolean, project?: SyncProject): Status {
+export function useServerSync(connected: boolean, project?: SyncProject, projectId = FIRST_PROJECT): Status {
   const attached = connected && !!project;
   const active = attached && !project.blocked;
   const current = useRef(project);
@@ -56,6 +58,11 @@ export function useServerSync(connected: boolean, project?: SyncProject): Status
   const edited = useRef<(next: Workspace) => void>();
   const [problem, setProblem] = useState<Problem>();
   const [syncing, setSyncing] = useState(true);
+
+  useLayoutEffect(() => {
+    base.current = null;
+    setProblem(undefined);
+  }, [projectId]);
 
   useLayoutEffect(() => {
     const previous = current.current?.workspace;
@@ -91,7 +98,7 @@ export function useServerSync(connected: boolean, project?: SyncProject): Status
       }, 60_000);
       try {
         validate(current.current!.workspace);
-        let remote = await exchange([], controller.signal);
+        let remote = await exchange([], controller.signal, projectId);
         if (controller.signal.aborted) return;
         const local = validate(current.current!.workspace);
         let next = combine(base.current, local, remote);
@@ -99,7 +106,7 @@ export function useServerSync(connected: boolean, project?: SyncProject): Status
         const changes = workspaceChanges(remote, target);
         if (changes.length) {
           setSyncing(true);
-          remote = await exchange(changes, controller.signal);
+          remote = await exchange(changes, controller.signal, projectId);
           if (controller.signal.aborted) return;
           // The reply may include independent edits from the terminal. Only the
           // paths we actually sent must match before accepting the acknowledgement.
@@ -145,7 +152,7 @@ export function useServerSync(connected: boolean, project?: SyncProject): Status
       clearTimeout(timer);
       clearTimeout(deadline);
     };
-  }, [attached, active, problem]);
+  }, [attached, active, problem, projectId]);
 
   const retry = () => setProblem(undefined);
   if (!attached) return {state: 'off', retry};

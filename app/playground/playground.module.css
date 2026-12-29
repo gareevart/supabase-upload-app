@@ -347,3 +347,13 @@
   .activity[data-project='true'] .activityTools,
   .activity[data-project='true'] .toolbarActions { flex-basis: 100%; }
 }
+.pageBar .projectSwitcher { max-width: min(42vw, 300px); }
+.pageBar .projectSwitcher :global(.g-button__text) { overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 480px) {
+  .pageBar .projectSwitcher { max-width: calc(100vw - 162px); }
+}
+.compactNavigation { display: flex; align-items: center; gap: 8px; min-width: 0; width: 100%; }
+.compactNavigation > a { color: var(--g-color-text-primary); text-decoration: none; }
+.compactNavigation > a:hover { color: var(--g-color-text-link-hover); }
+.compactNavigation > span { color: var(--g-color-text-secondary); }
+.compactNavigation .projectSwitcher { min-width: 0; }

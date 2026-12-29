@@ -1,4 +1,6 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
+import {FIRST_PROJECT} from '@/lib/playground/projects';
+import {projectQuery} from '@/lib/workspace-runtime/project-query';
 import {MAX_PREVIEW_BYTES, PREVIEW_PREFIX} from '@/lib/workspace-runtime/preview-document';
 import {buildSnapshot, isReactProject} from '@/lib/workspace-runtime/run-project';
 import {MAX_CODE_BYTES, MAX_REQUEST_BYTES} from '@/lib/playground/input';
@@ -15,6 +17,7 @@ const errors = new Map<string, MessageKey>([
 
 type Build = {
   owner: string;
+  projectId: string;
   root: string;
   loading: boolean;
   error?: MessageKey;
@@ -23,7 +26,7 @@ type Build = {
 
 // Keep only the last successful build in memory. It belongs to this account
 // and does not depend on a terminal, a server connection or a public URL.
-export function useProjectPreview(owner?: string) {
+export function useProjectPreview(owner?: string, projectId = FIRST_PROJECT) {
   const [build, setBuild] = useState<Build>();
   const pending = useRef<AbortController>();
   const revision = useRef(0);
@@ -34,9 +37,9 @@ export function useProjectPreview(owner?: string) {
   useEffect(() => {
     setBuild(undefined);
     return cancel;
-  }, [cancel, owner]);
+  }, [cancel, owner, projectId]);
 
-  const current = build?.owner === owner ? build : undefined;
+  const current = build?.owner === owner && build?.projectId === projectId ? build : undefined;
   async function run(workspace: Workspace, root: string) {
     if (!owner || pending.current || !isReactProject(workspace, root)) return;
     const source = buildSnapshot(workspace, root);
@@ -45,14 +48,14 @@ export function useProjectPreview(owner?: string) {
     const body = JSON.stringify({workspace: source, root});
     if (source.files.reduce((bytes, file) => bytes + encoder.encode(file.content).length, 0) > MAX_CODE_BYTES ||
         encoder.encode(body).length > MAX_REQUEST_BYTES) {
-      setBuild({owner, root, result, loading: false, error: 'sizeLimit'});
+      setBuild({owner, projectId, root, result, loading: false, error: 'sizeLimit'});
       return;
     }
     const controller = new AbortController();
     pending.current = controller;
-    setBuild({owner, root, result, loading: true});
+    setBuild({owner, projectId, root, result, loading: true});
     const fail = (error: MessageKey) => {
-      if (pending.current === controller) setBuild({owner, root, result, loading: false, error});
+      if (pending.current === controller) setBuild({owner, projectId, root, result, loading: false, error});
     };
     const timer = window.setTimeout(() => {
       fail('spritePreviewTimeout');
@@ -61,7 +64,7 @@ export function useProjectPreview(owner?: string) {
     }, 155_000);
     controller.signal.addEventListener('abort', () => window.clearTimeout(timer), {once: true});
     try {
-      const response = await fetch('/api/workspace-linux/sprites/run', {
+      const response = await fetch('/api/workspace-linux/sprites/run' + projectQuery(projectId), {
         method: 'POST', credentials: 'same-origin', mode: 'same-origin', cache: 'no-store', redirect: 'error',
         headers: {'Content-Type': 'application/json'}, signal: controller.signal,
         body,
@@ -76,7 +79,7 @@ export function useProjectPreview(owner?: string) {
       } else if (encoder.encode(data.html).length > MAX_PREVIEW_BYTES) {
         fail('spritePreviewSize');
       } else {
-        setBuild({owner, root, loading: false, result: {
+        setBuild({owner, projectId, root, loading: false, result: {
           html: wrapPreview(data.html), source, revision: ++revision.current,
         }});
       }

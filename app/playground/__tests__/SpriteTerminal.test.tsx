@@ -395,3 +395,25 @@ test.each([
   expect(Socket.connections).toHaveLength(0);
   expect(request).toHaveBeenCalledTimes(1);
 });
+
+test('uses the same project for the PTY, preview and connection renewal', async () => {
+  const projectId = 'b4d99cd6-713f-4bb3-9914-f2935d1d9f4d';
+  request.mockResolvedValueOnce(respond({status: 'running'}));
+  render(<ThemeProvider theme="light">
+    <SpriteTerminal visible projectId={projectId} msg={key => key} />
+  </ThemeProvider>);
+  await waitFor(() => expect(button('spriteConnect')).toBeEnabled());
+  fireEvent.click(button('spriteConnect'));
+  const ws = Socket.connections[0];
+  const uri = 'ws://' + window.location.host + '/api/workspace-linux/sprites/terminal?projectId=' + projectId;
+  expect(ws.url).toBe(uri);
+  ws.receive('{"type":"ready"}');
+  request.mockResolvedValueOnce(respond({html: PREVIEW_PREFIX + '<p>Project</p>'}));
+  fireEvent.click(button('spritePreview'));
+  await screen.findByTitle('preview');
+  expect(request).toHaveBeenLastCalledWith('/api/workspace-linux/sprites/preview?projectId=' + projectId,
+    expect.objectContaining({method: 'POST'}));
+  ws.receive('{"type":"rotate"}');
+  ws.receive(JSON.stringify({type: 'resume', ticket: 'x'.repeat(80)}));
+  expect(Socket.connections[1].url).toBe(uri + '&resume=1');
+});

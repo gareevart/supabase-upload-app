@@ -1,8 +1,9 @@
 import {useEffect, useRef} from 'react';
-import {ActionTooltip, Button, DropdownMenu, Icon, Tab, TabList} from '@gravity-ui/uikit';
+import {ActionTooltip, Button, Icon, Tab, TabList} from '@gravity-ui/uikit';
 import {ArrowLeft, ChevronDown, Xmark} from '@gravity-ui/icons';
 import {leafName} from '@/lib/playground/workspace';
 import type {MessageKey} from './messages';
+import ActionMenuButton from './ActionMenuButton';
 import {FileBadge} from './WorkspaceTree';
 import styles from './playground.module.css';
 
@@ -30,7 +31,6 @@ export default function EditorTabs({paths, active, disabled, msg, onPick, onClos
 
   const labels = new Map<string, number>();
   for (const path of paths) labels.set(leafName(path), (labels.get(leafName(path)) ?? 0) + 1);
-  const actions = msg('tabActions');
   return (
     <div className={styles.tabs}>
       <Button className={styles.tabBack} size="m" view="flat" aria-label={msg('mobileFiles')} onClick={onBack}>
@@ -73,14 +73,8 @@ export default function EditorTabs({paths, active, disabled, msg, onPick, onClos
           );
         })}
       </TabList>
-      {paths.length > 1 && <DropdownMenu size="m" disabled={disabled}
-        renderSwitcher={props => (
-          <ActionTooltip title={actions}>
-            <Button {...props} size="m" view="flat" aria-label={actions} disabled={disabled}>
-              <Button.Icon><Icon data={ChevronDown} size={16} /></Button.Icon>
-            </Button>
-          </ActionTooltip>
-        )}
+      {paths.length > 1 && <ActionMenuButton size="m" disabled={disabled}
+        label={msg('tabActions')} icon={<Icon data={ChevronDown} size={16} />}
         menuProps={{className: styles.openFilesMenu}}
         items={[
           [{text: msg('closeOtherTabs'), action: onCloseOthers}, {text: msg('closeAllTabs'), action: onCloseAll}],

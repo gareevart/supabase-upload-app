@@ -9,6 +9,9 @@ import { workspaceChanges, type LinuxChange } from '@/lib/playground/linux-works
 import LinuxTerminal, { lastLinuxSession } from './LinuxTerminal';
 import WorkspaceTree from './WorkspaceTree';
 import EditorTabs from './EditorTabs';
+import ProjectNavigation, {type ProjectNavigationProps} from './ProjectNavigation';
+import {FIRST_PROJECT, projectKey, PROJECTS_PATH} from '@/lib/playground/projects';
+import {draftKey} from './project-catalog';
 import {reconcileTabs, restoreTabs, retainTabs, type EditorTabsState} from './editor-tabs';
 import { useWorkspaceDrag } from './useWorkspaceDrag';
 import {useWorkspaceBackup} from './useWorkspaceBackup';
@@ -44,9 +47,7 @@ import styles from './playground.module.css';
 const SpriteTerminal = dynamic(() => import('./SpriteTerminal'), {ssr: false});
 const BrowserLinuxTerminal = dynamic(() => import('./BrowserLinuxTerminal'), {ssr: false});
 
-const DRAFT = 'gareev-playground-files-v2';
 const LEGACY_DRAFT = 'gareev-playground-draft-v1';
-const ACTIVE = 'gareev-playground-run-v1';
 const DRAFT_TTL = 60 * 60 * 1000;
 type MobilePane = 'editor' | 'files' | 'terminal' | 'preview';
 type Preview = { kind: 'preview'; source?: 'html'; previewUrl: string; expiresAt: string; runId: string };
@@ -70,16 +71,21 @@ function cache(key: string, value: unknown) {
   } catch { return false; }
 }
 
-export default function Playground({ spriteTerminalEnabled = false, linuxPreviewEnabled = true, browserLinuxEnabled = false, accountPersistence = false, collaborationEnvironment }: {
+export default function Playground({ projectId = FIRST_PROJECT, catalog, spriteTerminalEnabled = false, linuxPreviewEnabled = true, browserLinuxEnabled = false, accountPersistence = false, collaborationEnvironment }: {
+  projectId?: string; catalog?: ProjectNavigationProps;
   spriteTerminalEnabled?: boolean; linuxPreviewEnabled?: boolean; browserLinuxEnabled?: boolean; accountPersistence?: boolean; collaborationEnvironment?: 'preview' | 'production';
 }) {
   const { t } = useI18n();
+  const DRAFT = draftKey(projectId);
+  const ACTIVE = projectKey('gareev-playground-run-v1', projectId);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [localSaveFailed, setLocalSaveFailed] = useState(false);
   const budgetTitleId = useId();
   const mobileBudgetTitleId = useId();
   const msg = (key: MessageKey, params?: Record<string, string | number>) => translatePlayground(t, key, params);
   const [mobilePane, setMobilePane] = useState<MobilePane>('files');
   const {owner: spriteOwner, pending: checkingServer} = useSpriteTerminal(spriteTerminalEnabled);
-  const projectPreview = useProjectPreview(spriteOwner);
+  const projectPreview = useProjectPreview(spriteOwner, projectId);
   const [expanded, setExpanded] = useState(false);
   const spriteAvailable = !!spriteOwner;
   // Keep both consoles mounted after the first server visit. A project
@@ -94,9 +100,9 @@ export default function Playground({ spriteTerminalEnabled = false, linuxPreview
   const persistentBrowserDraft = useRef(false);
   const [projectLoaded, setProjectLoaded] = useState(false);
   const [openFiles, setOpenFiles] = useState<string[]>();
-  const backup = useWorkspaceBackup(accountPersistence);
+  const backup = useWorkspaceBackup(accountPersistence, projectId, catalog?.owner ?? undefined);
   const loadAccountProject = backup.load;
-  const [session, setSession] = useState<{owner: string; path: string; content: string; environment: string} | null>(null);
+  const [session, setSession] = useState<{owner: string; path: string; content: string; environment: string; projectId: string} | null>(null);
   const workspaceRef = useRef(workspace);
   workspaceRef.current = workspace;
   const [newFileName, setNewFileName] = useState('');
@@ -165,7 +171,7 @@ export default function Playground({ spriteTerminalEnabled = false, linuxPreview
       setSession(null);
       if (collaboration.phase === 'ready') browserProject.current?.capture();
     } else if (canJoin && activeFile && collaborationEnvironment && backup.startCollaboration()) {
-      setSession({owner: backup.owner, path: activeFile.name, content: activeFile.content, environment: collaborationEnvironment});
+      setSession({projectId, owner: backup.owner, path: activeFile.name, content: activeFile.content, environment: collaborationEnvironment});
     }
   }
   const canRun = activeFile && runnableKind(activeFile.name);
@@ -198,15 +204,15 @@ export default function Playground({ spriteTerminalEnabled = false, linuxPreview
   useEffect(() => {
     const controller = new AbortController();
     let local = DEFAULT_WORKSPACE;
-    const resumeCloudLinux = linuxPreviewEnabled && !!lastLinuxSession();
-    const draft = cached<Workspace & { expires?: number }>(DRAFT);
+    const resumeCloudLinux = linuxPreviewEnabled && !!lastLinuxSession(projectId);
+    const draft = catalog?.owner ? null : cached<Workspace & { expires?: number }>(DRAFT);
     if (draft && (draft.expires === undefined || draft.expires > Date.now())) {
       const restored = parseWorkspaceDraft(draft); // Drafts can be edited even above the run limit.
       if (restored) {
         persistentBrowserDraft.current = draft.expires === undefined;
         local = restored;
       }
-    } else {
+    } else if (!catalog?.owner && projectId === FIRST_PROJECT) {
       cache(DRAFT, null);
       const legacy = cached<{ code: string; expires: number }>(LEGACY_DRAFT);
       const restored = legacy && legacy.expires > Date.now() ? parseRunInput({ mode: 'javascript', code: legacy.code }) : null;
@@ -234,14 +240,16 @@ export default function Playground({ spriteTerminalEnabled = false, linuxPreview
         setPreview(active);
       } else cache(ACTIVE, null);
     };
-    if (accountPersistence) void loadAccountProject(local, controller.signal).then(boot);
+    if (accountPersistence) void loadAccountProject(local, controller.signal).then(boot).catch(() => {
+      if (!controller.signal.aborted) setLoadFailed(true);
+    });
     else boot(local);
     return () => controller.abort();
-  }, [accountPersistence, browserLinuxEnabled, linuxPreviewEnabled, loadAccountProject]);
+  }, [accountPersistence, browserLinuxEnabled, linuxPreviewEnabled, loadAccountProject, projectId, DRAFT, ACTIVE, catalog?.owner]);
 
   // Tab selection is local to this browser tab and account. It is never
   // inferred from the complete file list or included in a filesystem sync.
-  const tabsKey = 'gareev-workspace-tabs-v1:' + (backup.owner || 'local');
+  const tabsKey = projectKey('gareev-workspace-tabs-v1:' + (backup.owner || 'local'), projectId);
   useEffect(() => {
     if (!projectLoaded || openFiles) return;
     const {paths, active} = restoreTabs(cached(tabsKey), workspace);
@@ -268,7 +276,7 @@ export default function Playground({ spriteTerminalEnabled = false, linuxPreview
     tick();
     const timer = window.setInterval(tick, 1_000);
     return () => window.clearInterval(timer);
-  }, [preview, showProjectTerminal]);
+  }, [preview, showProjectTerminal, ACTIVE]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -342,9 +350,15 @@ export default function Playground({ spriteTerminalEnabled = false, linuxPreview
       if ((!browserLinuxMode || browserFallback) && !backup.archive) backup.save({workspace: next, archive: null, limited: false});
       else if ((!browserLinuxMode || browserFallback) && backup.archive && !fromLinux) {
         backup.restoreFailed();
-        return cache(DRAFT, next);
+        // Keep any fallback recovery copy out of the guest's project list.
+        return cache(catalog?.owner ? DRAFT + ':recovery:' + catalog.owner : DRAFT, next);
       }
       return true;
+    }
+    if (catalog) {
+      const stored = cache(DRAFT, {...next, modified: new Date().toISOString()});
+      setLocalSaveFailed(!stored);
+      return stored;
     }
     return cache(DRAFT, persistentBrowserDraft.current ? next : { ...next, expires: Date.now() + DRAFT_TTL });
   }
@@ -740,15 +754,19 @@ export default function Playground({ spriteTerminalEnabled = false, linuxPreview
     );
   }
 
+  if (loadFailed) return <Alert theme="warning" title={msg('catalogLoadError')}
+    actions={<Button href={PROJECTS_PATH}>{msg('catalogHeading')}</Button>} />;
   return (
     <div className={styles.shell} data-mobile-pane={visibleMobilePane}>
       <h1 className={styles.a11yHeading}>{msg('title')}</h1>
       <PageActionBar
         ariaLabel={msg('actions')}
         className={styles.pageBar}
+        breadcrumbs={catalog && <ProjectNavigation {...catalog} locked={!!session || busy || linuxClosing || backup.status === 'saving'} />}
         maxItems={2}
         items={[{ label: msg('projects'), href: '/projects' }, { label: msg('title') }]}
       />
+      {localSaveFailed && <Alert theme="danger" title={msg('catalogStorageFull')} />}
       <div className={styles.activity} data-project={showServerBudget}>
         <div className={styles.activityTools}>
           <SegmentedRadioGroup size="m" width={showServerBudget ? 'max' : 'auto'} aria-label={msg('mobilePanels')}
@@ -940,7 +958,7 @@ export default function Playground({ spriteTerminalEnabled = false, linuxPreview
 
         {spriteAvailable && terminalTarget && (
           <section className={styles.spritePanel} aria-label={msg('serverTerminal')} hidden={!serverVisible}>
-            <SpriteTerminal key={spriteOwner} msg={msg} visible={serverVisible}
+            <SpriteTerminal key={spriteOwner + ":" + projectId} projectId={projectId} msg={msg} visible={serverVisible}
               project={{workspace, blocked: syncBlocked, apply: importServerWorkspace}} />
           </section>
         )}
@@ -971,7 +989,7 @@ export default function Playground({ spriteTerminalEnabled = false, linuxPreview
                 entry: project.workspace.files.some(file => file.name === entry) ? entry : project.workspace.entry}});
             }}
             onSync={importLinuxWorkspace} onSyncBlocked={setBrowserSyncBlocked} onPhase={setBrowserPhase} onRunning={setBrowserRunning} projectControl={browserProject} /> : linuxMode ? (
-            <LinuxTerminal workspace={workspace} published={!!linuxPort} blocked={!!(terminalBudgetBlocked || preview || busy || tooLarge)}
+            <LinuxTerminal projectId={projectId} workspace={workspace} published={!!linuxPort} blocked={!!(terminalBudgetBlocked || preview || busy || tooLarge)}
               msg={msg} onActive={setLinuxActive} onClosing={setLinuxClosing} editQueue={linuxEditQueue} onSync={importLinuxWorkspace} onPort={setLinuxPort} onBudget={refreshLinuxBudget} />
           ) : gravitySetup ? (
             <GravitySetupForm setup={gravitySetup} error={gravityError ? msg(gravityError) : undefined} msg={msg}

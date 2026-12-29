@@ -11,7 +11,7 @@ export const SYNC_ROOT = '/home/sprite/workspace';
 // conflict, 74 means the tree cannot be safely represented in the editor.
 export const SYNC_GUEST = String.raw`
 import sys, os, json, stat, fcntl, unicodedata
-ROOT = '${SYNC_ROOT}'
+ROOT = sys.argv[1] if len(sys.argv) > 1 else '${SYNC_ROOT}'
 LIMIT = ${MAX_CODE_BYTES}
 MAX_FILES, MAX_FOLDERS = ${MAX_FILES}, ${MAX_FOLDERS}
 DIR = object()

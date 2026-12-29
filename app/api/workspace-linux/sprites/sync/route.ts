@@ -1,4 +1,5 @@
 import {NextResponse, type NextRequest} from 'next/server';
+import {runtimeProject} from '@/lib/workspace-runtime/project-query';
 import {withApiAuth} from '@/app/auth/withApiAuth';
 import {MAX_CODE_BYTES, readBoundedJson} from '@/lib/playground/input';
 import {parseLinuxChanges, type LinuxChange} from '@/lib/playground/linux-workspace-sync';
@@ -38,8 +39,10 @@ function parseChanges(body: unknown): LinuxChange[] | null {
 }
 
 const authenticated = withApiAuth(async (req, user) => {
+  const projectId = runtimeProject(req.nextUrl);
+  if (!projectId) return invalid();
   const signal = AbortSignal.any([req.signal, AbortSignal.timeout(54_000)]);
-  const provider = workspacePilot(user.id, signal);
+  const provider = workspacePilot(user.id, signal, projectId);
   if (!provider) return missing();
   const changes = parseChanges(await readBoundedJson(req).catch(() => null));
   if (!changes) return invalid();
@@ -53,7 +56,6 @@ const authenticated = withApiAuth(async (req, user) => {
 
 export function POST(req: NextRequest) {
   if (!spritesTerminalEnabled()) return missing();
-  if (req.nextUrl.search) return invalid();
   const site = req.headers.get('sec-fetch-site');
   if (req.headers.has('authorization') || (site && site !== 'same-origin') ||
       req.headers.get('origin') !== req.nextUrl.origin) return json({error: 'forbidden'}, 403);

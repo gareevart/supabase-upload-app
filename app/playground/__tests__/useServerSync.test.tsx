@@ -213,3 +213,26 @@ test('times out a stalled request and never applies its late response', async ()
   expect(apply).not.toHaveBeenCalled();
   expect(request).toHaveBeenCalledTimes(1);
 });
+
+test('drops late responses and switches the sync destination when the project changes', async () => {
+  const second = 'b4d99cd6-713f-4bb3-9914-f2935d1d9f4d';
+  const apply = jest.fn(() => true);
+  const finish = delayReply();
+  const {rerender, result} = renderHook(({projectId}) => useServerSync(true, {
+    workspace: draft({app: projectId}), blocked: false, apply,
+  }, projectId), {initialProps: {projectId: 'default'}});
+  reply(draft({}));
+  reply(draft({app: second}));
+  rerender({projectId: second});
+  await tick();
+  await finish(draft({other: 'from the first project'}));
+  expect(request.mock.calls[0][1].signal.aborted).toBe(true);
+  expect(request.mock.calls.map(([url]) => url)).toEqual([
+    '/api/workspace-linux/sprites/sync',
+    '/api/workspace-linux/sprites/sync?projectId=' + second,
+    '/api/workspace-linux/sprites/sync?projectId=' + second,
+  ]);
+  expect(changes(2)).toEqual([{kind: 'file', path: 'app', before: null, after: second}]);
+  expect(apply).not.toHaveBeenCalled();
+  expect(result.current.state).toBe('synced');
+});

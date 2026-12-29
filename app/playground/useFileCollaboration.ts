@@ -9,11 +9,11 @@ import {validRunId} from '@/lib/playground/input';
 type Phase = 'joining' | 'ready' | 'saving' | 'offline' | 'conflict' | 'limit';
 export type CollaborationCommit = {revision: string; outsideHash: string; content: string};
 type Settings = {
-  owner: string; path: string; content: string; environment: string;
+  projectId?: string; owner: string; path: string; content: string; environment: string;
 };
 type Room = {doc: Y.Doc; settings: Settings; id: string | null; outgoing: Uint8Array[]; running: boolean; failed: boolean};
 const remoteOrigin = Symbol('workspace-remote-edit');
-const journalKey = (settings: Settings) => 'gareev-workspace-collab:' + settings.owner + ':' + settings.environment + ':' + settings.path;
+const journalKey = (settings: Settings) => 'gareev-workspace-collab:' + settings.owner + ':' + settings.environment + ':' + (settings.projectId && settings.projectId !== 'default' ? settings.projectId + ':' : '') + settings.path;
 
 export function useFileCollaboration(settings: Settings | null, onCommit: (commit: CollaborationCommit, before: string) => Promise<boolean>) {
   const [socketReady, setSocketReady] = useState(false);
@@ -70,7 +70,7 @@ export function useFileCollaboration(settings: Settings | null, onCommit: (commi
           method: 'POST', headers: {'Content-Type': 'application/json'}, cache: 'no-store',
           signal: AbortSignal.any([controller.signal, AbortSignal.timeout(12000)]),
           body: JSON.stringify({
-            owner: settings!.owner, path: settings!.path, session: active.id,
+            projectId: settings!.projectId, owner: settings!.owner, path: settings!.path, session: active.id,
             ...(active.id ? {vector: encodeUpdate(Y.encodeStateVector(active.doc))} : {expected: persisted}),
             ...(batch.length ? {update: encodeUpdate(Y.mergeUpdates(batch))} : {}),
           }),

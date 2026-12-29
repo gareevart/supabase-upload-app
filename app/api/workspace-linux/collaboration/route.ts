@@ -1,11 +1,11 @@
-import {createClient} from '@supabase/supabase-js';
 import {NextResponse, type NextRequest} from 'next/server';
 import * as Y from 'yjs';
 import {withApiAuth} from '@/app/auth/withApiAuth';
 import {readBoundedJson, validRunId} from '@/lib/playground/input';
 import {isWorkspacePath} from '@/lib/playground/workspace';
 import {parseProjectBackup} from '@/lib/playground/project-storage';
-import {workspaceProjectEnvironment} from '@/lib/playground/project-environment';
+import {FIRST_PROJECT, isProjectId} from '@/lib/playground/projects';
+import {projectDatabase, projectStore} from '@/lib/playground/project-api';
 import {
   collaborationTextFits, decodeUpdate, encodeUpdate, fingerprintOutsideFile, openSharedFile, serializeSharedFile, sharedText,
   type SharedFileState,
@@ -20,7 +20,8 @@ const problem = (error: string, status: number) => json({error}, status);
 const syncFile = withApiAuth(async (req, user) => {
   const value = await readBoundedJson(req).catch(() => null);
   if (!value || typeof value !== 'object') return problem('Invalid request', 400);
-  const {path, session, update, vector, expected, owner} = value as Record<string, unknown>;
+  const {path, session, update, vector, expected, owner, projectId = FIRST_PROJECT} = value as Record<string, unknown>;
+  if (!isProjectId(projectId)) return problem('Invalid project', 400);
   if (owner !== user.id) return problem('Workspace account changed', 403);
   if (!isWorkspacePath(path) || !(session === null || validRunId(session)) ||
       (session === null && (typeof expected !== 'string' || !collaborationTextFits(expected))) ||
@@ -32,16 +33,18 @@ const syncFile = withApiAuth(async (req, user) => {
     if (vector !== undefined) stateVector = decodeUpdate(vector, 16384);
   } catch { return problem('Invalid edit', 400); }
 
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !key) return problem('Workspace unavailable', 503);
-  const db = createClient(url, key, {auth: {persistSession: false, autoRefreshToken: false}});
-  const env = workspaceProjectEnvironment();
+  const db = projectDatabase();
+  if (!db) return problem('Workspace unavailable', 503);
+  const store = projectStore(db, user.id, projectId);
+  if (projectId === FIRST_PROJECT && 'projectId' in value) {
+    const error = await store.checkFirst();
+    if (error) return error;
+  }
   for (let attempt = 0; attempt < 5; attempt++) {
-    const {data, error} = await db.from('workspace_project_backups').select('revision, backup, collaboration')
-      .eq('user_id', user.id).eq('environment', env).abortSignal(AbortSignal.timeout(6000)).maybeSingle();
-    if (error) return problem('Workspace unavailable', 503);
-    const backup = parseProjectBackup(data?.backup);
+    const {data, error} = await store.read(true);
+    if (error) return error;
+    if (!data && projectId !== FIRST_PROJECT) return problem('notFound', 404);
+    const backup = data?.backup;
     const file = backup?.workspace.files.find(file => file.name === path);
     if (!data || !backup || !file || !validRunId(data.revision) || !collaborationTextFits(file.content)) {
       return problem('Save a supported text file first', 409);
@@ -70,10 +73,7 @@ const syncFile = withApiAuth(async (req, user) => {
         item.name === path ? {...item, content} : item);
       if (!parseProjectBackup(backup)) return problem('Workspace storage limit reached', 413);
       if (changed) {
-        const write = await db.from('workspace_project_backups')
-          .update({backup, revision, collaboration: room, updated_at: new Date().toISOString()})
-          .eq('user_id', user.id).eq('environment', env).eq('revision', data.revision)
-          .select('revision').abortSignal(AbortSignal.timeout(6000)).maybeSingle();
+        const write = await store.write(data.revision, revision, backup, room);
         if (write.error) return problem('Workspace unavailable', 503);
         if (!write.data) continue; // another tab committed; apply the same incremental update again
       }

@@ -1,6 +1,7 @@
 import 'server-only';
 import WebSocket from 'ws';
 import {z} from 'zod';
+import {FIRST_PROJECT, isProjectId} from '@/lib/playground/projects';
 import {captureRun, runCommand} from './run-session';
 import {SYNC_ROOT} from '../sync-guest';
 import {capturePreview, previewCommand} from './preview-session';
@@ -60,18 +61,22 @@ const egress = z.strictObject({
 });
 // Registry traffic uses the Sprite's injected CA. The proxy allows GET/HEAD
 // only, so skip npm's automatic audit POST. Keep packages out of text sync.
-const shellCommand = ['/bin/bash', '-c', [
-  `mkdir -p -m 700 -- ${SYNC_ROOT} && test ! -L ${SYNC_ROOT} || exit 1`,
-  'export npm_config_registry=https://registry.npmjs.org/ npm_config_audit=false',
-  'export PIP_INDEX_URL=https://pypi.org/simple PIP_DISABLE_PIP_VERSION_CHECK=1',
-  'venv=/home/sprite/.workspace-python',
-  'if test ! -L "$venv" && { test -x "$venv/bin/pip" || python3 -Im venv "$venv"; }; then',
-  '  export VIRTUAL_ENV="$venv" PATH="$venv/bin:$PATH"',
-  'else',
-  '  export PIP_USER=1',
-  'fi',
-  `cd -- ${SYNC_ROOT} && exec /bin/bash -i`,
-].join('\n')];
+function shellCommand(suffix: string) {
+  const root = SYNC_ROOT + suffix;
+  return ['/bin/bash', '-c', [
+    `mkdir -p -m 700 -- ${root} && test ! -L ${root} || exit 1`,
+    'export npm_config_registry=https://registry.npmjs.org/ npm_config_audit=false',
+    'export PIP_INDEX_URL=https://pypi.org/simple PIP_DISABLE_PIP_VERSION_CHECK=1',
+    `venv=/home/sprite/.workspace-python${suffix}`,
+    ...(suffix ? [`export HISTFILE=/home/sprite/.workspace-history${suffix} PYTHONUSERBASE="$venv-user"`] : []),
+    'if test ! -L "$venv" && { test -x "$venv/bin/pip" || python3 -Im venv "$venv"; }; then',
+    '  export VIRTUAL_ENV="$venv" PATH="$venv/bin:$PATH"',
+    'else',
+    '  export PIP_USER=1',
+    'fi',
+    `cd -- ${root} && exec /bin/bash -i`,
+  ].join('\n')];
+}
 const result = z.object({
   type: z.literal('exec'), exit_status: z.int(), stdout: z.string().default(''), stderr: z.string().default(''),
   truncated: z.literal(false).optional(), lossy: z.literal(false).optional(),
@@ -142,7 +147,13 @@ async function readReply(response: Response, streaming: boolean): Promise<unknow
 
 type Binding = {name: string; id: string; token: string};
 
-export function spritesProvider(binding: Binding, signal: AbortSignal): TerminalProvider {
+export function spritesProvider(binding: Binding, signal: AbortSignal, projectId = FIRST_PROJECT): TerminalProvider {
+  // One owner and one machine, but independent working directories. Preserve
+  // the original project in place. Additional IDs are validated UUIDs only.
+  if (!isProjectId(projectId)) throw new RuntimeError('configuration');
+  const suffix = projectId === FIRST_PROJECT ? '' : '-' + projectId;
+  const directory = SYNC_ROOT + suffix;
+  const cache = '/home/sprite/.workspace-vite' + suffix;
   const base = API + encodeURIComponent(binding.name);
   const headers = {Authorization: 'Bearer ' + binding.token, 'Sprites-Api-Version': API_VERSION};
   async function request(path: '' | '/policy/network' | '/start' | '/stop' | '/exec', payload?: object) {
@@ -223,21 +234,21 @@ export function spritesProvider(binding: Binding, signal: AbortSignal): Terminal
     },
     async runProject(workspace, root) {
       await preflight();
-      return captureRun(openSession(runCommand, false), workspace, root, signal);
+      return captureRun(openSession([...runCommand, directory, cache], false), workspace, root, signal);
     },
     async openTerminal(resume) {
       const state = await preflight();
       if (resume && state !== 'running') throw new RuntimeError('offline');
-      return openSession(resume ?? shellCommand, true);
+      return openSession(resume ?? shellCommand(suffix), true);
     },
     async syncFiles(changes) {
       // Only an explicit terminal connection should start a stopped VM.
       if (await preflight() !== 'running') throw new RuntimeError('offline');
-      return exchangeFiles(openSession(syncCommand, false), changes, signal);
+      return exchangeFiles(openSession([...syncCommand, directory], false), changes, signal);
     },
     async preview() {
       if (await preflight() !== 'running') throw new RuntimeError('offline');
-      return capturePreview(openSession(previewCommand, false), signal);
+      return capturePreview(openSession([...previewCommand, directory], false), signal);
     },
     async start() {
       if (await preflight() === 'running') return;

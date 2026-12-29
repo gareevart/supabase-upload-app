@@ -4,6 +4,8 @@ import '@xterm/xterm/css/xterm.css';
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {ActionTooltip, Alert, Button, Text} from '@gravity-ui/uikit';
 import type {Terminal} from '@xterm/xterm';
+import {FIRST_PROJECT} from '@/lib/playground/projects';
+import {projectQuery} from '@/lib/workspace-runtime/project-query';
 import {MAX_PREVIEW_BYTES, PREVIEW_PREFIX} from '@/lib/workspace-runtime/preview-document';
 import {wrapPreview} from './previewFrame';
 import {BudgetLabel, useServerOverview} from './ServerBudget';
@@ -16,6 +18,7 @@ type Props = {
   msg: (key: MessageKey, params?: Record<string, string | number>) => string;
   visible: boolean;
   project?: SyncProject;
+  projectId?: string;
 };
 type Connection = {socket: WebSocket; timer: number; ready: boolean; rotating?: boolean};
 type Notice = {key: MessageKey; code?: number; error?: boolean};
@@ -32,7 +35,7 @@ const previewErrors = new Map<string, MessageKey>([
 ]);
 type Preview = {loading: true} | {error: MessageKey} | {html: string};
 
-function useServerPreview(enabled: boolean) {
+function useServerPreview(enabled: boolean, projectId: string) {
   const [preview, setPreview] = useState<Preview>();
   const pending = useRef<AbortController>();
   const dismiss = useCallback(() => {
@@ -64,7 +67,7 @@ function useServerPreview(enabled: boolean) {
     }, 55_000);
     controller.signal.addEventListener('abort', () => window.clearTimeout(deadline), {once: true});
     try {
-      const response = await fetch(API + '/preview', {
+      const response = await fetch(API + '/preview' + projectQuery(projectId), {
         method: 'POST', credentials: 'same-origin', mode: 'same-origin', cache: 'no-store',
         redirect: 'error', signal: controller.signal, headers: {'Content-Type': 'application/json'}, body: '{}',
       });
@@ -90,7 +93,7 @@ function useServerPreview(enabled: boolean) {
   return {preview, refresh, dismiss};
 }
 
-export default function SpriteTerminal({msg, visible, project}: Props) {
+export default function SpriteTerminal({msg, visible, project, projectId = FIRST_PROJECT}: Props) {
   const viewport = useRef<HTMLDivElement>(null);
   const terminal = useRef<Terminal>();
   const connection = useRef<Connection>();
@@ -101,9 +104,9 @@ export default function SpriteTerminal({msg, visible, project}: Props) {
   const [screenReady, setScreenReady] = useState(false);
   const [phase, setPhase] = useState<'idle' | 'connecting' | 'ready' | 'stopping'>('idle');
   const [notice, setNotice] = useState<Notice>();
-  const {preview, refresh, dismiss} = useServerPreview(visible && phase === 'ready');
+  const {preview, refresh, dismiss} = useServerPreview(visible && phase === 'ready', projectId);
   const showingPreview = !!preview;
-  const sync = useServerSync(phase === 'ready', project);
+  const sync = useServerSync(phase === 'ready', project, projectId);
   const syncIssue = sync.state === 'conflict' || sync.state === 'failed' || sync.state === 'unsupported';
 
   const machine = phase === 'ready' || phase === 'stopping' ? 'running' : overview?.status;
@@ -183,7 +186,7 @@ export default function SpriteTerminal({msg, visible, project}: Props) {
   }
 
   function attach(term: Terminal, ticket?: string) {
-    const url = new URL(API + '/terminal', window.location.origin);
+    const url = new URL(API + '/terminal' + projectQuery(projectId), window.location.origin);
     url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
     if (ticket) url.searchParams.set('resume', '1');
     let socket: WebSocket;

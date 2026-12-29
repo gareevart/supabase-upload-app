@@ -3,6 +3,7 @@ import {EventEmitter} from 'node:events';
 import WebSocket from 'ws';
 import {NextRequest, NextResponse} from 'next/server';
 import {upgradeWebSocket} from '@vercel/functions';
+import {terminalTickets} from '@/lib/workspace-runtime/terminal-ticket';
 import {GET} from '../route';
 
 jest.mock('server-only', () => ({}), {virtual: true});
@@ -124,4 +125,27 @@ test('a resume upgrade waits for its opaque ticket and never falls back to a new
   expect(client.send).toHaveBeenCalledWith('{"type":"error","code":"timeout"}');
   expect(client.close).toHaveBeenCalledWith(4001);
   expect(global.fetch).not.toHaveBeenCalled();
+});
+
+test('rejects ambiguous project IDs and resuming a shell in another project', async () => {
+  const id = 'b4d99cd6-713f-4bb3-9914-f2935d1d9f4d';
+  for (const query of ['?projectId=', '?projectId=../workspace', '?projectId=' + id + '&projectId=default']) {
+    expect((await GET(request(upgrade, query))).status).toBe(400);
+  }
+  expect(socket).not.toHaveBeenCalled();
+  const client = Object.assign(new EventEmitter(), {
+    readyState: WebSocket.OPEN, send: jest.fn(), close: jest.fn(),
+  });
+  socket.mockImplementationOnce(async accept => {
+    await accept(client as unknown as WebSocket);
+    return new Response(null, {status: 204});
+  });
+  expect((await GET(request(upgrade, '?projectId=' + id + '&resume=1'))).status).toBe(204);
+  const scope = ['owner', origin, 'sprite-test', 'preview', process.env.VERCEL_DEPLOYMENT_ID ?? '', 'default'];
+  const ticket = terminalTickets('test-secret', scope).issue({
+    id: 'session', input: 0, output: 15, idleAt: Date.now() + 4000, endAt: Date.now() + 8000,
+  });
+  client.emit('message', Buffer.from(JSON.stringify({type: 'resume', ticket})), false);
+  expect(client.send).toHaveBeenCalledWith('{"type":"error","code":"timeout"}');
+  expect(client.close).toHaveBeenCalledWith(4001);
 });

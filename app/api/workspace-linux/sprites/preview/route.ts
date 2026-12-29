@@ -1,4 +1,5 @@
 import {NextResponse, type NextRequest} from 'next/server';
+import {runtimeProject} from '@/lib/workspace-runtime/project-query';
 import {withApiAuth} from '@/app/auth/withApiAuth';
 import {readBoundedJson} from '@/lib/playground/input';
 import {workspacePilot, spritesTerminalEnabled} from '@/lib/workspace-runtime/registry';
@@ -19,8 +20,10 @@ const missing = () => json({error: 'disabled'}, 404);
 const invalid = () => json({error: 'invalid_request'}, 400);
 
 const authenticated = withApiAuth(async (req, user) => {
+  const projectId = runtimeProject(req.nextUrl);
+  if (!projectId) return invalid();
   const signal = AbortSignal.any([req.signal, AbortSignal.timeout(53_000)]);
-  const provider = workspacePilot(user.id, signal);
+  const provider = workspacePilot(user.id, signal, projectId);
   if (!provider) return missing();
   // No request-controlled URL, command, port, path or server identifier.
   const body = await readBoundedJson(req).catch(() => null);
@@ -37,7 +40,7 @@ const authenticated = withApiAuth(async (req, user) => {
 
 export function POST(req: NextRequest) {
   if (!spritesTerminalEnabled()) return missing();
-  if (req.nextUrl.search || Number(req.headers.get('content-length')) > 256) return invalid();
+  if (Number(req.headers.get('content-length')) > 256) return invalid();
   const site = req.headers.get('sec-fetch-site');
   if (req.headers.has('authorization') || (site && site !== 'same-origin') ||
       req.headers.get('origin') !== req.nextUrl.origin) return json({error: 'forbidden'}, 403);
