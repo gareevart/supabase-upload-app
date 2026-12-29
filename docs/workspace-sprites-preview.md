@@ -58,6 +58,8 @@ A standalone Next.js dev server cannot perform the upgrade.
 A connection ends after 60 seconds without input or 4 minutes total.
 Per-session limits are 1 MiB input and 8 MiB output. Resize events and
 output do not extend idle time. There is no automatic reconnect or replay.
+**Interrupt command** sends Ctrl+C to the foreground process in this
+terminal. Applications can handle or ignore that signal.
 Disconnect closes the shell connection. It does not guarantee that the
 machine has stopped. Stop server affects all sessions on that machine.
 

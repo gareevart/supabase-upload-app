@@ -163,6 +163,7 @@
   "playground.spriteConnect": "Connect to server",
   "playground.spriteConnecting": "Connecting to server…",
   "playground.spriteDisconnect": "Disconnect",
+  "playground.spriteInterrupt": "Interrupt command",
   "playground.spriteDisconnected": "Disconnected. The server may still be running.",
   "playground.spriteStop": "Stop server",
   "playground.spriteStopped": "Server stopped.",

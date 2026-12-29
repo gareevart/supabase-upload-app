@@ -109,6 +109,23 @@ test('only sends a resize and raw PTY input after ready, and writes binary outpu
   expect(mockTerm.dispose).toHaveBeenCalled();
 });
 
+test('interrupt sends Ctrl+C only to the visible connected shell without stopping the machine', async () => {
+  const {ws, rerender} = await setup();
+  const interrupt = () => screen.queryByRole('button', {name: 'spriteInterrupt'});
+  expect(interrupt()).toBeNull();
+  ws.receive('{"type":"ready"}');
+  ws.send.mockClear();
+  mockTerm.focus.mockClear();
+  fireEvent.click(button('spriteInterrupt'));
+  expect(ws.send).toHaveBeenCalledTimes(1);
+  expect(ws.send).toHaveBeenCalledWith(Uint8Array.of(3));
+  expect(mockTerm.focus).toHaveBeenCalledTimes(1);
+  expect(ws.close).not.toHaveBeenCalled();
+  expect(request).toHaveBeenCalledTimes(1);
+  rerender(view(false));
+  expect(interrupt()).toBeNull();
+});
+
 test('times out before ready and ignores any late handshake', async () => {
   const page = render(view());
   await waitFor(() => expect(button('spriteConnect')).toBeEnabled());

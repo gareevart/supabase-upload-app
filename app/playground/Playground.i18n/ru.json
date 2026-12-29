@@ -163,6 +163,7 @@
   "playground.spriteConnect": "Подключиться к серверу",
   "playground.spriteConnecting": "Подключение к серверу…",
   "playground.spriteDisconnect": "Отключиться",
+  "playground.spriteInterrupt": "Прервать команду",
   "playground.spriteDisconnected": "Соединение закрыто. Сервер может продолжать работу.",
   "playground.spriteStop": "Остановить сервер",
   "playground.spriteStopped": "Сервер остановлен.",

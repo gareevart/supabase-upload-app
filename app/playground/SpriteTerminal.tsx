@@ -2,7 +2,7 @@
 
 import '@xterm/xterm/css/xterm.css';
 import {useCallback, useEffect, useRef, useState} from 'react';
-import {Alert, Button, Text} from '@gravity-ui/uikit';
+import {ActionTooltip, Alert, Button, Text} from '@gravity-ui/uikit';
 import type {Terminal} from '@xterm/xterm';
 import type {MessageKey} from './messages';
 import {useServerSync, type SyncProject} from './useServerSync';
@@ -189,7 +189,16 @@ export default function SpriteTerminal({msg, visible, project}: Props) {
     </div>}
     <div className={styles.linuxControls}>
       <Text variant="caption-2" color="secondary" role="status">{msg(phase === 'connecting' ? 'spriteConnecting' : 'spriteDuration')}</Text>
-      {visible && phase === 'ready' && <TerminalClipboard getTerminal={() => terminal.current} enabled msg={msg} />}
+      {visible && phase === 'ready' && <>
+        <TerminalClipboard getTerminal={() => terminal.current} enabled msg={msg} />
+        <ActionTooltip title={msg('spriteInterrupt')} hotkey="ctrl+c">
+          <Button size="m" view="flat" onClick={() => {
+            // Write the same byte as Ctrl+C to this PTY, leaving other sessions alone.
+            send(Uint8Array.of(3));
+            terminal.current?.focus();
+          }}>{msg('spriteInterrupt')}</Button>
+        </ActionTooltip>
+      </>}
       {active
         ? <Button size="m" onClick={() => finish({key: 'spriteDisconnected'})}>{msg(phase === 'connecting' ? 'cancel' : 'spriteDisconnect')}</Button>
         : <Button size="m" view="action" disabled={!screenReady || phase !== 'idle'} onClick={connect}>{msg('spriteConnect')}</Button>}
