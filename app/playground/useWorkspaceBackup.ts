@@ -77,7 +77,13 @@ export function useWorkspaceBackup(enabled: boolean) {
     }
     if (active.current) setArchive(draft.archive);
     const encoded = stringify(draft);
-    if (encoded === (s.pending ? stringify(s.pending) : s.sending ? stringify(s.sending) : s.saved)) return;
+    const queued = s.pending ?? s.sending;
+    if (encoded === (queued ? stringify(queued) : s.saved)) {
+      // A rapid undo can return to the saved revision before the worker
+      // snapshots an edit. No upload will run to clear markDirty in that case.
+      if (!queued && !s.conflict && active.current) setStatus(draft.limited ? 'partial' : 'saved');
+      return;
+    }
     s.pending = {...draft, owner: s.owner, base: s.revision, revision: crypto.randomUUID()};
     void store(s.pending);
     if (s.conflict) return;
