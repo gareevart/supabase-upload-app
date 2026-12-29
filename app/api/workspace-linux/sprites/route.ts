@@ -13,7 +13,7 @@ const json = (data: object, status = 200) => NextResponse.json(data, {
   status, headers: {'Cache-Control': 'private, no-store'},
 });
 const missing = () => json({error: 'disabled'}, 404);
-const errors = {configuration: 409, budget: 429, busy: 429, timeout: 504, upstream: 502};
+const errors = {configuration: 409, budget: 429, busy: 429, timeout: 504, upstream: 502, conflict: 409, unsupported: 422, offline: 409};
 
 // Only these fixed diagnostics cross the HTTP boundary. Never echo guest logs.
 async function version(provider: ComputeProvider, binary: 'node' | 'npm') {

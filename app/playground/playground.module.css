@@ -156,6 +156,7 @@
   display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px;
   padding: 6px 12px; border-bottom: 1px solid var(--line);
 }
+.syncProblem { overflow-wrap: anywhere; min-width: 0; }
 .serverDetails { display: grid; gap: 4px; padding: 12px 12px 0; }
 .spritePanel { display: grid; min-height: 0; min-width: 0; grid-template-rows: minmax(0, 1fr); }
 .spritePanel[hidden],

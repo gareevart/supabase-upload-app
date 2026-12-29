@@ -5,12 +5,14 @@ import {useCallback, useEffect, useRef, useState} from 'react';
 import {Alert, Button, Text} from '@gravity-ui/uikit';
 import type {Terminal} from '@xterm/xterm';
 import type {MessageKey} from './messages';
+import {useServerSync, type SyncProject} from './useServerSync';
 import TerminalClipboard from './TerminalClipboard';
 import styles from './playground.module.css';
 
 type Props = {
   msg: (key: MessageKey, params?: Record<string, string | number>) => string;
   visible: boolean;
+  project?: SyncProject;
 };
 type Connection = {socket: WebSocket; timer: number; ready: boolean};
 type Notice = {key: MessageKey; code?: number; error?: boolean};
@@ -21,7 +23,7 @@ const errors = new Map<string, MessageKey>([
   ['timeout', 'spriteTimeout'], ['limit', 'spriteLimit'], ['idle', 'spriteIdle'],
 ]);
 
-export default function SpriteTerminal({msg, visible}: Props) {
+export default function SpriteTerminal({msg, visible, project}: Props) {
   const viewport = useRef<HTMLDivElement>(null);
   const terminal = useRef<Terminal>();
   const connection = useRef<Connection>();
@@ -30,6 +32,8 @@ export default function SpriteTerminal({msg, visible}: Props) {
   const [screenReady, setScreenReady] = useState(false);
   const [phase, setPhase] = useState<'idle' | 'connecting' | 'ready' | 'stopping'>('idle');
   const [notice, setNotice] = useState<Notice>();
+  const sync = useServerSync(phase === 'ready', project);
+  const syncIssue = sync.state === 'conflict' || sync.state === 'failed' || sync.state === 'unsupported';
 
   // Inspecting the machine never starts it. Only show Stop before a
   // connection if the server is running or its state cannot be verified.
@@ -194,6 +198,18 @@ export default function SpriteTerminal({msg, visible}: Props) {
           onClick={() => void stop()}>{msg('spriteStop')}</Button>
       )}
     </div>
+    {phase === 'ready' && sync.state !== 'off' && <div className={styles.linuxSetup}>
+      {syncIssue ? <>
+        <Text role="alert" color="danger" variant="body-1" className={styles.syncProblem}>
+          {sync.state === 'conflict'
+            ? sync.path ? msg('spriteConflictPath', {path: sync.path}) : msg('spriteConflict')
+            : msg(sync.state === 'unsupported' ? 'spriteSyncUnsupported' : 'spriteSyncError')}
+        </Text>
+        <Button size="m" onClick={sync.retry}>{msg('spriteRetry')}</Button>
+      </> : <Text role="status" color="secondary" variant="caption-2">
+        {msg(sync.state === 'paused' ? 'spriteSyncPaused' : sync.state === 'synced' ? 'spriteSynced' : 'spriteSyncing')}
+      </Text>}
+    </div>}
     {notice && (notice.error ? <Alert theme="danger" message={msg(notice.key)} /> :
       <Text role="status" className={styles.linuxSetup} variant="body-1">{msg(notice.key, notice.code === undefined ? undefined : {code: notice.code})}</Text>)}
     <div ref={viewport} className={styles.linuxViewport} hidden={!hasSession && !active} aria-label={msg('serverTerminal')} />

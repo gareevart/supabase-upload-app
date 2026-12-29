@@ -2,9 +2,9 @@
 
 This Preview-only pilot binds one signed-in Supabase account to one
 existing Sprite. The diagnostics and interactive shell have separate flags.
-Browser Linux, Vercel Sandbox and Run keep their project files and quotas.
-The server has its own persistent disk. There is no project upload, file
-sync, public port or automatic provisioning.
+The server terminal syncs text files with the editor while connected.
+Browser Linux, Vercel Sandbox and Run retain their existing quotas. There is
+no public port or automatic provisioning.
 
 ## Setup
 
@@ -59,6 +59,33 @@ output do not extend idle time. There is no automatic reconnect or replay.
 Disconnect closes the shell connection. It does not guarantee that the
 machine has stopped. Stop server affects all sessions on that machine.
 
+## Project files
+
+Only use a trusted project without embedded credentials. Connecting the
+terminal also opts into two-way sync with `/home/sprite/workspace`. Text files
+stay on the persistent disk after disconnection. Closing the connection
+cancels pending browser requests. Wait for **Files synced** before leaving.
+The editor checks for terminal changes every three seconds during a session.
+Local edits trigger a check after 400 ms. File requests do not extend the
+terminal idle deadline.
+
+The same-origin owner-only POST at `/api/workspace-linux/sprites/sync`
+checks the VM again before each operation and rejects a stopped machine.
+A separate non-TTY exec runs the fixed Python 3 helper. Only stdin carries
+project changes. The server validates the returned tree before forwarding it.
+Limits are 100 files, 100 folders and 1 MiB of UTF-8 text in the editor.
+Dependency, build and sensitive paths such as `node_modules`, `.git`, `.env`,
+and private key files are excluded by path. This cannot detect secrets in
+source code. Unsupported links or binary files on the server pause sync.
+
+The first snapshot merges distinct paths without inferring deletions.
+While connected, the common version stays in memory. Concurrent changes
+to the same path pause sync. Keep a separate copy of the desired versions,
+reconcile the originals and retry. A reconnect starts a fresh comparison.
+Use caution with commands that edit files while a sync is in progress.
+The helper checks prior contents before replacement, but shell processes
+do not acquire the sync lock and a batch is not a filesystem transaction.
+
 ### Terminal smoke test
 
 1. Check that production and a second account have no server selector.
@@ -68,7 +95,12 @@ machine has stopped. Stop server affects all sessions on that machine.
    `stty size` again and interrupt `sleep 10` with Ctrl+C.
 4. Switch between the two consoles. Verify that each keeps its output and
    that the project budget and save status are hidden in the server view.
-5. Disconnect. Use Stop server and verify the status independently.
+5. In a disposable project, wait for **Files synced**. Check an editor file
+   with `cat`, then create a new text file in the shell and check Files.
+   Edit that file in the editor and check the result with `cat`. Verify that
+   `.env` and `node_modules` stay local. Try a concurrent edit and confirm
+   that both versions survive and a retry requires explicit action.
+6. Disconnect. Use Stop server and verify the status independently.
 
 ## Diagnostic smoke test
 

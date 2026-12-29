@@ -28,7 +28,7 @@ type WorkerMessage = {type: string; detail?: unknown};
 const defaultSize = {cols: 80, rows: 24};
 
 export default function BrowserLinuxTerminal({
-  msg, workspace, onSync, onPhase, onRunning, projectControl,
+  msg, workspace, onSync, onPhase, onRunning, projectControl, onSyncBlocked,
   archive, cloudBackup, onBackup, onRestoreError,
 }: {
   msg: Msg;
@@ -40,6 +40,7 @@ export default function BrowserLinuxTerminal({
   onSync: (next: Workspace) => boolean;
   onPhase: (phase: Progress) => void;
   onRunning: (running: boolean) => void;
+  onSyncBlocked?: (value: boolean) => void;
   projectControl: MutableRefObject<BrowserProject | null>;
 }) {
   const {language} = useI18n();
@@ -63,10 +64,15 @@ export default function BrowserLinuxTerminal({
   const pending = useRef<{id: number; draft: Workspace}[]>([]);
   const callbacks = useRef({workspace, onSync, onPhase, onRunning, onBackup, onRestoreError, archive, cloudBackup});
   callbacks.current = {workspace, onSync, onPhase, onRunning, onBackup, onRestoreError, archive, cloudBackup};
+  const [hiddenPaths, setHiddenPaths] = useState(false);
   const [limited, setLimited] = useState(false);
   const [saveError, setSaveError] = useState(false);
   const [recovery, setRecovery] = useState<Workspace | null>(null);
   const [disk, setDisk] = useState('');
+
+  useEffect(() => {
+    onSyncBlocked?.(hiddenPaths || limited || !!recovery || diskError || saveError);
+  }, [onSyncBlocked, hiddenPaths, limited, recovery, diskError, saveError]);
 
   function go(next: Progress) {
     lifecycle.current = next;
@@ -159,6 +165,7 @@ export default function BrowserLinuxTerminal({
     lastEdit.current = 0;
     pending.current = [];
     setLimited(false);
+    setHiddenPaths(false);
     setSaveError(false);
     setDetail('');
     setDisk('');
@@ -213,7 +220,7 @@ export default function BrowserLinuxTerminal({
         }
         if (type === 'project' && value && typeof value === 'object') {
           const {snapshot, acknowledged, error} = value as {
-            snapshot: Pick<Workspace, 'files' | 'folders'> & {limited?: boolean};
+            snapshot: Pick<Workspace, 'files' | 'folders'> & {limited?: boolean; hidden?: string[]};
             acknowledged: number;
             error?: string;
           };
@@ -228,6 +235,7 @@ export default function BrowserLinuxTerminal({
           pending.current = pending.current.filter(item => item.id > acknowledged);
           if (!pending.current.length) {
             setLimited(!!snapshot.limited);
+            setHiddenPaths(!!snapshot.hidden?.length);
             setSaveError(!callbacks.current.onSync(next));
           }
         }

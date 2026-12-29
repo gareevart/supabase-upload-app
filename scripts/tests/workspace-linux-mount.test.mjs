@@ -65,3 +65,16 @@ test('Ubuntu and the editor read and mutate the same mounted project', {timeout:
     await vm.stop();
   }
 });
+
+test('a binary or symlink replacement of a known file stays distinguishable from deletion', () => {
+  const fs = createProjectFs(MemoryFs, seed);
+  fs.writeFile('/main.js', Uint8Array.of(255, 0));
+  const first = projectSnapshot(fs, seed);
+  assert.deepEqual(first.hidden, ['main.js']);
+  assert.deepEqual(projectSnapshot(fs, first).hidden, ['main.js']);
+  fs.rm('/main.js');
+  fs.writeLink('/main.js', '/etc/passwd');
+  assert.deepEqual(projectSnapshot(fs, first).hidden, ['main.js']);
+  fs.rm('/main.js');
+  assert.equal(projectSnapshot(fs, first).hidden, undefined);
+});

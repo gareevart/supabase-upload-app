@@ -19,5 +19,5 @@ export function useSpriteTerminal(enabled: boolean) {
     }).catch(() => { /* An unavailable pilot must leave the default workspace usable. */ });
     return () => controller.abort();
   }, [account]);
-  return !!account && owner === account;
+  return account && owner === account ? owner : undefined;
 }

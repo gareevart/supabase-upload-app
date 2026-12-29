@@ -1,6 +1,8 @@
 import 'server-only';
 import WebSocket from 'ws';
 import {z} from 'zod';
+import {SYNC_ROOT} from '../sync-guest';
+import {exchangeFiles, syncCommand} from './sync-session';
 import {RuntimeError, type TerminalProvider, type RuntimeStatus} from '../types';
 
 const API = 'https://api.sprites.dev/v1/sprites/';
@@ -118,22 +120,35 @@ export function spritesProvider(binding: Binding, signal: AbortSignal): Terminal
     return state;
   }
 
+  function openSession(command: string[], tty: boolean) {
+    signal.throwIfAborted();
+    const url = new URL(base + '/exec');
+    url.protocol = 'wss:';
+    for (const arg of command) url.searchParams.append('cmd', arg);
+    url.searchParams.set('tty', String(tty));
+    url.searchParams.set('stdin', 'true');
+    if (tty) {
+      url.searchParams.set('env', 'TERM=xterm-256color');
+      url.searchParams.set('cols', '80');
+      url.searchParams.set('rows', '24');
+    }
+    return new WebSocket(url, {
+      headers, handshakeTimeout: 30_000, followRedirects: false,
+      maxPayload: 256 * 1024, perMessageDeflate: false,
+    });
+  }
+
   return {
     async getStatus() { return (await inspect()).state; },
     async openTerminal() {
-      // An exec socket can wake the VM. Recheck the binding on every connection.
       await preflight();
-      signal.throwIfAborted();
-      const url = new URL(base + '/exec');
-      url.protocol = 'wss:';
-      url.search = new URLSearchParams({
-        cmd: '/bin/bash', tty: 'true', stdin: 'true', env: 'TERM=xterm-256color',
-        cols: '80', rows: '24',
-      }).toString();
-      return new WebSocket(url, {
-        headers, handshakeTimeout: 30_000, followRedirects: false,
-        maxPayload: 256 * 1024, perMessageDeflate: false,
-      });
+      return openSession(['/bin/bash', '-c',
+        `mkdir -p -m 700 -- ${SYNC_ROOT} && test ! -L ${SYNC_ROOT} && cd -- ${SYNC_ROOT} && exec /bin/bash -i`], true);
+    },
+    async syncFiles(changes) {
+      // Only an explicit terminal connection should start a stopped VM.
+      if (await preflight() !== 'running') throw new RuntimeError('offline');
+      return exchangeFiles(openSession(syncCommand, false), changes, signal);
     },
     async start() {
       if (await preflight() === 'running') return;

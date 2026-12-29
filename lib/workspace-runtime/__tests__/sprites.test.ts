@@ -120,8 +120,11 @@ test('opens a fixed PTY with server credentials only after the same spend and eg
   const [target, options] = socket.mock.calls[0];
   const url = new URL(String(target));
   expect(url.origin + url.pathname).toBe('wss://api.sprites.dev/v1/sprites/pilot/exec');
+  expect(url.searchParams.getAll('cmd')).toEqual(['/bin/bash', '-c',
+    expect.stringContaining('cd -- /home/sprite/workspace && exec /bin/bash -i')]);
+  url.searchParams.delete('cmd');
   expect(Object.fromEntries(url.searchParams)).toEqual({
-    cmd: '/bin/bash', tty: 'true', stdin: 'true', env: 'TERM=xterm-256color', cols: '80', rows: '24',
+    tty: 'true', stdin: 'true', env: 'TERM=xterm-256color', cols: '80', rows: '24',
   });
   expect(options).toMatchObject({
     headers: {Authorization: 'Bearer mock-token', 'Sprites-Api-Version': '2026-12-01'},
@@ -138,4 +141,13 @@ test('an abandoned browser handshake cannot wake the Sprite after the policy che
   controller.abort();
   await expect(pending).rejects.toThrow();
   expect(socket).not.toHaveBeenCalled();
+});
+
+test('file requests never wake a cold, warm or suspended server', async () => {
+  jest.mocked(WebSocket).mockClear();
+  for (const status of ['cold', 'warm', 'suspended']) {
+    preflight({status});
+    await expect(provider.syncFiles([])).rejects.toMatchObject({code: 'offline'});
+  }
+  expect(WebSocket).not.toHaveBeenCalled();
 });

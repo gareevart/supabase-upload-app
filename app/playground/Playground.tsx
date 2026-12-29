@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
 import dynamic from 'next/dynamic';
-import {structuralEdit, type BrowserProject, type ProjectEdit} from './browser-project';
+import {serverProjectEdits, structuralEdit, type BrowserProject, type ProjectEdit} from './browser-project';
 import CodeEditor from './CodeEditor';
 import GravitySetupForm from './GravitySetupForm';
 import { workspaceChanges, type LinuxChange } from '@/lib/playground/linux-workspace-sync';
@@ -72,7 +72,8 @@ export default function Playground({ spriteTerminalEnabled = false, linuxPreview
   const mobileBudgetTitleId = useId();
   const msg = (key: MessageKey, params?: Record<string, string | number>) => translatePlayground(t, key, params);
   const [mobilePane, setMobilePane] = useState<MobilePane>('files');
-  const spriteAvailable = useSpriteTerminal(spriteTerminalEnabled);
+  const spriteOwner = useSpriteTerminal(spriteTerminalEnabled);
+  const spriteAvailable = !!spriteOwner;
   // Keep both consoles mounted after the first server visit. A project
   // run must always return to its own output, even after visiting the server.
   const [terminalTarget, setTerminalTarget] = useState<'project' | 'server'>();
@@ -101,6 +102,7 @@ export default function Playground({ spriteTerminalEnabled = false, linuxPreview
   const [browserLinuxMode, setBrowserLinuxMode] = useState(false);
   const [browserPhase, setBrowserPhase] = useState('idle');
   const [browserRunning, setBrowserRunning] = useState(false);
+  const [browserSyncBlocked, setBrowserSyncBlocked] = useState(false);
   const browserProject = useRef<BrowserProject | null>(null);
   const browserReady = browserLinuxMode && browserPhase === 'ready';
   const browserFallback = browserLinuxMode && (browserPhase === 'unsupported' || browserPhase === 'failed');
@@ -296,7 +298,7 @@ export default function Playground({ spriteTerminalEnabled = false, linuxPreview
     if (backup.cloud) {
       // An active worker sends atomic snapshots from the same filesystem the
       // terminal uses. Don't race it with a text-only autosave.
-      if (!browserLinuxMode && !backup.archive) backup.save({workspace: next, archive: null, limited: false});
+      if ((!browserLinuxMode || browserFallback) && !backup.archive) backup.save({workspace: next, archive: null, limited: false});
       else if ((!browserLinuxMode || browserFallback) && backup.archive && !fromLinux) {
         backup.restoreFailed();
         return cache(DRAFT, next);
@@ -596,6 +598,22 @@ export default function Playground({ spriteTerminalEnabled = false, linuxPreview
       {kind: 'write', path: activeFile.name, before, content});
   }
 
+  const syncBlocked = workspaceLocked || linuxActive || browserRunning ||
+    (accountPersistence && backup.owner !== spriteOwner) ||
+    (browserLinuxMode && ((!browserReady && !browserFallback) || browserSyncBlocked)) ||
+    (!browserReady && !!backup.archive) || backup.status === 'conflict' || backup.status === 'partial';
+
+  function importServerWorkspace(next: Workspace) {
+    if (syncBlocked || workspaceRef.current !== workspace) return false;
+    if (browserReady) {
+      const project = browserProject.current;
+      if (!project) return false;
+      backup.markDirty();
+      for (const edit of serverProjectEdits(workspace, next)) project.edit(edit, next);
+    }
+    return importLinuxWorkspace(next);
+  }
+
   function importLinuxWorkspace(next: Workspace) {
     const current = workspaceRef.current;
     if (session && collaboration.text &&
@@ -831,7 +849,8 @@ export default function Playground({ spriteTerminalEnabled = false, linuxPreview
 
         {spriteAvailable && terminalTarget && (
           <section className={styles.spritePanel} aria-label={msg('serverTerminal')} hidden={!serverVisible}>
-            <SpriteTerminal msg={msg} visible={serverVisible} />
+            <SpriteTerminal msg={msg} visible={serverVisible}
+              project={{workspace, blocked: syncBlocked, apply: importServerWorkspace}} />
           </section>
         )}
         <section id="playground-terminal" className={styles.terminalPanel} aria-label={msg('terminal')}
@@ -860,7 +879,7 @@ export default function Playground({ spriteTerminalEnabled = false, linuxPreview
               backup.save({...project, workspace: {...project.workspace,
                 entry: project.workspace.files.some(file => file.name === entry) ? entry : project.workspace.entry}});
             }}
-            onSync={importLinuxWorkspace} onPhase={setBrowserPhase} onRunning={setBrowserRunning} projectControl={browserProject} /> : linuxMode ? (
+            onSync={importLinuxWorkspace} onSyncBlocked={setBrowserSyncBlocked} onPhase={setBrowserPhase} onRunning={setBrowserRunning} projectControl={browserProject} /> : linuxMode ? (
             <LinuxTerminal workspace={workspace} published={!!linuxPort} blocked={!!(terminalBudgetBlocked || preview || busy || tooLarge)}
               msg={msg} onActive={setLinuxActive} onClosing={setLinuxClosing} editQueue={linuxEditQueue} onSync={importLinuxWorkspace} onPort={setLinuxPort} onBudget={refreshLinuxBudget} />
           ) : gravitySetup ? (

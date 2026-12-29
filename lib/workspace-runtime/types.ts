@@ -10,11 +10,12 @@ export interface ComputeProvider {
 }
 
 export interface TerminalProvider extends ComputeProvider {
+  syncFiles(changes: import('../playground/linux-workspace-sync').LinuxChange[]): Promise<import('../playground/workspace').Workspace>;
   openTerminal(): Promise<import('ws').WebSocket>;
 }
 
 export class RuntimeError extends Error {
-  constructor(readonly code: 'configuration' | 'budget' | 'timeout' | 'busy' | 'upstream') {
+  constructor(readonly code: 'configuration' | 'budget' | 'timeout' | 'busy' | 'upstream' | 'conflict' | 'unsupported' | 'offline') {
     super(code);
   }
 }
