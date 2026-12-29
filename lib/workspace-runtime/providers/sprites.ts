@@ -35,6 +35,25 @@ const result = z.object({
   truncated: z.literal(false).optional(), lossy: z.literal(false).optional(),
 });
 
+// Report only schema paths and allow-listed types in the private deployment
+// log. Never log raw validation messages, credentials, project paths or data.
+function misconfigured(stage: 'binding' | 'settings' | 'state' | 'network', input?: unknown, error?: z.ZodError): never {
+  const issues = error?.issues.map(({path, code}) => {
+    let field: unknown = input;
+    for (const key of path) {
+      field = field && typeof field === 'object' ? Reflect.get(field, key) : undefined;
+    }
+    const name = path.join('.');
+    const kind = field === null ? 'null' : Array.isArray(field) ? 'array'
+      : typeof field === 'boolean' || (typeof field === 'number' && name === 'config.idle_timeout_ms') ? String(field)
+      : typeof field === 'string' && ['public', 'sprite', 'private', 'warm', 'suspend', 'cold', 'stop'].includes(field)
+        ? field : typeof field;
+    return name + '=' + kind + '(' + code + ')';
+  });
+  console.warn('Workspace server preflight:', stage, issues?.join(', ') ?? '');
+  throw new RuntimeError('configuration');
+}
+
 function failure(event: unknown, httpStatus: number): never {
   const error = z.object({code: z.string().optional(), error: z.object({code: z.string()}).optional()}).safeParse(event);
   const code = error.data?.error?.code ?? error.data?.code;
@@ -104,19 +123,24 @@ export function spritesProvider(binding: Binding, signal: AbortSignal): Terminal
 
   async function inspect() {
     const raw = await request('');
-    const data = metadata.safeParse(raw).data;
-    if (!data || data.id !== binding.id || data.name !== binding.name) throw new RuntimeError('configuration');
+    const parsed = metadata.safeParse(raw);
+    if (!parsed.success) return misconfigured('binding', raw, parsed.error);
+    const {data} = parsed;
+    if (data.id !== binding.id || data.name !== binding.name) return misconfigured('binding');
     return {raw, state: status[data.status]};
   }
 
   // Exec also wakes a stopped Sprite. Check the same safeguards on both paths.
   async function preflight() {
     const {raw, state} = await inspect();
-    const settings = pilot.safeParse(raw).data;
-    if (!settings || state === 'error' || state === 'deleting') throw new RuntimeError('configuration');
-    const limit = settings.spend_limit;
+    const settings = pilot.safeParse(raw);
+    if (!settings.success) return misconfigured('settings', raw, settings.error);
+    if (state === 'error' || state === 'deleting') return misconfigured('state');
+    const limit = settings.data.spend_limit;
     if (limit.reached || (limit.month_spend_cents !== null && limit.month_spend_cents >= limit.amount_cents)) throw new RuntimeError('budget');
-    if (!offline.safeParse(await request('/policy/network')).success) throw new RuntimeError('configuration');
+    const policy = await request('/policy/network');
+    const network = offline.safeParse(policy);
+    if (!network.success) return misconfigured('network', policy, network.error);
     return state;
   }
 

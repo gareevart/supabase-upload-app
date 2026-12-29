@@ -151,3 +151,15 @@ test('file requests never wake a cold, warm or suspended server', async () => {
   }
   expect(WebSocket).not.toHaveBeenCalled();
 });
+
+test('identifies failing guard fields in logs without printing provider data', async () => {
+  const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+  try {
+    preflight({config: {auto_idle: 'private-value', ephemeral_disk: false}, services: {'secret-name': {}}});
+    await expect(provider.openTerminal()).rejects.toMatchObject({code: 'configuration'});
+    const logs = JSON.stringify(warn.mock.calls);
+    expect(logs).toContain('config.auto_idle=string');
+    expect(logs).toContain('config.idle_timeout_ms=undefined');
+    expect(logs).not.toMatch(/private-value|secret-name|mock-token/);
+  } finally { warn.mockRestore(); }
+});
