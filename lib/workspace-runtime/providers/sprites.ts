@@ -1,0 +1,140 @@
+import 'server-only';
+import {z} from 'zod';
+import {RuntimeError, type ComputeProvider, type RuntimeStatus} from '../types';
+
+const API = 'https://api.sprites.dev/v1/sprites/';
+const API_VERSION = '2026-12-01';
+const MAX_RESPONSE = 64 * 1024;
+const status = {
+  cold: 'stopped', warm: 'stopped', running: 'running',
+  suspended: 'suspended', deleting: 'deleting', error: 'error',
+} as const satisfies Record<string, RuntimeStatus>;
+const metadata = z.object({
+  id: z.string(), name: z.string(), backend: z.literal('sprites_2'),
+  status: z.enum(['cold', 'warm', 'running', 'suspended', 'deleting', 'error']),
+});
+const pilot = z.object({
+  url_settings: z.object({auth: z.literal('sprite')}),
+  services: z.strictObject({}),
+  config: z.object({
+    auto_idle: z.literal([true, 'warm', 'suspend']), ephemeral_disk: z.literal(false),
+    idle_timeout_ms: z.int().min(10_000).max(60_000).nullable(),
+  }),
+  spend_limit: z.object({
+    amount_cents: z.int().positive().max(400), month_spend_cents: z.int().nonnegative().nullable(), reached: z.boolean(),
+  }),
+});
+const offline = z.object({
+  rules: z.tuple([z.strictObject({domain: z.literal('*'), action: z.literal('deny')})]),
+});
+const result = z.object({
+  type: z.literal('exec'), exit_status: z.int(), stdout: z.string().default(''), stderr: z.string().default(''),
+  truncated: z.literal(false).optional(), lossy: z.literal(false).optional(),
+});
+
+function failure(event: unknown, httpStatus: number): never {
+  const error = z.object({code: z.string().optional(), error: z.object({code: z.string()}).optional()}).safeParse(event);
+  const code = error.data?.error?.code ?? error.data?.code;
+  if (code === 'sprite_spend_limit_reached') throw new RuntimeError('budget');
+  if (httpStatus === 429 || code === 'org_limit_exceeded' || code === 'rate_limited') throw new RuntimeError('busy');
+  if (code === 'exec_timeout' || code === 'operation_timeout') throw new RuntimeError('timeout');
+  throw new RuntimeError('upstream');
+}
+
+// Fly can send an error as the last line of an HTTP 200 response. Bound the
+// entire stream, including progress and errors, before parsing any guest data.
+async function readReply(response: Response, streaming: boolean): Promise<unknown> {
+  if (!response.body) return failure(null, response.status);
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder('utf-8', {fatal: true});
+  let bytes = 0;
+  let body = '';
+  try {
+    while (true) {
+      const {done, value} = await reader.read();
+      if (done) break;
+      bytes += value.byteLength;
+      if (bytes > MAX_RESPONSE) throw new RuntimeError('upstream');
+      body += decoder.decode(value, {stream: true});
+    }
+    body += decoder.decode();
+  } finally {
+    await reader.cancel().catch(() => {});
+  }
+  if (!response.ok) {
+    let data: unknown;
+    try { data = JSON.parse(body); } catch { /* A proxy may have sent HTML. */ }
+    return failure(data, response.status);
+  }
+  if (!streaming) return JSON.parse(body);
+  const lines = body.trim().split(/\r?\n/);
+  const events = lines.map(line => JSON.parse(line));
+  for (const event of events) {
+    if (event?.type === 'error' || event?.error) failure(event, response.status);
+  }
+  return events[events.length - 1];
+}
+
+type Binding = {name: string; id: string; token: string};
+
+export function spritesProvider(binding: Binding, signal: AbortSignal): ComputeProvider {
+  const base = API + encodeURIComponent(binding.name);
+  async function request(path: '' | '/policy/network' | '/start' | '/stop' | '/exec', payload?: object) {
+    const deadline = AbortSignal.timeout(payload ? 38_000 : 6_000);
+    try {
+      const response = await fetch(base + path, {
+        method: payload ? 'POST' : 'GET', cache: 'no-store', redirect: 'error',
+        headers: {
+          Authorization: 'Bearer ' + binding.token, 'Sprites-Api-Version': API_VERSION,
+          ...(payload && {'Content-Type': 'application/json'}),
+        },
+        body: payload && JSON.stringify(payload), signal: AbortSignal.any([signal, deadline]),
+      });
+      return await readReply(response, !!payload);
+    } catch (error) {
+      if (error instanceof RuntimeError) throw error;
+      // A lost response is ambiguous. Never replay a lifecycle change or command.
+      throw new RuntimeError(deadline.aborted || signal.aborted ? 'timeout' : 'upstream');
+    }
+  }
+
+  async function inspect() {
+    const raw = await request('');
+    const data = metadata.safeParse(raw).data;
+    if (!data || data.id !== binding.id || data.name !== binding.name) throw new RuntimeError('configuration');
+    return {raw, state: status[data.status]};
+  }
+
+  // Exec also wakes a stopped Sprite. Check the same safeguards on both paths.
+  async function preflight() {
+    const {raw, state} = await inspect();
+    const settings = pilot.safeParse(raw).data;
+    if (!settings || state === 'error' || state === 'deleting') throw new RuntimeError('configuration');
+    const limit = settings.spend_limit;
+    if (limit.reached || (limit.month_spend_cents !== null && limit.month_spend_cents >= limit.amount_cents)) throw new RuntimeError('budget');
+    if (!offline.safeParse(await request('/policy/network')).success) throw new RuntimeError('configuration');
+    return state;
+  }
+
+  return {
+    async getStatus() { return (await inspect()).state; },
+    async start() {
+      if (await preflight() === 'running') return;
+      const event = await request('/start', {});
+      if (!z.object({type: z.enum(['vm', 'sprite_resumed'])}).safeParse(event).success) throw new RuntimeError('upstream');
+    },
+    async stop() {
+      // A changed budget or policy must not prevent the owner from stopping it.
+      if ((await inspect()).state !== 'running') return;
+      const event = await request('/stop', {});
+      if (!z.object({type: z.literal('sprite_stopped')}).safeParse(event).success) throw new RuntimeError('upstream');
+    },
+    async exec(argv) {
+      await preflight();
+      const event = await request('/exec', {argv, stream: false, timeout_ms: 8_000, max_output_bytes: 4096});
+      const command = result.safeParse(event).data;
+      if (!command) throw new RuntimeError('upstream');
+      return {exitCode: command.exit_status, stdout: command.stdout, stderr: command.stderr};
+    },
+  };
+}

@@ -15,7 +15,7 @@ function createRequestSupabaseClient(req: NextRequest, pending: Map<string, Sess
     {
       cookies: {
         getAll: () => req.cookies.getAll(),
-        setAll: (cookies) => {
+        setAll: (cookies: SessionCookie[]) => {
           for (const cookie of cookies) {
             req.cookies.set(cookie.name, cookie.value);
             pending.set(cookie.name, cookie);
