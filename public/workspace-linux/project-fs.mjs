@@ -60,7 +60,13 @@ export function createProjectFs(MemoryFs, seed) {
 
 export function projectSnapshot(fs, known = {files: [], folders: []}, internalEmptyRoots = new Map()) {
   const files = [], folders = [];
-  const visible = new Set([...known.folders, ...known.files.map(({name}) => name)]);
+  const visible = new Set([...known.folders, ...known.files.map(({name}) => name), ...(known.hidden ?? [])]);
+  // Keep track of previously editable paths now occupied by binary data or
+  // links. Sync must not interpret an omitted path as a confirmed deletion.
+  const hidden = [];
+  function hide(path) {
+    if (visible.has(path)) hidden.push(path);
+  }
   const seen = new Set();
   let remaining = maxBytes;
   let limited = false;
@@ -82,17 +88,17 @@ export function projectSnapshot(fs, known = {files: [], folders: []}, internalEm
         const size = Number(fs.getattr('/' + path).size);
         if (files.length >= maxEntries || size > remaining) { limited = true; continue; }
         const bytes = fs.readFile('/' + path);
-        if (bytes.includes(0)) continue;
+        if (bytes.includes(0)) { hide(path); continue; }
         let content;
-        try { content = decoder.decode(bytes); } catch { continue; }
+        try { content = decoder.decode(bytes); } catch { hide(path); continue; }
         remaining -= bytes.byteLength;
         seen.add(key);
         files.push({name: path, content});
-      }
+      } else hide(path);
     }
   }
   visit('');
-  return {files, folders, limited};
+  return {files, folders, limited, ...(hidden.length ? {hidden} : {})};
 }
 
 export function editProject(fs, edit) {
@@ -151,16 +157,15 @@ export function editProject(fs, edit) {
             if (child.type === 'dir') collect(next);
             else if (child.type !== 'file' || Number(fs.getattr(next).size) > maxBytes ||
               decoder.decode(fs.readFile(next)) !== edit.contents[next.slice(1)]) throw new Error('Folder changed in Linux');
-            entries.push(next);
+            entries.push({path: next, directory: child.type === 'dir'});
           }
         }
         collect(source);
-        for (const path of entries) fs.rm(path);
-        fs.rm(source);
-      } else {
-        guardFile();
-        fs.rm(source);
-      }
+        for (const {path, directory} of entries) fs.remove(path, directory);
+      } else guardFile();
+      // MemoryFs.rm is silent. Use the mount operation so onChange schedules
+      // an account backup even when the last file was just removed.
+      fs.remove(source, edit.directory);
       break;
     default:
       throw new Error('Unknown project edit');

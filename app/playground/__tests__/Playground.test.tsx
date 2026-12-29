@@ -1,9 +1,11 @@
 import '@testing-library/jest-dom';
 import { I18nProvider, useI18n } from '@/app/contexts/I18nContext';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { ThemeProvider } from '@gravity-ui/uikit';
 import { TextEncoder } from 'node:util';
 import Playground from '../Playground';
+import {useAuth} from '@/app/contexts/AuthContext';
+import {PREVIEW_PREFIX} from '@/lib/workspace-runtime/preview-document';
 import { translateRunError } from '../messages';
 import { playgroundFetch } from '@/lib/playground/request';
 
@@ -13,6 +15,11 @@ jest.mock('@gravity-ui/navigation', () => {
   return { ActionBar: Object.assign(ActionBar, { Section: Slot, Group: Slot, Item: Slot }) };
 });
 jest.mock('@/features/favorites/ui/FavoriteToggleButton', () => ({ FavoriteToggleButton: () => null }));
+jest.mock('@/app/contexts/AuthContext', () => ({useAuth: jest.fn(() => ({user: null}))}));
+jest.mock('../SpriteTerminal', () => ({
+  __esModule: true,
+  default: ({visible}: {visible: boolean}) => <div data-testid="sprite" data-visible={visible} />,
+}));
 jest.mock('@/lib/playground/request', () => ({ playgroundFetch: jest.fn() }));
 jest.mock('../CodeEditor', () => ({
   __esModule: true,
@@ -32,6 +39,7 @@ beforeEach(() => {
   }));
   localStorage.clear();
   jest.clearAllMocks();
+  (useAuth as jest.Mock).mockReturnValue({user: null});
   (playgroundFetch as jest.Mock).mockReset();
   Object.assign(globalThis, { fetch: jest.fn(() => new Promise(() => {})) });
 });
@@ -238,8 +246,8 @@ it('switches between Files and a full terminal without discarding the draft or r
 it('displays the shared quota and disables Run when it runs out', async () => {
   (fetch as jest.Mock).mockResolvedValue(mockBudget({ ...demoBudget, remainingSeconds: 0 }));
   render(<Playground />, { wrapper: Providers });
-  fireEvent.click(screen.getByRole('button', { name: 'Shared Workspace runtime' }));
-  const budget = within(await screen.findByRole('group', { name: 'Shared Workspace runtime' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Cloud Runtime' }));
+  const budget = within(await screen.findByRole('group', { name: 'Cloud Runtime' }));
   expect(await budget.findByText('5h every 30 days')).toBeInTheDocument();
   expect(budget.getByRole('progressbar')).toHaveAttribute('aria-valuetext', '0h 00m 00s');
   expect(screen.queryByText(/starts left today/i)).not.toBeInTheDocument();
@@ -256,7 +264,7 @@ it.each([
 ])('shows %i seconds inside the progress bar with %s tone', async (remainingSeconds, tone, time) => {
   (fetch as jest.Mock).mockResolvedValue(mockBudget({ ...demoBudget, remainingSeconds }));
   render(<Playground />, { wrapper: Providers });
-  const trigger = screen.getByRole('button', { name: 'Shared Workspace runtime' });
+  const trigger = screen.getByRole('button', { name: 'Cloud Runtime' });
   expect(trigger).toHaveTextContent('Budget');
   fireEvent.click(trigger);
   const bar = await screen.findByRole('progressbar');
@@ -273,9 +281,9 @@ it('does not block Run or Terminal on a legacy zero count when runtime is availa
     } }),
   });
   render(<Playground />, { wrapper: Providers });
-  fireEvent.click(screen.getByRole('button', { name: 'Shared Workspace runtime' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Cloud Runtime' }));
   expect(await screen.findByRole('progressbar')).toHaveAttribute('aria-valuetext', '4h 56m 40s');
-  fireEvent.click(screen.getByRole('button', { name: 'Shared Workspace runtime' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Cloud Runtime' }));
   expect(screen.getByRole('button', { name: 'Run main.js' })).toBeEnabled();
   fireEvent.click(screen.getByRole('radio', { name: 'Terminal' }));
   const terminal = within(screen.getByRole('region', { name: 'Terminal' }));
@@ -349,7 +357,7 @@ it('runs an HTML file, keeps the editor open, restores the preview on reload, an
 it('blocks an HTML preview when shared runtime is enough only for a script', async () => {
   (fetch as jest.Mock).mockResolvedValue(mockBudget({ ...demoBudget, remainingSeconds: 60 }));
   render(<Playground />, { wrapper: Providers });
-  const trigger = screen.getByRole('button', { name: 'Shared Workspace runtime' });
+  const trigger = screen.getByRole('button', { name: 'Cloud Runtime' });
   fireEvent.click(trigger);
   expect(await screen.findByRole('progressbar')).toHaveAttribute('aria-valuetext', '0h 01m 00s');
   fireEvent.click(trigger);
@@ -679,15 +687,16 @@ it('recognizes the existing API quota error after the Workspace rename', () => {
     .toBe('playground.quotaUnavailable');
 });
 
-it('opens Browser Linux without a click when enabled and restores the existing editor draft', async () => {
+it('boots Browser Linux in the background and restores the existing editor draft', async () => {
   sessionStorage.setItem('gareev-playground-files-v2', JSON.stringify({
     entry: 'saved.txt', files: [{name: 'saved.txt', content: 'saved before boot'}], folders: [],
   }));
   render(<Playground browserLinuxEnabled />, {wrapper: Providers});
-  expect(screen.getByRole('radio', {name: 'Terminal'})).toBeChecked();
+  expect(screen.getByRole('radio', {name: 'Files'})).toBeChecked();
   // JSDOM has no JSPI runtime. Reaching this state proves the terminal
   // checked for support on mount, without pressing Start or selecting a mode.
   expect(await screen.findByText('This browser cannot run Ubuntu (WebAssembly JSPI is required).')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('radio', {name: 'Terminal'}));
   fireEvent.click(screen.getByRole('button', {name: 'Use quick commands'}));
   expect(screen.getByRole('textbox', {name: 'Terminal command'})).toBeEnabled();
   fireEvent.click(screen.getByRole('radio', { name: 'Files' }));
@@ -711,4 +720,168 @@ it('opens a clean Workspace with no starter or disabled Run, then keeps the firs
   render(<Playground />, {wrapper: Providers});
   expect(screen.getByRole('textbox', {name: 'first.js'})).toHaveValue('console.log(1)');
   expect(within(screen.getByRole('tree')).getAllByRole('treeitem')).toHaveLength(1);
+});
+
+const terminalPath = '/api/workspace-linux/sprites/terminal';
+it('keeps the pilot hidden and skips discovery outside the enabled signed-in Preview', () => {
+  const view = render(<Playground spriteTerminalEnabled />, {wrapper: Providers});
+  (useAuth as jest.Mock).mockReturnValue({user: {id: 'owner'}});
+  view.rerender(<Playground />);
+  expect(fetch).not.toHaveBeenCalledWith(terminalPath, expect.anything());
+  expect(screen.queryByRole('radio', {name: 'On server'})).toBeNull();
+});
+
+it('keeps both terminals mounted when switching and removes Fly on account change', async () => {
+  (useAuth as jest.Mock).mockReturnValue({user: {id: 'owner'}});
+  (fetch as jest.Mock).mockImplementation((path: string) =>
+    path === terminalPath ? Promise.resolve(mockBudget({enabled: true})) : new Promise(() => {}));
+  const view = render(<Playground spriteTerminalEnabled />, {wrapper: Providers});
+  expect(screen.queryByRole('radio', {name: 'On server'})).toBeNull();
+  expect(screen.queryByTestId('sprite')).toBeNull();
+  fireEvent.click(screen.getByRole('radio', {name: 'Terminal'}));
+  const original = screen.getByRole('textbox', {name: 'Terminal command'});
+  fireEvent.change(original, {target: {value: 'pwd'}});
+  const server = await screen.findByRole('radio', {name: 'On server'});
+  expect(screen.getByRole('radio', {name: 'In project'})).toBeChecked();
+  fireEvent.click(server);
+  const sprite = await screen.findByTestId('sprite');
+  expect(sprite).toHaveAttribute('data-visible', 'true');
+  expect(original).not.toBeVisible();
+  expect(screen.queryByRole('button', {name: 'Cloud Runtime'})).toBeNull();
+  expect(screen.getByRole('radio', {name: 'Terminal'})).toBeChecked();
+  fireEvent.click(screen.getByRole('radio', {name: 'In project'}));
+  expect(original).toBeVisible();
+  expect(original).toHaveValue('pwd');
+  expect(sprite).toHaveAttribute('data-visible', 'false');
+  fireEvent.click(server);
+  (fetch as jest.Mock).mockResolvedValue({ok: false, status: 404});
+  (useAuth as jest.Mock).mockReturnValue({user: {id: 'other'}});
+  await act(async () => view.rerender(<Playground spriteTerminalEnabled />));
+  expect(screen.queryByRole('radio', {name: 'On server'})).toBeNull();
+  expect(sprite).not.toBeInTheDocument();
+  expect(original).toBeVisible();
+});
+
+it('names the command location in Russian and routes Run back to the project', async () => {
+  localStorage.setItem('app-language', 'ru');
+  (useAuth as jest.Mock).mockReturnValue({user: {id: 'owner'}});
+  (fetch as jest.Mock).mockImplementation((path: string) =>
+    path === terminalPath ? Promise.resolve(mockBudget({enabled: true})) : new Promise(() => {}));
+  (playgroundFetch as jest.Mock).mockResolvedValue(mockBudget({kind: 'output', output: 'ok', exitCode: 0}));
+  render(<Playground spriteTerminalEnabled />, {wrapper: Providers});
+  fireEvent.click(screen.getByRole('radio', {name: 'Терминал'}));
+  fireEvent.click(await screen.findByRole('radio', {name: 'На сервере'}));
+  expect(screen.getByText('Где выполнять команды')).toBeVisible();
+  expect(screen.queryByText(/Fly|Sprites/i)).toBeNull();
+  fireEvent.click(screen.getByRole('radio', {name: 'Файлы'}));
+  fireEvent.click(screen.getByRole('button', {name: /main.js/}));
+  expect(await screen.findByText('ok')).toBeVisible();
+  expect(screen.getByRole('radio', {name: 'В проекте'})).toBeChecked();
+});
+
+const projectPath = '/api/workspace-linux/sprites/run';
+function projectSetup(entry = 'my-app/src/App.tsx') {
+  const payload = {
+    entry, folders: ['my-app', 'my-app/src', 'my-app/node_modules'],
+    files: [
+      {name: 'my-app/package.json', content: '{"dependencies":{"react":"19"},"devDependencies":{"vite":"8"}}'},
+      {name: 'my-app/index.html', content: '<main></main>'},
+      {name: 'my-app/src/App.tsx', content: 'export default () => <div>Hello</div>'},
+      {name: 'my-app/.env.local', content: 'excluded'},
+      {name: 'my-app/node_modules/helper.js', content: 'excluded'},
+      {name: 'other.py', content: 'unrelated'},
+    ],
+  };
+  sessionStorage.setItem('gareev-playground-files-v2', JSON.stringify(payload));
+  (useAuth as jest.Mock).mockReturnValue({user: {id: 'owner'}});
+  const request = jest.fn();
+  (fetch as jest.Mock).mockImplementation((path: string, init: RequestInit) => {
+    if (path === terminalPath) return Promise.resolve(mockBudget({enabled: true}));
+    if (path === projectPath) return request(init);
+    if (path === '/api/workspace-linux/sprites') return Promise.resolve(mockBudget({
+      status: 'stopped', budget: {limitCents: 400, spentCents: 2, reached: false},
+    }));
+    // A different runtime's exhausted budget must not prevent this build.
+    return Promise.resolve(mockBudget({...demoBudget, remainingSeconds: 0}));
+  });
+  return {request, payload};
+}
+
+it('runs a nested React project from Files and keeps its isolated preview while editing or visiting Terminal', async () => {
+  const {request, payload} = projectSetup();
+  request.mockResolvedValueOnce(mockBudget({html: PREVIEW_PREFIX + '<h1>Hello</h1>'}))
+    .mockResolvedValueOnce({ok: false, json: async () => ({error: 'install_failed'})})
+    .mockResolvedValueOnce(mockBudget({html: PREVIEW_PREFIX + '<h1>Updated</h1>'}));
+  render(<Playground spriteTerminalEnabled />, {wrapper: Providers});
+  const launch = await screen.findByRole('button', {name: 'Run project my-app on the server'});
+  expect(request).not.toHaveBeenCalled();
+  expect(await screen.findByText(/\$3\.98/)).toBeInTheDocument();
+  fireEvent.click(launch);
+  const frame = await screen.findByTitle('App preview');
+  expect(frame).toHaveAttribute('sandbox', 'allow-scripts');
+  expect(frame).toHaveAttribute('referrerpolicy', 'no-referrer');
+  expect(frame.getAttribute('srcdoc')).toContain('&lt;h1>Hello');
+  expect(frame.closest('[data-mobile-pane]')).toHaveAttribute('data-mobile-pane', 'preview');
+  expect(request).toHaveBeenCalledTimes(1);
+  expect(request.mock.calls[0][0]).toMatchObject({method: 'POST', mode: 'same-origin', redirect: 'error'});
+  expect(JSON.parse(request.mock.calls[0][0].body)).toEqual({
+    root: 'my-app', workspace: {
+      files: payload.files.slice(0, 3), folders: ['my-app', 'my-app/src'], entry: 'my-app/index.html',
+    },
+  });
+  expect(playgroundFetch).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', {name: 'Expand preview'}));
+  fireEvent.click(screen.getByRole('button', {name: 'Show editor'}));
+  fireEvent.click(screen.getByRole('radio', {name: 'Terminal'}));
+  fireEvent.click(screen.getByRole('radio', {name: 'Files'}));
+  expect(await screen.findByText(/\$3\.98/)).toBeInTheDocument();
+  expect(screen.getByTitle('App preview')).toBe(frame);
+  fireEvent.change(screen.getByRole('textbox', {name: payload.entry}), {target: {value: 'updated'}});
+  expect(screen.getByText('Changes pending')).toBeInTheDocument();
+  expect(request).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByRole('button', {name: 'Refresh preview'}));
+  expect(await screen.findByText(/Could not install dependencies/)).toBeInTheDocument();
+  expect(screen.getByTitle('App preview')).toBe(frame);
+  fireEvent.click(screen.getByRole('button', {name: 'Refresh preview'}));
+  await waitFor(() => expect(screen.getByTitle('App preview')).not.toBe(frame));
+  expect(screen.getByTitle('App preview').getAttribute('srcdoc')).toContain('Updated');
+  expect(JSON.parse(request.mock.calls[2][0].body).workspace.files[2].content).toBe('updated');
+  await act(async () => { fireEvent.click(screen.getByRole('button', {name: 'Close preview'})); });
+  expect(screen.queryByTitle('App preview')).toBeNull();
+  expect(screen.getByRole('textbox', {name: payload.entry})).toHaveValue('updated');
+});
+
+it('never sends a private project to public HTML preview while checking access', async () => {
+  const {request} = projectSetup('my-app/index.html');
+  let allow!: (result: unknown) => void;
+  (fetch as jest.Mock).mockImplementation((path: string) => path === terminalPath
+    ? new Promise(resolve => { allow = resolve; }) : new Promise(() => {}));
+  render(<Playground spriteTerminalEnabled />, {wrapper: Providers});
+  const launch = screen.getByRole('button', {name: 'Run my-app/index.html'});
+  expect(launch).toBeDisabled();
+  fireEvent.click(launch);
+  expect(playgroundFetch).not.toHaveBeenCalled();
+  await act(async () => allow({ok: false, status: 404}));
+  expect(screen.getByRole('button', {name: 'Run my-app/index.html'})).toBeEnabled();
+  expect(screen.getAllByText(/Preview files are public/).length).toBeGreaterThan(0);
+  expect(request).not.toHaveBeenCalled();
+});
+
+it('drops pending requests and private previews on owner change, and rejects unwrapped documents', async () => {
+  const {request} = projectSetup();
+  request.mockResolvedValueOnce(mockBudget({html: '<script>unsafe()</script>'}))
+    .mockResolvedValueOnce(mockBudget({html: PREVIEW_PREFIX + '<h1>Private</h1>'}))
+    .mockImplementationOnce(() => new Promise(() => {}));
+  const view = render(<Playground spriteTerminalEnabled />, {wrapper: Providers});
+  fireEvent.click(await screen.findByRole('button', {name: 'Run project my-app on the server'}));
+  expect(await screen.findByText('Preview is unavailable.')).toBeInTheDocument();
+  expect(screen.queryByTitle('App preview')).toBeNull();
+  fireEvent.click(screen.getByRole('button', {name: 'Refresh preview'}));
+  const frame = await screen.findByTitle('App preview');
+  fireEvent.click(screen.getByRole('button', {name: 'Refresh preview'}));
+  (useAuth as jest.Mock).mockReturnValue({user: null});
+  await act(async () => view.rerender(<Playground spriteTerminalEnabled />));
+  expect(request.mock.calls[2][0].signal.aborted).toBe(true);
+  expect(frame).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', {name: 'Refresh preview'})).toBeNull();
 });

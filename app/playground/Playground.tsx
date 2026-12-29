@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
 import dynamic from 'next/dynamic';
-import {structuralEdit, type BrowserProject, type ProjectEdit} from './browser-project';
+import {serverProjectEdits, structuralEdit, type BrowserProject, type ProjectEdit} from './browser-project';
 import CodeEditor from './CodeEditor';
 import GravitySetupForm from './GravitySetupForm';
 import { workspaceChanges, type LinuxChange } from '@/lib/playground/linux-workspace-sync';
@@ -12,12 +12,17 @@ import { useWorkspaceDrag } from './useWorkspaceDrag';
 import {useWorkspaceBackup} from './useWorkspaceBackup';
 import {useFileCollaboration} from './useFileCollaboration';
 import {collaborationTextFits} from '@/lib/playground/collaboration';
+import {useSpriteTerminal} from './useSpriteTerminal';
+import {useProjectPreview} from './useProjectPreview';
+import {reactProjectRoot} from '@/lib/workspace-runtime/run-project';
+import ProjectPreview from './ProjectPreview';
+import {ServerBudget} from './ServerBudget';
 import { useTypingNavigation } from './useTypingNavigation';
 import {
   ActionTooltip, Alert, Button, Dialog, Icon, Label, PlaceholderContainer, Popover, Progress,
   SegmentedRadioGroup, Select, Spin, Tab, TabList, TabPanel, TabProvider, Text, TextInput,
 } from '@gravity-ui/uikit';
-import { ArrowLeft, ArrowRight, ArrowUpRightFromSquare, Code, Ellipsis, Eye, FilePlus, FolderPlus, FolderOpen, House, Pencil, PlayFill, Square, Terminal, TrashBin } from '@gravity-ui/icons';
+import { ArrowLeft, ArrowRight, ArrowRotateRight, ArrowUpRightFromSquare, Code, Ellipsis, Eye, FilePlus, FolderPlus, FolderOpen, House, Pencil, PlayFill, Square, Terminal, TrashBin } from '@gravity-ui/icons';
 import { useI18n } from '@/app/contexts/I18nContext';
 import { PageActionBar } from '@/shared/ui/PageActionBar';
 import { translatePlayground, translateRunError, type MessageKey } from './messages';
@@ -34,6 +39,7 @@ import {
 } from '@/lib/playground/terminal';
 import styles from './playground.module.css';
 
+const SpriteTerminal = dynamic(() => import('./SpriteTerminal'), {ssr: false});
 const BrowserLinuxTerminal = dynamic(() => import('./BrowserLinuxTerminal'), {ssr: false});
 
 const DRAFT = 'gareev-playground-files-v2';
@@ -62,14 +68,25 @@ function cache(key: string, value: unknown) {
   } catch { return false; }
 }
 
-export default function Playground({ linuxPreviewEnabled = true, browserLinuxEnabled = false, accountPersistence = false, collaborationEnvironment }: {
-  linuxPreviewEnabled?: boolean; browserLinuxEnabled?: boolean; accountPersistence?: boolean; collaborationEnvironment?: 'preview' | 'production';
+export default function Playground({ spriteTerminalEnabled = false, linuxPreviewEnabled = true, browserLinuxEnabled = false, accountPersistence = false, collaborationEnvironment }: {
+  spriteTerminalEnabled?: boolean; linuxPreviewEnabled?: boolean; browserLinuxEnabled?: boolean; accountPersistence?: boolean; collaborationEnvironment?: 'preview' | 'production';
 }) {
   const { t } = useI18n();
   const budgetTitleId = useId();
   const mobileBudgetTitleId = useId();
   const msg = (key: MessageKey, params?: Record<string, string | number>) => translatePlayground(t, key, params);
   const [mobilePane, setMobilePane] = useState<MobilePane>('files');
+  const {owner: spriteOwner, pending: checkingServer} = useSpriteTerminal(spriteTerminalEnabled);
+  const projectPreview = useProjectPreview(spriteOwner);
+  const [expanded, setExpanded] = useState(false);
+  const spriteAvailable = !!spriteOwner;
+  // Keep both consoles mounted after the first server visit. A project
+  // run must always return to its own output, even after visiting the server.
+  const [terminalTarget, setTerminalTarget] = useState<'project' | 'server'>();
+  const showProjectTerminal = useCallback(() => {
+    setTerminalTarget(current => current && 'project');
+    setMobilePane('terminal');
+  }, []);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [workspace, setWorkspace] = useState<Workspace>(DEFAULT_WORKSPACE);
   const persistentBrowserDraft = useRef(false);
@@ -91,6 +108,7 @@ export default function Playground({ linuxPreviewEnabled = true, browserLinuxEna
   const [browserLinuxMode, setBrowserLinuxMode] = useState(false);
   const [browserPhase, setBrowserPhase] = useState('idle');
   const [browserRunning, setBrowserRunning] = useState(false);
+  const [browserSyncBlocked, setBrowserSyncBlocked] = useState(false);
   const browserProject = useRef<BrowserProject | null>(null);
   const browserReady = browserLinuxMode && browserPhase === 'ready';
   const browserFallback = browserLinuxMode && (browserPhase === 'unsupported' || browserPhase === 'failed');
@@ -148,6 +166,15 @@ export default function Playground({ linuxPreviewEnabled = true, browserLinuxEna
     }
   }
   const canRun = activeFile && runnableKind(activeFile.name);
+  const candidate = useMemo(() => spriteAvailable || checkingServer
+    ? reactProjectRoot(workspace, selectedFolder) : null, [spriteAvailable, checkingServer, workspace, selectedFolder]);
+  const projectRoot = spriteAvailable ? candidate : null;
+  const checkingProject = checkingServer && candidate !== null;
+  const projectBuild = !preview && !linuxPort ? projectPreview.build : undefined;
+  const refreshing = projectBuild?.root === projectRoot;
+  const showPublicNotice = canRun === 'html' && !preview && projectRoot === null && !checkingProject;
+  const runBlocked = workspaceLocked || linuxActive || browserRunning || (browserLinuxMode && browserSyncBlocked) ||
+    (accountPersistence && backup.owner !== spriteOwner) || backup.status === 'conflict';
   const runInBrowser = browserLinuxMode && (canRun === 'node' || canRun === 'python');
   const npmRun = canRun === 'node' && workspace.files.some(({ name }) =>
     leafName(name) === 'package-lock.json' && (!parentPath(name) || includesPath(parentPath(name), workspace.entry)));
@@ -217,13 +244,13 @@ export default function Playground({ linuxPreviewEnabled = true, browserLinuxEna
         setPreview(null);
         cache(ACTIVE, null);
         setPreviewError('previewExpired');
-        setMobilePane('terminal');
+        showProjectTerminal();
       }
     };
     tick();
     const timer = window.setInterval(tick, 1_000);
     return () => window.clearInterval(timer);
-  }, [preview]);
+  }, [preview, showProjectTerminal]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -286,7 +313,7 @@ export default function Playground({ linuxPreviewEnabled = true, browserLinuxEna
     if (backup.cloud) {
       // An active worker sends atomic snapshots from the same filesystem the
       // terminal uses. Don't race it with a text-only autosave.
-      if (!browserLinuxMode && !backup.archive) backup.save({workspace: next, archive: null, limited: false});
+      if ((!browserLinuxMode || browserFallback) && !backup.archive) backup.save({workspace: next, archive: null, limited: false});
       else if ((!browserLinuxMode || browserFallback) && backup.archive && !fromLinux) {
         backup.restoreFailed();
         return cache(DRAFT, next);
@@ -386,15 +413,22 @@ export default function Playground({ linuxPreviewEnabled = true, browserLinuxEna
 
   async function run(event?: FormEvent) {
     event?.preventDefault();
+    if (checkingProject || projectBuild?.loading) return;
+    if (projectRoot !== null) {
+      if (runBlocked || linuxPort || preview) return;
+      setMobilePane('preview');
+      void projectPreview.run(workspaceRef.current, projectRoot);
+      return;
+    }
     if (runInBrowser) {
       if (!browserReady || browserRunning || workspaceLocked || preview) return;
-      setMobilePane('terminal');
+      showProjectTerminal();
       browserProject.current?.run(workspaceRef.current.entry);
       return;
     }
     if (workspaceLocked || linuxActive || preview || gravitySetup || budgetBlocked || (!canRun || tooLarge)) return;
     setBusy(true);
-    if (canRun !== 'html') setMobilePane('terminal');
+    if (canRun !== 'html') showProjectTerminal();
     setPreviewError(null);
     let logs = '';
     try {
@@ -419,7 +453,7 @@ export default function Playground({ linuxPreviewEnabled = true, browserLinuxEna
     } catch (issue) {
       const message = issue instanceof Error ? issue.message : '';
       appendTerminal({ logs, error: { runError: message } });
-      setMobilePane('terminal');
+      showProjectTerminal();
     } finally {
       setBusy(false);
       refreshBudget((version) => version + 1);
@@ -529,7 +563,7 @@ export default function Playground({ linuxPreviewEnabled = true, browserLinuxEna
       const response = await playgroundFetch(`/api/playground?runId=${encodeURIComponent(preview.runId)}`, { method: 'DELETE' });
       if (response.status === 401) {
         setPreviewError('signInToRun');
-        setMobilePane('terminal');
+        showProjectTerminal();
         return;
       }
       if (!response.ok && response.status !== 404) throw new Error();
@@ -538,15 +572,18 @@ export default function Playground({ linuxPreviewEnabled = true, browserLinuxEna
       setMobilePane('editor');
     } catch {
       setPreviewError('stopFailed');
-      setMobilePane('terminal');
+      showProjectTerminal();
     } finally {
       setBusy(false);
       refreshBudget((version) => version + 1);
     }
   }
 
-  const runDisabled = runInBrowser ? !browserReady || browserRunning || workspaceLocked || !!preview : workspaceLocked || linuxActive || !!gravitySetup || budgetBlocked || tooLarge || !canRun;
-  const runLabel = canRun ? msg('runFile', { name: activeFile.name }) : msg(activeFile ? 'notRunnable' : 'runUnselected');
+  const runDisabled = projectRoot !== null ? runBlocked || !!linuxPort || !!projectBuild?.loading
+    : checkingProject || !!projectBuild?.loading || (runInBrowser ? !browserReady || browserRunning || workspaceLocked || !!preview : workspaceLocked || linuxActive || !!gravitySetup || budgetBlocked || tooLarge || !canRun);
+  const runLabel = projectRoot !== null
+    ? msg(refreshing ? 'projectRefresh' : 'projectRun', {name: projectRoot || msg('title')})
+    : canRun ? msg('runFile', { name: activeFile.name }) : msg(activeFile ? 'notRunnable' : 'runUnselected');
   const runtime = budget ? msg('runtime', {
     hours: Math.floor(budget.remainingSeconds / 3600),
     minutes: String(Math.floor(budget.remainingSeconds % 3600 / 60)).padStart(2, '0'),
@@ -557,11 +594,15 @@ export default function Playground({ linuxPreviewEnabled = true, browserLinuxEna
   const budgetTone = !budget || budget.remainingSeconds >= 2 * 3600 ? 'success'
     : budget.remainingSeconds >= 3600 ? 'warning' : 'danger';
   const previewExpired = preview ? `${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, '0')}` : null;
-  const canViewPreview = !!(htmlPreview || linuxPort);
+  const canViewPreview = !!(htmlPreview || linuxPort || projectBuild);
   const visibleMobilePane = mobilePane === 'preview' && !canViewPreview
     ? activeFile ? 'editor' : 'files' : mobilePane;
+  const showingTerminal = visibleMobilePane === 'terminal';
+  const serverVisible = showingTerminal && spriteAvailable && terminalTarget === 'server';
+  const showServerBudget = !showingTerminal && !preview && projectRoot !== null;
   const recordCodeEdit = useTypingNavigation(visibleMobilePane === 'editor' && !!activeFile);
-  const language = !activeFile ? msg('noFile') : !canRun ? msg('plainText') : canRun === 'python' ? 'Python' : canRun === 'html' ? 'HTML'
+  const language = !activeFile ? msg('noFile') : /\.tsx$/i.test(activeFile.name) ? 'TypeScript'
+    : /\.jsx$/i.test(activeFile.name) ? 'JavaScript' : !canRun ? msg('plainText') : canRun === 'python' ? 'Python' : canRun === 'html' ? 'HTML'
     : /\.[cm]?ts$/i.test(activeFile.name) ? 'TypeScript' : 'JavaScript';
 
   function pickFile(name: string) {
@@ -582,6 +623,20 @@ export default function Playground({ linuxPreviewEnabled = true, browserLinuxEna
     updateWorkspace({ ...current, files: current.files.map((file) =>
       file.name === activeFile.name ? { ...file, content } : file) }, false,
       {kind: 'write', path: activeFile.name, before, content});
+  }
+
+  const syncBlocked = runBlocked || (browserLinuxMode && !browserReady && !browserFallback) ||
+    (!browserReady && !!backup.archive) || backup.status === 'partial';
+
+  function importServerWorkspace(next: Workspace) {
+    if (syncBlocked || workspaceRef.current !== workspace) return false;
+    if (browserReady) {
+      const project = browserProject.current;
+      if (!project) return false;
+      backup.markDirty();
+      for (const edit of serverProjectEdits(workspace, next)) project.edit(edit, next);
+    }
+    return importLinuxWorkspace(next);
   }
 
   function importLinuxWorkspace(next: Workspace) {
@@ -638,9 +693,9 @@ export default function Playground({ linuxPreviewEnabled = true, browserLinuxEna
         maxItems={2}
         items={[{ label: msg('projects'), href: '/projects' }, { label: msg('title') }]}
       />
-      <div className={styles.activity}>
+      <div className={styles.activity} data-project={showServerBudget}>
         <div className={styles.activityTools}>
-          <SegmentedRadioGroup size="m" aria-label={msg('mobilePanels')}
+          <SegmentedRadioGroup size="m" width={showServerBudget ? 'max' : 'auto'} aria-label={msg('mobilePanels')}
             value={visibleMobilePane === 'terminal' ? 'terminal' : 'files'}
             onUpdate={(value) => setMobilePane(value === 'terminal' ? 'terminal' : 'files')}
             options={[
@@ -649,44 +704,63 @@ export default function Playground({ linuxPreviewEnabled = true, browserLinuxEna
             ]} />
         </div>
         <div className={styles.toolbarActions}>
-          <Popover trigger="click" placement="bottom-end" offset={8} content={renderBudget(budgetTitleId)}>
-            <Button className={styles.desktopBudget} view="outlined" size="m" aria-label={msg('sharedRuntime')}>
-              {msg('sharedRuntimeShort')}
-            </Button>
-          </Popover>
-          <Popover trigger="click" placement="bottom-end" offset={8} open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}
-            content={<div className={styles.mobileMenu}>
-              {renderBudget(mobileBudgetTitleId)}
-            </div>}>
-            <Button className={styles.mobileMore} size="m" view="flat" aria-label={msg('moreOptions')}>
-              <Button.Icon><Icon data={Ellipsis} size={18} /></Button.Icon>
-            </Button>
-          </Popover>
-          {canRun === 'html' && !preview && (
-            <Text variant="caption-1" color="secondary" className={styles.htmlNotice}>{msg('htmlPublicNotice')}</Text>
-          )}
+          {showServerBudget ?
+            <div className={styles.projectBudget}>
+              <ServerBudget key={spriteOwner} compact refreshKey={projectBuild?.result?.revision} />
+            </div>
+            : !serverVisible && <>
+            <Popover trigger="click" placement="bottom-end" offset={8} content={renderBudget(budgetTitleId)}>
+              <Button className={styles.desktopBudget} view="outlined" size="m" aria-label={msg('sharedRuntime')}>
+                {msg('sharedRuntimeShort')}
+              </Button>
+            </Popover>
+            <Popover trigger="click" placement="bottom-end" offset={8} open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}
+              content={<div className={styles.mobileMenu}>
+                {renderBudget(mobileBudgetTitleId)}
+              </div>}>
+              <Button className={styles.mobileMore} size="m" view="flat" aria-label={msg('moreOptions')}>
+                <Button.Icon><Icon data={Ellipsis} size={18} /></Button.Icon>
+              </Button>
+            </Popover>
+            {showPublicNotice && (
+              <Text variant="caption-1" color="secondary" className={styles.htmlNotice}>{msg('htmlPublicNotice')}</Text>
+            )}
+          </>}
           {canViewPreview && visibleMobilePane !== 'preview' && <MobilePaneButton icon={Eye} label={msg('preview')}
-            onClick={() => setMobilePane('preview')} />}
+            mobileOnly={!!projectBuild && !showingTerminal} onClick={() => setMobilePane('preview')} />}
           {preview ? (
             <Button className={styles.primaryAction} view="outlined" size="m" loading={busy} aria-label={msg('stopPreview')} onClick={() => void stop()}>
               <Button.Icon><Icon data={Square} size={16} /></Button.Icon>
               <span className={styles.desktopActionText}>{msg('stopPreview')}</span>
               <span className={styles.mobileActionText}>{msg('mobileStop')}</span>
             </Button>
-          ) : activeFile && visibleMobilePane !== 'terminal' ? (
-            <ActionTooltip title={runLabel} hotkey="mod+enter">
-              <Button className={styles.primaryAction} view="action" size="m" aria-label={runLabel} disabled={runDisabled} loading={busy} onClick={() => void run()}>
-                <Button.Icon><Icon data={PlayFill} size={16} /></Button.Icon>
-                <span className={styles.desktopActionText}>{msg('run')}</span>
-                <span className={styles.mobileActionText}>{msg('run')}</span>
+          ) : (activeFile || projectRoot !== null) && !showingTerminal ? (
+            <ActionTooltip title={runLabel} hotkey="mod+enter" description={projectRoot !== null ? msg('projectRunHint') : undefined}>
+              <Button className={styles.primaryAction} view="action" size="m" aria-label={runLabel}
+                disabled={runDisabled} loading={busy || !!projectBuild?.loading} onClick={() => void run()}>
+                <Button.Icon><Icon data={refreshing ? ArrowRotateRight : PlayFill} size={16} /></Button.Icon>
+                <span className={styles.desktopActionText}>{msg(refreshing ? 'spritePreviewRefresh' : projectRoot !== null ? 'projectRunButton' : 'run')}</span>
+                <span className={styles.mobileActionText}>{msg(refreshing ? 'spritePreviewRefresh' : 'run')}</span>
               </Button>
             </ActionTooltip>
           ) : null}
         </div>
       </div>
 
-      <div className={styles.workbench} data-view={visibleMobilePane === 'terminal' ? 'terminal' : 'files'}>
-        <aside className={styles.explorer} aria-label={msg('explorer')} hidden={visibleMobilePane === 'terminal'}>
+      <div className={styles.workbench} data-view={showingTerminal ? 'terminal' : 'files'}
+        data-expanded={!!projectBuild && expanded && !showingTerminal} data-targets={showingTerminal && spriteAvailable}>
+        {showingTerminal && spriteAvailable && (
+          <div className={styles.terminalTarget}>
+            <Text variant="body-1">{msg('terminalTarget')}</Text>
+            <SegmentedRadioGroup size="m" aria-label={msg('terminalTarget')} value={terminalTarget ?? 'project'}
+              onUpdate={value => setTerminalTarget(value === 'server' ? 'server' : 'project')}
+              options={[
+                {value: 'project', content: msg(browserLinuxMode ? 'terminalBrowser' : 'terminalProject')},
+                {value: 'server', content: msg('terminalServer')},
+              ]} />
+          </div>
+        )}
+        <aside className={styles.explorer} aria-label={msg('explorer')} hidden={showingTerminal}>
           <div className={styles.sideHeading}>
             <Text as="h2" variant="caption-2">{msg('explorer')}</Text>
             <div className={styles.fileActions}>
@@ -739,8 +813,8 @@ export default function Playground({ linuxPreviewEnabled = true, browserLinuxEna
         </aside>
 
         <TabProvider value={workspace.entry} onUpdate={pickFile}>
-          <section className={styles.editArea} aria-label={msg('editor')} hidden={visibleMobilePane === 'terminal'}>
-            <div className={styles.mobileFile}>
+          <section className={styles.editArea} aria-label={msg('editor')} hidden={showingTerminal}>
+            {(!projectBuild || visibleMobilePane !== 'preview') && <div className={styles.mobileFile}>
               <Button size="m" view="flat" aria-label={msg('mobileFiles')} onClick={() => setMobilePane('files')}>
                 <Button.Icon><Icon data={ArrowLeft} size={16} /></Button.Icon>
               </Button>
@@ -748,8 +822,8 @@ export default function Playground({ linuxPreviewEnabled = true, browserLinuxEna
                 <FileBadge name={activeFile.name} />
                 <Text variant="body-1" ellipsis title={activeFile.name}>{activeFile.name}</Text>
               </>}
-            </div>
-            {canRun === 'html' && !preview && <Text as="p" variant="caption-1" color="secondary" className={styles.mobileHtmlNotice}>
+            </div>}
+            {showPublicNotice && <Text as="p" variant="caption-1" color="secondary" className={styles.mobileHtmlNotice}>
               {msg('htmlPublicNotice')}
             </Text>}
             {workspace.files.length > 0 && <TabList className={styles.tabs} aria-label={msg('editorTabs')} contentOverflow="scroll" size="m">
@@ -758,7 +832,7 @@ export default function Playground({ linuxPreviewEnabled = true, browserLinuxEna
                   icon={<span aria-hidden="true"><FileBadge name={file.name} /></span>}>{leafName(file.name)}</Tab>
               ))}
             </TabList>}
-            <div className={styles.canvas} data-html-preview={!!(htmlPreview || linuxPort)}>
+            <div className={styles.canvas} data-html-preview={canViewPreview}>
               {activeFile ? (
                 <TabPanel value={activeFile.name} className={styles.editorPane}>
                   <CodeEditor name={activeFile.name} value={activeFile.content}
@@ -773,6 +847,14 @@ export default function Playground({ linuxPreviewEnabled = true, browserLinuxEna
                     actions={[{ text: msg('newFile'), view: 'action', size: 'm', disabled: workspaceLocked, onClick: openNewFile }]} />
                 </div>
               )}
+              {projectBuild && <ProjectPreview build={projectBuild} workspace={workspace} msg={msg}
+                expanded={expanded} toggle={() => setExpanded(value => !value)}
+                edit={() => setMobilePane(activeFile ? 'editor' : 'files')}
+                close={() => {
+                  projectPreview.close();
+                  setExpanded(false);
+                  setMobilePane(activeFile ? 'editor' : 'files');
+                }} />}
               {htmlPreview && (
                 <section className={styles.htmlPreview} aria-label={msg('htmlPreview')}>
                   <div className={styles.htmlPreviewHeader}>
@@ -804,8 +886,14 @@ export default function Playground({ linuxPreviewEnabled = true, browserLinuxEna
           </section>
         </TabProvider>
 
+        {spriteAvailable && terminalTarget && (
+          <section className={styles.spritePanel} aria-label={msg('serverTerminal')} hidden={!serverVisible}>
+            <SpriteTerminal key={spriteOwner} msg={msg} visible={serverVisible}
+              project={{workspace, blocked: syncBlocked, apply: importServerWorkspace}} />
+          </section>
+        )}
         <section id="playground-terminal" className={styles.terminalPanel} aria-label={msg('terminal')}
-          aria-busy={busy} data-browser-active={browserActive} hidden={visibleMobilePane !== 'terminal'}>
+          aria-busy={busy} data-browser-active={browserActive} hidden={!showingTerminal || serverVisible}>
           <div className={styles.terminalHead}>
             <Text as="h2" variant="caption-2">{msg('terminal')}</Text>
             <div className={styles.terminalActions}>
@@ -830,7 +918,7 @@ export default function Playground({ linuxPreviewEnabled = true, browserLinuxEna
               backup.save({...project, workspace: {...project.workspace,
                 entry: project.workspace.files.some(file => file.name === entry) ? entry : project.workspace.entry}});
             }}
-            onSync={importLinuxWorkspace} onPhase={setBrowserPhase} onRunning={setBrowserRunning} projectControl={browserProject} /> : linuxMode ? (
+            onSync={importLinuxWorkspace} onSyncBlocked={setBrowserSyncBlocked} onPhase={setBrowserPhase} onRunning={setBrowserRunning} projectControl={browserProject} /> : linuxMode ? (
             <LinuxTerminal workspace={workspace} published={!!linuxPort} blocked={!!(terminalBudgetBlocked || preview || busy || tooLarge)}
               msg={msg} onActive={setLinuxActive} onClosing={setLinuxClosing} editQueue={linuxEditQueue} onSync={importLinuxWorkspace} onPort={setLinuxPort} onBudget={refreshLinuxBudget} />
           ) : gravitySetup ? (
@@ -880,7 +968,7 @@ export default function Playground({ linuxPreviewEnabled = true, browserLinuxEna
         </section>
       </div>
 
-      <footer className={styles.statusbar} data-size-limit={tooLarge} aria-label={msg('workspaceStatus')}>
+      {!serverVisible && <footer className={styles.statusbar} data-size-limit={tooLarge} aria-label={msg('workspaceStatus')}>
         <div>
           <Label theme={['offline', 'partial', 'conflict'].includes(backup.status) ? 'warning' : 'utility'} size="xxs">
             <span aria-live={accountPersistence ? "polite" : undefined}>{msg(session && collaboration.phase !== 'ready' ? 'draft' : {
@@ -901,8 +989,8 @@ export default function Playground({ linuxPreviewEnabled = true, browserLinuxEna
           {activeFile && <Button view="flat" size="m" aria-label={msg('deleteActive')}
             disabled={workspaceLocked} onClick={() => setPendingDelete({ path: activeFile.name, kind: 'file' })}><Icon data={TrashBin} size={13} /></Button>}
         </div>
-        <div>{activeFile && <><Text variant="caption-2">{language}</Text><Text variant="caption-2">UTF-8</Text><Text variant="caption-2">{canRun ? msg('runShortcut') : ''}</Text></>}</div>
-      </footer>
+        <div>{activeFile && <><Text variant="caption-2">{language}</Text><Text variant="caption-2">UTF-8</Text><Text variant="caption-2">{canRun || projectRoot !== null ? msg('runShortcut') : ''}</Text></>}</div>
+      </footer>}
       <Dialog open={!!pendingDelete} onClose={() => setPendingDelete(null)} size="s" initialFocus="cancel">
         <Dialog.Header caption={msg(pendingDelete?.kind === 'folder' ? 'deleteFolderQuestion' : 'deleteQuestion')} />
         <Dialog.Body>{msg(pendingDelete?.kind === 'folder' ? 'deleteFolderPrompt' : 'deletePrompt', { name: pendingDelete?.path ?? '' })}</Dialog.Body>
@@ -929,15 +1017,17 @@ export default function Playground({ linuxPreviewEnabled = true, browserLinuxEna
   );
 }
 
-function MobilePaneButton({ icon, label, onClick }: {
+function MobilePaneButton({ icon, label, onClick, mobileOnly }: {
+  mobileOnly?: boolean;
   icon: React.ComponentProps<typeof Icon>['data'];
   label: string;
   onClick: () => void;
 }) {
-  return <Button view="flat" size="m"
-    aria-label={label} title={label} onClick={onClick}>
-    <Button.Icon><Icon data={icon} size={18} /></Button.Icon>
-  </Button>;
+  return <ActionTooltip title={label}>
+    <Button className={mobileOnly ? styles.projectBack : undefined} view="flat" size="m" aria-label={label} onClick={onClick}>
+      <Button.Icon><Icon data={icon} size={18} /></Button.Icon>
+    </Button>
+  </ActionTooltip>;
 }
 
 function TreeAction({ icon, label, disabled, action }: {
