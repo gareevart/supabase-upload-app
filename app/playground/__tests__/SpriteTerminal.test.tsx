@@ -24,6 +24,7 @@ class Socket {
   send = jest.fn();
   close = jest.fn();
   onmessage!: (message: {data: unknown}) => void;
+  onopen!: () => void;
   onclose!: () => void;
   receive(data: unknown) { act(() => this.onmessage({data})); }
 }
@@ -332,4 +333,65 @@ test('expires a slow build without retry or closing the terminal', async () => {
     expect(ws.close).not.toHaveBeenCalled();
     expect(request).toHaveBeenCalledTimes(2);
   } finally { jest.useRealTimers(); }
+});
+
+test.each(['disconnect', 'stop', 'idle', 'hide'])('keeps the same offline document after %s', async action => {
+  const {ws, rerender} = await setup();
+  ws.receive('{"type":"ready"}');
+  request.mockResolvedValueOnce(respond({html: PREVIEW_PREFIX + '<main>App</main>'}));
+  fireEvent.click(button('spritePreview'));
+  const frame = await screen.findByTitle('preview');
+  if (action === 'hide') { rerender(view(false)); rerender(view()); }
+  else if (action === 'idle') ws.receive('{"type":"error","code":"idle"}');
+  else if (action === 'stop') {
+    request.mockResolvedValueOnce(respond({status: 'stopped'}));
+    await act(async () => {fireEvent.click(button('spriteStop'));});
+  } else fireEvent.click(button('spriteDisconnect'));
+  expect(screen.getByTitle('preview')).toBe(frame);
+  if (action !== 'hide') {
+    expect(screen.queryByRole('button', {name: 'spritePreviewRefresh'})).toBeNull();
+    expect(screen.getByText('spritePreviewSaved')).toBeVisible();
+  }
+  fireEvent.click(button('spriteBackToTerminal'));
+  expect(screen.queryByTitle('preview')).toBeNull();
+});
+
+test('switches transport on request without resetting the terminal or replaying keys', async () => {
+  const {ws} = await setup();
+  ws.receive('{"type":"ready"}');
+  const input = mockTerm.onData.mock.calls[0][0];
+  input('foo');
+  ws.receive('{"type":"rotate"}');
+  expect(mockTerm.options.disableStdin).toBe(true);
+  input('bar');
+  expect(ws.send).toHaveBeenLastCalledWith('{"type":"rotate"}');
+  ws.receive(Uint8Array.of(123).buffer);
+  expect(mockTerm.write).toHaveBeenLastCalledWith(Uint8Array.of(123));
+  const ticket = 'a'.repeat(80);
+  ws.receive(JSON.stringify({type: 'resume', ticket}));
+  const next = Socket.connections[1];
+  expect(next.url).toBe('ws://' + window.location.host + '/api/workspace-linux/sprites/terminal?resume=1');
+  act(() => {ws.onclose(); next.onopen();});
+  expect(next.send).toHaveBeenCalledWith(JSON.stringify({type: 'resume', ticket}));
+  next.receive('{"type":"ready"}');
+  expect(mockTerm.options.disableStdin).toBe(false);
+  expect(mockTerm.reset).toHaveBeenCalledTimes(1);
+  expect(next.send).toHaveBeenCalledTimes(2);
+  input('baz');
+  expect(next.send).toHaveBeenLastCalledWith(new TextEncoder().encode('baz'));
+  act(() => next.onclose());
+  expect(screen.getByText('spriteReconnectFailed')).toBeVisible();
+  expect(Socket.connections).toHaveLength(2);
+});
+
+test.each([
+  [2, false, 'serverBudgetLeft'], [320, false, 'serverBudgetLow'],
+  [410, false, 'serverBudgetEmpty'], [null, true, 'serverBudgetEmpty'],
+  [null, false, 'serverBudgetUnknown'],
+])('renders server limits without connecting: %s, %s', async (spentCents, reached, expected) => {
+  request.mockResolvedValueOnce(respond({status: 'cold', budget: {limitCents: 400, spentCents, reached}}));
+  render(view());
+  expect(await screen.findByText(String(expected))).toBeVisible();
+  expect(Socket.connections).toHaveLength(0);
+  expect(request).toHaveBeenCalledTimes(1);
 });

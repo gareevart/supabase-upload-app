@@ -1,10 +1,11 @@
 import '@testing-library/jest-dom';
 import { I18nProvider, useI18n } from '@/app/contexts/I18nContext';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { ThemeProvider } from '@gravity-ui/uikit';
 import { TextEncoder } from 'node:util';
 import Playground from '../Playground';
 import {useAuth} from '@/app/contexts/AuthContext';
+import {PREVIEW_PREFIX} from '@/lib/workspace-runtime/preview-document';
 import { translateRunError } from '../messages';
 import { playgroundFetch } from '@/lib/playground/request';
 
@@ -776,4 +777,111 @@ it('names the command location in Russian and routes Run back to the project', a
   fireEvent.click(screen.getByRole('button', {name: /main.js/}));
   expect(await screen.findByText('ok')).toBeVisible();
   expect(screen.getByRole('radio', {name: 'В проекте'})).toBeChecked();
+});
+
+const projectPath = '/api/workspace-linux/sprites/run';
+function projectSetup(entry = 'my-app/src/App.tsx') {
+  const payload = {
+    entry, folders: ['my-app', 'my-app/src', 'my-app/node_modules'],
+    files: [
+      {name: 'my-app/package.json', content: '{"dependencies":{"react":"19"},"devDependencies":{"vite":"8"}}'},
+      {name: 'my-app/index.html', content: '<main></main>'},
+      {name: 'my-app/src/App.tsx', content: 'export default () => <div>Hello</div>'},
+      {name: 'my-app/.env.local', content: 'excluded'},
+      {name: 'my-app/node_modules/helper.js', content: 'excluded'},
+      {name: 'other.py', content: 'unrelated'},
+    ],
+  };
+  sessionStorage.setItem('gareev-playground-files-v2', JSON.stringify(payload));
+  (useAuth as jest.Mock).mockReturnValue({user: {id: 'owner'}});
+  const request = jest.fn();
+  (fetch as jest.Mock).mockImplementation((path: string, init: RequestInit) => {
+    if (path === terminalPath) return Promise.resolve(mockBudget({enabled: true}));
+    if (path === projectPath) return request(init);
+    if (path === '/api/workspace-linux/sprites') return Promise.resolve(mockBudget({
+      status: 'stopped', budget: {limitCents: 400, spentCents: 2, reached: false},
+    }));
+    // A different runtime's exhausted budget must not prevent this build.
+    return Promise.resolve(mockBudget({...demoBudget, remainingSeconds: 0}));
+  });
+  return {request, payload};
+}
+
+it('runs a nested React project from Files and keeps its isolated preview while editing or visiting Terminal', async () => {
+  const {request, payload} = projectSetup();
+  request.mockResolvedValueOnce(mockBudget({html: PREVIEW_PREFIX + '<h1>Hello</h1>'}))
+    .mockResolvedValueOnce({ok: false, json: async () => ({error: 'install_failed'})})
+    .mockResolvedValueOnce(mockBudget({html: PREVIEW_PREFIX + '<h1>Updated</h1>'}));
+  render(<Playground spriteTerminalEnabled />, {wrapper: Providers});
+  const launch = await screen.findByRole('button', {name: 'Run project my-app on the server'});
+  expect(request).not.toHaveBeenCalled();
+  expect(await screen.findByText(/\$3\.98/)).toBeInTheDocument();
+  fireEvent.click(launch);
+  const frame = await screen.findByTitle('App preview');
+  expect(frame).toHaveAttribute('sandbox', 'allow-scripts');
+  expect(frame).toHaveAttribute('referrerpolicy', 'no-referrer');
+  expect(frame.getAttribute('srcdoc')).toContain('&lt;h1>Hello');
+  expect(frame.closest('[data-mobile-pane]')).toHaveAttribute('data-mobile-pane', 'preview');
+  expect(request).toHaveBeenCalledTimes(1);
+  expect(request.mock.calls[0][0]).toMatchObject({method: 'POST', mode: 'same-origin', redirect: 'error'});
+  expect(JSON.parse(request.mock.calls[0][0].body)).toEqual({
+    root: 'my-app', workspace: {
+      files: payload.files.slice(0, 3), folders: ['my-app', 'my-app/src'], entry: 'my-app/index.html',
+    },
+  });
+  expect(playgroundFetch).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', {name: 'Expand preview'}));
+  fireEvent.click(screen.getByRole('button', {name: 'Show editor'}));
+  fireEvent.click(screen.getByRole('radio', {name: 'Terminal'}));
+  fireEvent.click(screen.getByRole('radio', {name: 'Files'}));
+  expect(await screen.findByText(/\$3\.98/)).toBeInTheDocument();
+  expect(screen.getByTitle('App preview')).toBe(frame);
+  fireEvent.change(screen.getByRole('textbox', {name: payload.entry}), {target: {value: 'updated'}});
+  expect(screen.getByText('Changes pending')).toBeInTheDocument();
+  expect(request).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByRole('button', {name: 'Refresh preview'}));
+  expect(await screen.findByText(/Could not install dependencies/)).toBeInTheDocument();
+  expect(screen.getByTitle('App preview')).toBe(frame);
+  fireEvent.click(screen.getByRole('button', {name: 'Refresh preview'}));
+  await waitFor(() => expect(screen.getByTitle('App preview')).not.toBe(frame));
+  expect(screen.getByTitle('App preview').getAttribute('srcdoc')).toContain('Updated');
+  expect(JSON.parse(request.mock.calls[2][0].body).workspace.files[2].content).toBe('updated');
+  await act(async () => { fireEvent.click(screen.getByRole('button', {name: 'Close preview'})); });
+  expect(screen.queryByTitle('App preview')).toBeNull();
+  expect(screen.getByRole('textbox', {name: payload.entry})).toHaveValue('updated');
+});
+
+it('never sends a private project to public HTML preview while checking access', async () => {
+  const {request} = projectSetup('my-app/index.html');
+  let allow!: (result: unknown) => void;
+  (fetch as jest.Mock).mockImplementation((path: string) => path === terminalPath
+    ? new Promise(resolve => { allow = resolve; }) : new Promise(() => {}));
+  render(<Playground spriteTerminalEnabled />, {wrapper: Providers});
+  const launch = screen.getByRole('button', {name: 'Run my-app/index.html'});
+  expect(launch).toBeDisabled();
+  fireEvent.click(launch);
+  expect(playgroundFetch).not.toHaveBeenCalled();
+  await act(async () => allow({ok: false, status: 404}));
+  expect(screen.getByRole('button', {name: 'Run my-app/index.html'})).toBeEnabled();
+  expect(screen.getAllByText(/Preview files are public/).length).toBeGreaterThan(0);
+  expect(request).not.toHaveBeenCalled();
+});
+
+it('drops pending requests and private previews on owner change, and rejects unwrapped documents', async () => {
+  const {request} = projectSetup();
+  request.mockResolvedValueOnce(mockBudget({html: '<script>unsafe()</script>'}))
+    .mockResolvedValueOnce(mockBudget({html: PREVIEW_PREFIX + '<h1>Private</h1>'}))
+    .mockImplementationOnce(() => new Promise(() => {}));
+  const view = render(<Playground spriteTerminalEnabled />, {wrapper: Providers});
+  fireEvent.click(await screen.findByRole('button', {name: 'Run project my-app on the server'}));
+  expect(await screen.findByText('Preview is unavailable.')).toBeInTheDocument();
+  expect(screen.queryByTitle('App preview')).toBeNull();
+  fireEvent.click(screen.getByRole('button', {name: 'Refresh preview'}));
+  const frame = await screen.findByTitle('App preview');
+  fireEvent.click(screen.getByRole('button', {name: 'Refresh preview'}));
+  (useAuth as jest.Mock).mockReturnValue({user: null});
+  await act(async () => view.rerender(<Playground spriteTerminalEnabled />));
+  expect(request.mock.calls[2][0].signal.aborted).toBe(true);
+  expect(frame).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', {name: 'Refresh preview'})).toBeNull();
 });

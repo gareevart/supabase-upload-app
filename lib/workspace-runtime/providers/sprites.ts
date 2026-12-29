@@ -1,6 +1,7 @@
 import 'server-only';
 import WebSocket from 'ws';
 import {z} from 'zod';
+import {captureRun, runCommand} from './run-session';
 import {SYNC_ROOT} from '../sync-guest';
 import {capturePreview, previewCommand} from './preview-session';
 import {exchangeFiles, syncCommand} from './sync-session';
@@ -186,17 +187,23 @@ export function spritesProvider(binding: Binding, signal: AbortSignal): Terminal
     return state;
   }
 
-  function openSession(command: string[], tty: boolean) {
+  function openSession(command: string[] | {id: string; offset: number}, tty: boolean) {
     signal.throwIfAborted();
     const url = new URL(base + '/exec');
     url.protocol = 'wss:';
-    for (const arg of command) url.searchParams.append('cmd', arg);
-    url.searchParams.set('tty', String(tty));
-    url.searchParams.set('stdin', 'true');
-    if (tty) {
-      url.searchParams.set('env', 'TERM=xterm-256color');
-      url.searchParams.set('cols', '80');
-      url.searchParams.set('rows', '24');
+    if (Array.isArray(command)) {
+      for (const arg of command) url.searchParams.append('cmd', arg);
+      url.searchParams.set('tty', String(tty));
+      url.searchParams.set('stdin', 'true');
+      if (tty) {
+        url.searchParams.set('env', 'TERM=xterm-256color');
+        url.searchParams.set('cols', '80');
+        url.searchParams.set('rows', '24');
+      }
+    } else {
+      // Reattach only. Never pass a command or create a fallback shell.
+      url.searchParams.set('id', command.id);
+      url.searchParams.set('output_offset', String(command.offset));
     }
     return new WebSocket(url, {
       headers, handshakeTimeout: 30_000, followRedirects: false,
@@ -206,9 +213,22 @@ export function spritesProvider(binding: Binding, signal: AbortSignal): Terminal
 
   return {
     async getStatus() { return (await inspect()).state; },
-    async openTerminal() {
+    async getOverview() {
+      const {raw, state} = await inspect();
+      const limit = pilot.safeParse(raw).data?.spend_limit;
+      const budget = limit ? {
+        limitCents: limit.amount_cents, spentCents: limit.month_spend_cents, reached: limit.reached,
+      } : null;
+      return {status: state, budget};
+    },
+    async runProject(workspace, root) {
       await preflight();
-      return openSession(shellCommand, true);
+      return captureRun(openSession(runCommand, false), workspace, root, signal);
+    },
+    async openTerminal(resume) {
+      const state = await preflight();
+      if (resume && state !== 'running') throw new RuntimeError('offline');
+      return openSession(resume ?? shellCommand, true);
     },
     async syncFiles(changes) {
       // Only an explicit terminal connection should start a stopped VM.

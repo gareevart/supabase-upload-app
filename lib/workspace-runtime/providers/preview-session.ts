@@ -12,6 +12,10 @@ const hello = z.object({type: z.literal('session_info'), tty: z.literal(false), 
 const program = Buffer.from(PREVIEW_GUEST);
 
 export function capturePreview(socket: WebSocket, signal: AbortSignal): Promise<string> {
+  return captureBuild(socket, signal, program, 30_000);
+}
+
+export function captureBuild(socket: WebSocket, signal: AbortSignal, input: Buffer, timeoutMs: number): Promise<string> {
   return new Promise((resolve, reject) => {
     let started = false;
     let done = false;
@@ -19,7 +23,7 @@ export function capturePreview(socket: WebSocket, signal: AbortSignal): Promise<
     let errors = 0;
     const output: Buffer[] = [];
     const timeout = () => fail('timeout');
-    const timer = setTimeout(timeout, 30_000);
+    const timer = setTimeout(timeout, timeoutMs);
     function close() {
       done = true;
       clearTimeout(timer);
@@ -42,7 +46,9 @@ export function capturePreview(socket: WebSocket, signal: AbortSignal): Promise<
         if (!started) {
           if (binary || data.length > 1024 || !hello.safeParse(JSON.parse(data.toString())).success) return fail();
           started = true;
-          socket.send(Buffer.concat([Buffer.of(0), program]));
+          for (let i = 0; i < input.length; i += 32768) {
+            socket.send(Buffer.concat([Buffer.of(0), input.subarray(i, i + 32768)]));
+          }
           socket.send(Buffer.of(4));
           return;
         }
@@ -62,7 +68,9 @@ export function capturePreview(socket: WebSocket, signal: AbortSignal): Promise<
         if (data[0] !== 3 || data.length !== 2) return fail();
         if (data[1] === 70) return fail('not_running');
         if (data[1] === 71) return fail('too_large');
-        if (data[1] === 124) return fail('timeout');
+        if (data[1] === 75) return fail('install_failed');
+        if (data[1] === 76) return fail('busy');
+        if (data[1] === 124 || data[1] === 137) return fail('timeout');
         if (data[1] !== 0) return fail('build_failed');
         const html = new TextDecoder('utf-8', {fatal: true}).decode(Buffer.concat(output));
         if (!html.trim()) return fail('build_failed');

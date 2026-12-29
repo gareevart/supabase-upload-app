@@ -3,7 +3,10 @@ import {spritesProvider} from './providers/sprites';
 import type {TerminalProvider} from './types';
 
 export function spritesPreviewEnabled() {
-  return process.env.VERCEL_ENV === 'preview' && process.env.WORKSPACE_SPRITES === '1';
+  // A copy of the Preview settings must not turn on the production runner.
+  const target = process.env.VERCEL_ENV;
+  const flag = process.env.WORKSPACE_SPRITES;
+  return (target === 'preview' && flag === '1') || (target === 'production' && flag === 'owner');
 }
 
 export function spritesTerminalEnabled() {

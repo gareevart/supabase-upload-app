@@ -1,9 +1,10 @@
 # Workspace · Fly Sprites 2 pilot
 
-This Preview-only pilot binds one signed-in Supabase account to one
+This opt-in pilot binds one signed-in Supabase account to one
 existing Sprite. The diagnostics and interactive shell have separate flags.
 The server terminal syncs text files with the editor while connected.
-Browser Linux, Vercel Sandbox and Run retain their existing quotas. There is
+Browser Linux and Vercel Sandbox retain their existing quotas. The owner can
+also build a React project directly from the editor. There is
 no public port or automatic provisioning.
 
 ## Setup
@@ -24,9 +25,10 @@ no public port or automatic provisioning.
    restricted to the dedicated Sprite. The dashboard pilot uses the exact
    Sprite name with no expiry so subsequent sign-ins and deploys keep working.
    Verify its scope before storing it. Never use an unrestricted organization
-   credential. Save the token as a write-only Vercel Secret for the trusted
-   Preview branch only. Redeploy the branch after any rotation. Old deployments
-   retain the old secret until it expires or is revoked.
+   credential. Use write-only Vercel Secrets scoped to Production or a single trusted
+   Preview branch. Never share these values with arbitrary branch previews.
+   Redeploy after a change. Old deployments retain their credential until
+   it expires or is revoked.
 
 ```json
 {"rules":[
@@ -43,12 +45,15 @@ no public port or automatic provisioning.
 | `WORKSPACE_SPRITE_NAME` | Lowercase Sprite name |
 | `WORKSPACE_SPRITE_ID` | ID returned by Fly |
 | `WORKSPACE_SPRITES_TOKEN` | Secret scoped token |
-| `WORKSPACE_SPRITES` | `1` to enable diagnostics |
-| `WORKSPACE_SPRITES_TERMINAL` | `1` to also allow the owner to open a shell |
+| `WORKSPACE_SPRITES` | `1` in a trusted Preview, `owner` in Production |
+| `WORKSPACE_SPRITES_TERMINAL` | `1` to allow the owner to open a shell and build projects |
 
 ## Interactive terminal
 
-Enable the second flag only on a trusted branch after reviewing its code.
+Both environments require a signed-in owner. The Preview flag is ignored in
+Production and vice versa. Keep the project backups for each environment
+separate. The server disk belongs to the machine and is shared by all
+deployments authorized for that machine. Avoid concurrent sessions.
 The owner can execute arbitrary shell commands inside the dedicated Sprite.
 Never share this machine with another customer or put credentials on its disk.
 
@@ -71,9 +76,12 @@ Credentials and the upstream session ID stay on the server. This requires
 [Vercel Fluid compute](https://vercel.com/docs/functions/websockets).
 A standalone Next.js dev server cannot perform the upgrade.
 
-A connection ends after 60 seconds without input or 4 minutes total.
+A shell session ends after 5 minutes without input or 60 minutes total.
 Per-session limits are 1 MiB input and 8 MiB output. Resize events and
-output do not extend idle time. There is no automatic reconnect or replay.
+output do not extend idle time. Every 260 seconds the browser renews the
+connection with a 20-second encrypted ticket and attaches to the same PTY
+at its last output offset. It must pass authentication again. Limits carry
+over. Network errors end the connection. Input is never replayed.
 **Interrupt command** sends Ctrl+C to the foreground process in this
 terminal. Applications can handle or ignore that signal.
 Disconnect closes the shell connection. It does not guarantee that the
@@ -99,7 +107,39 @@ and private keys stay out of text sync. The preview can still bundle assets
 from disk. This cannot detect secrets embedded in source. Other unsupported
 binaries or links pause sync.
 
-## React preview
+The first snapshot merges distinct paths without inferring deletions.
+While connected, the common version stays in memory. Concurrent changes
+to the same path pause sync. Keep a separate copy of the desired versions,
+reconcile the originals and retry. A reconnect starts a fresh comparison.
+Use caution with commands that edit files while a sync is in progress.
+The helper checks prior contents before replacement, but shell processes
+do not acquire the sync lock and a batch is not a filesystem transaction.
+
+## Run a React project
+
+Open a folder with an index.html and a package.json declaring React and
+Vite. Select **Run project** in Files. No terminal or public port is needed.
+The owner-only POST at `/api/workspace-linux/sprites/run` sends a filtered
+snapshot of that project to a temporary directory. It can also pick up
+local image and font files from matching directories on the machine. It
+does not modify the terminal project. The build installs dependencies
+with npm (lifecycle scripts disabled), reuses up to two dependency sets
+keyed by manifest, lockfiles and Node version and runs a Vite build.
+The guest command has a 120-second timeout. Only use trusted projects.
+Vite config and plugins can run code on the machine.
+
+The machine can idle after the build. An interactive copy stays in memory
+in the Workspace tab, including after returning to the editor and after a
+failed rebuild. **Refresh** builds the latest edits and resets app state on
+success. Closing the preview, signing out or reloading drops the snapshot.
+The same 2 MiB and offline restrictions as the terminal preview apply.
+
+The owner can see the approximate monthly balance for this machine.
+Metadata reads do not start it. The balance refreshes while visible and a
+warning appears at 20% remaining. This is the machine cap before credits,
+not the organization balance. Missing data is reported as unavailable.
+
+## Preview a running Vite server
 
 In an empty directory, run these commands once.
 
@@ -112,8 +152,8 @@ npm run dev
 
 Click **Preview** once Vite is listening on port 5173. Try the starter
 counter. **Refresh** rebuilds from disk and resets app state. **Back to
-terminal** returns to the same shell. After a server stop, run
-`cd my-app && npm run dev` again. No public port or additional service is needed.
+terminal** returns to the same shell. After a server stop, a loaded preview remains interactive. To rebuild it,
+use Files → Run project or restart Vite in the terminal. No public port or additional service is needed.
 
 The owner-only POST to `/api/workspace-linux/sprites/preview` accepts only
 an empty JSON object. It checks the running machine and matches the Vite
@@ -125,17 +165,9 @@ isolated wrapper renders it with inline scripts, styles and data assets.
 It cannot use the Workspace origin. There is no proxy to arbitrary ports,
 HMR, backend API forwarding or remote resource loading.
 
-The first snapshot merges distinct paths without inferring deletions.
-While connected, the common version stays in memory. Concurrent changes
-to the same path pause sync. Keep a separate copy of the desired versions,
-reconcile the originals and retry. A reconnect starts a fresh comparison.
-Use caution with commands that edit files while a sync is in progress.
-The helper checks prior contents before replacement, but shell processes
-do not acquire the sync lock and a batch is not a filesystem transaction.
-
 ### Terminal smoke test
 
-1. Check that production and a second account have no server selector.
+1. Check signed-out access and that a second account has no server selector.
    The owner should see only Files and Terminal in the primary navigation.
 2. Check status before and after selecting On server. It must not wake the VM.
 3. Connect. Run `pwd`, `node --version` and `stty size`. Resize, check
@@ -147,11 +179,14 @@ do not acquire the sync lock and a batch is not a filesystem transaction.
    Edit that file in the editor and check the result with `cat`. Verify that
    `.env` and `node_modules` stay local. Try a concurrent edit and confirm
    that both versions survive and a retry requires explicit action.
-6. Disconnect. Use Stop server and verify the status independently.
+6. Record `echo $$`, stay active across a connection renewal and confirm
+   the same shell. Disconnect and verify the status independently.
+7. Run a React project from Files with the machine stopped. Interact with
+   it after auto-idle, edit and refresh. Repeat at mobile width.
 
 ## Diagnostic smoke test
 
-Sign in on the selected Preview deployment. In its browser console, use the
+Sign in on the selected deployment. In its browser console, use the
 following helper. A status read does not wake the VM. Both `start` and
 `probe` can start metered compute. Stop only the dedicated pilot VM.
 
@@ -175,10 +210,10 @@ its status before retrying. A timed-out operation may have completed. A 409
 means the binding or pilot requirements failed verification. A 429 means
 the spending cap or a provider limit was reached. Check the Fly dashboard.
 A second account should see 404. A signed-out request should return 401
-when auth is available. Production always returns 404.
+when auth is available. An unconfigured deployment always returns 404.
 
 To disable the pilot, stop the VM and verify its state, remove both flags and
-the token from Preview, revoke the scoped token in Fly and redeploy. Disabling
+the token from the selected environments, revoke the scoped token in Fly and redeploy. Disabling
 the flag alone does not stop a VM or invalidate an earlier deployment's token.
 
 ## Offline checks

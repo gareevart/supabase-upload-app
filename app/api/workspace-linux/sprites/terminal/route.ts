@@ -3,6 +3,7 @@ import {NextResponse, type NextRequest} from 'next/server';
 import {withApiAuth} from '@/app/auth/withApiAuth';
 import {spritesTerminalEnabled, workspacePilot} from '@/lib/workspace-runtime/registry';
 import {bridgeTerminal} from '@/lib/workspace-runtime/terminal';
+import {terminalTickets} from '@/lib/workspace-runtime/terminal-ticket';
 
 export const runtime = 'nodejs';
 export const maxDuration = 300;
@@ -20,8 +21,13 @@ const authenticated = withApiAuth(async (req, user) => {
   if (!isUpgrade(req)) return NextResponse.json({enabled: true}, {headers});
 
   try {
+    const tickets = terminalTickets(process.env.WORKSPACE_SPRITES_TOKEN ?? '', [
+      user.id, req.nextUrl.origin, process.env.WORKSPACE_SPRITE_ID ?? '',
+      process.env.VERCEL_ENV ?? '', process.env.VERCEL_DEPLOYMENT_ID ?? '',
+    ]);
+    const resume = req.nextUrl.search === '?resume=1';
     const response = await upgradeWebSocket(client => {
-      bridgeTerminal(client, provider, controller);
+      bridgeTerminal(client, provider, controller, {tickets, resume});
     }, {maxPayload: 64 * 1024});
     return new NextResponse(null, {status: response.status, headers});
   } catch {
@@ -32,7 +38,7 @@ const authenticated = withApiAuth(async (req, user) => {
 
 export function GET(req: NextRequest) {
   if (!spritesTerminalEnabled()) return reject(404);
-  if (req.nextUrl.search) return reject(400);
+  if (req.nextUrl.search && (req.nextUrl.search !== '?resume=1' || !isUpgrade(req))) return reject(400);
   const origin = req.headers.get('origin');
   const site = req.headers.get('sec-fetch-site');
   if (req.headers.has('authorization') || (site && site !== 'same-origin') ||

@@ -245,3 +245,25 @@ test('identifies failing guard fields in logs without printing provider data', a
     expect(logs).not.toMatch(/private-value|secret-name|mock-token/);
   } finally { warn.mockRestore(); }
 });
+
+test('reattaches only to a running, authorized PTY with no new command', async () => {
+  const socket = jest.mocked(WebSocket);
+  socket.mockClear();
+  const resume = {id: 'pty-1234', offset: 53};
+  for (const status of ['warm', 'cold', 'suspended']) {
+    preflight({status});
+    await expect(provider.openTerminal(resume)).rejects.toMatchObject({code: 'offline'});
+  }
+  preflight({status: 'running'}, {rules: []});
+  await expect(provider.openTerminal(resume)).rejects.toMatchObject({code: 'configuration'});
+  fetcher.mockResolvedValueOnce(Response.json({...info, status: 'running', spend_limit: {...spend, reached: true}}));
+  await expect(provider.openTerminal(resume)).rejects.toMatchObject({code: 'budget'});
+  expect(socket).not.toHaveBeenCalled();
+  preflight({status: 'running'});
+  await provider.openTerminal(resume);
+  expect(socket).toHaveBeenCalledTimes(1);
+  const [address] = socket.mock.calls[0];
+  const url = new URL(String(address));
+  expect(url.origin + url.pathname).toBe('wss://api.sprites.dev/v1/sprites/pilot/exec');
+  expect(Object.fromEntries(url.searchParams)).toEqual({id: resume.id, output_offset: '53'});
+});

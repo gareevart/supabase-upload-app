@@ -1,4 +1,6 @@
 /** @jest-environment node */
+import {EventEmitter} from 'node:events';
+import WebSocket from 'ws';
 import {NextRequest, NextResponse} from 'next/server';
 import {upgradeWebSocket} from '@vercel/functions';
 import {GET} from '../route';
@@ -94,4 +96,32 @@ test('does not return runtime diagnostics when WebSocket upgrades are unavailabl
   expect(response.status).toBe(503);
   expect(await response.text()).not.toMatch(/private-diagnostic|test-secret/);
   expect(socket).toHaveBeenCalledTimes(1);
+});
+
+test('a handoff still requires the exact owner and origin, only as an upgrade without ticket in URL', async () => {
+  expect((await GET(request({}, '?resume=1'))).status).toBe(400);
+  expect((await GET(request(upgrade, '?resume=1&ticket=anything'))).status).toBe(400);
+  expect((await GET(request(upgrade, '?resume=1&resume=1'))).status).toBe(400);
+  expect((await GET(request({...upgrade, cookie: 'fixture=other'}, '?resume=1'))).status).toBe(404);
+  expect((await GET(request({...upgrade, cookie: ''}, '?resume=1'))).status).toBe(401);
+  expect((await GET(request({...upgrade, origin: 'https://other.fixture'}, '?resume=1'))).status).toBe(403);
+  expect(socket).not.toHaveBeenCalled();
+  expect((await GET(request(upgrade, '?resume=1'))).status).toBe(204);
+  expect(socket).toHaveBeenCalledTimes(1);
+});
+
+test('a resume upgrade waits for its opaque ticket and never falls back to a new shell', async () => {
+  const client = Object.assign(new EventEmitter(), {
+    readyState: WebSocket.OPEN, send: jest.fn(), close: jest.fn(),
+  });
+  socket.mockImplementationOnce(async accept => {
+    await accept(client as unknown as WebSocket);
+    return new Response(null, {status: 204});
+  });
+  expect((await GET(request(upgrade, '?resume=1'))).status).toBe(204);
+  expect(client.send).not.toHaveBeenCalled();
+  client.emit('message', Buffer.from(JSON.stringify({type: 'resume', ticket: 'x'.repeat(80)})), false);
+  expect(client.send).toHaveBeenCalledWith('{"type":"error","code":"timeout"}');
+  expect(client.close).toHaveBeenCalledWith(4001);
+  expect(global.fetch).not.toHaveBeenCalled();
 });

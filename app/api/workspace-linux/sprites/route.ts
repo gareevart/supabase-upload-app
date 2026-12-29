@@ -27,7 +27,7 @@ const authenticated = withApiAuth(async (req, user) => {
   const provider = workspacePilot(user.id, signal);
   if (!provider) return missing();
   try {
-    if (req.method === 'GET') return json({status: await provider.getStatus()});
+    if (req.method === 'GET') return json(await provider.getOverview());
     const body = input.safeParse(await readBoundedJson(req).catch(() => null));
     if (!body.success) return json({error: 'invalid_action'}, 400);
     switch (body.data.action) {

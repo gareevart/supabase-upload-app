@@ -66,12 +66,12 @@ test('requires JSON for actions', async () => {
   expect(fetcher).not.toHaveBeenCalled();
 });
 
-test('reads only status without waking the Sprite or disclosing its private configuration', async () => {
+test('reads only status and machine budget without waking the Sprite or disclosing its private configuration', async () => {
   fetcher.mockResolvedValueOnce(Response.json(configured('running')));
   const response = await GET(request('GET'));
   expect(response.status).toBe(200);
   expect(response.headers.get('cache-control')).toBe('private, no-store');
-  expect(await response.json()).toEqual({status: 'running'});
+  expect(await response.json()).toEqual({status: 'running', budget: {limitCents: 400, spentCents: 0, reached: false}});
   expect(fetcher).toHaveBeenCalledTimes(1);
   const [url, init] = fetcher.mock.calls[0];
   expect(String(url)).toBe('https://api.sprites.dev/v1/sprites/pilot');
@@ -136,4 +136,24 @@ test('discard unexpected output from a guest', async () => {
   const response = await POST(request('POST', {}, '{"action":"probe"}'));
   expect(response.status).toBe(502);
   expect(await response.json()).toEqual({error: 'upstream'});
+});
+
+test('production requires its explicit flag and the same signed-in owner', async () => {
+  process.env.VERCEL_ENV = 'production';
+  process.env.WORKSPACE_SPRITES = 'owner';
+  expect((await GET(request('GET', {cookie: 'fixture=other'}))).status).toBe(404);
+  expect((await POST(request('POST', {cookie: 'fixture=other'}))).status).toBe(404);
+  expect(fetcher).not.toHaveBeenCalled();
+  const machine = configured('warm');
+  fetcher.mockResolvedValueOnce(Response.json({...machine, spend_limit: {...machine.spend_limit, month_spend_cents: null}}));
+  const response = await GET(request('GET'));
+  expect(await response.json()).toEqual({status: 'stopped', budget: {limitCents: 400, spentCents: null, reached: false}});
+  expect(fetcher).toHaveBeenCalledTimes(1);
+  process.env.VERCEL_ENV = 'preview';
+  expect((await GET(request('GET'))).status).toBe(404);
+});
+
+test('an invalid spending cap is never presented as available credit', async () => {
+  fetcher.mockResolvedValueOnce(Response.json({...configured(), spend_limit: null}));
+  expect(await (await GET(request('GET'))).json()).toEqual({status: 'stopped', budget: null});
 });

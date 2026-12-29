@@ -1,49 +1,17 @@
 import {MAX_PREVIEW_BYTES} from './preview-document';
 import {SYNC_ROOT} from './sync-guest';
 
-// Runs entirely inside the owner's Sprite via stdin. No guest modules or
-// HTML are evaluated in the Vercel process. Exit 70 = idle, 71 = too big,
-// 72 = incompatible project or build failure.
-export const PREVIEW_GUEST = String.raw`
+// This program and the renderer are executed only in the owner’s machine.
+// PREVIEW_GUEST looks up a running Vite process. RUN_GUEST instead supplies
+// an isolated directory built from an editor snapshot.
+export const VITE_RENDERER = String.raw`
 import {readFileSync, readdirSync, readlinkSync, realpathSync, statSync} from 'node:fs';
 import {dirname, join, resolve} from 'node:path';
 import {createRequire} from 'node:module';
 import {pathToFileURL} from 'node:url';
 
-const workspace = '${SYNC_ROOT}';
-const port = 5173;
 const limit = ${MAX_PREVIEW_BYTES};
 const text = path => readFileSync(path, 'utf8');
-
-// Match the listener to its actual process, rather than guessing from
-// package.json files. A different process on the port is not a Vite project.
-function runningRoot() {
-  const sockets = new Set();
-  const suffix = ':' + port.toString(16).toUpperCase().padStart(4, '0');
-  for (const path of ['/proc/net/tcp', '/proc/net/tcp6']) {
-    let table;
-    try { table = text(path); } catch { continue; }
-    for (const row of table.trim().split('\n')) {
-      const fields = row.trim().split(/\s+/);
-      if (fields[3] === '0A' && fields[1].endsWith(suffix)) sockets.add('socket:[' + fields[9] + ']');
-    }
-  }
-  if (!sockets.size || realpathSync(workspace) !== workspace) return;
-  for (const pid of readdirSync('/proc')) {
-    if (!/^\d+$/.test(pid)) continue;
-    const proc = '/proc/' + pid;
-    try {
-      const cwd = realpathSync(proc + '/cwd');
-      if (cwd !== workspace && !cwd.startsWith(workspace + '/')) continue;
-      const args = text(proc + '/cmdline').split('\0');
-      if (!args.some(arg => /(?:^|\/)vite(?:\.m?js)?$/.test(arg))) continue;
-      for (const fd of readdirSync(proc + '/fd')) {
-        try { if (sockets.has(readlinkSync(proc + '/fd/' + fd))) return cwd; }
-        catch { /* descriptor closed */ }
-      }
-    } catch { /* a different user or an exited process */ }
-  }
-}
 
 function check(size) {
   if (size > limit) process.exit(71);
@@ -133,16 +101,58 @@ async function render(root) {
   return inlinePublic(html, join(root, 'public'));
 }
 
-try {
-  const root = runningRoot();
-  if (!root) process.exit(70);
+async function outputPreview(root) {
   const write = process.stdout.write.bind(process.stdout);
   process.stdout.write = () => true;
+  // Rollup still logs a warning per "use client" component in large UI
+  // libraries even at the silent log level. Never send warnings or source.
+  process.stderr.write = () => true;
   const html = Buffer.from(await render(root));
   check(html.length);
   for (let offset = 0; offset < html.length; offset += 32768) {
     await new Promise(done => write(html.subarray(offset, offset + 32768), done));
   }
   process.exit(0);
+}
+`;
+
+export const PREVIEW_GUEST = String.raw`
+${VITE_RENDERER}
+const workspace = '${SYNC_ROOT}';
+const port = 5173;
+// Match the listener to its actual process, rather than guessing from
+// package.json files. A different process on the port is not a Vite project.
+function runningRoot() {
+  const sockets = new Set();
+  const suffix = ':' + port.toString(16).toUpperCase().padStart(4, '0');
+  for (const path of ['/proc/net/tcp', '/proc/net/tcp6']) {
+    let table;
+    try { table = text(path); } catch { continue; }
+    for (const row of table.trim().split('\n')) {
+      const fields = row.trim().split(/\s+/);
+      if (fields[3] === '0A' && fields[1].endsWith(suffix)) sockets.add('socket:[' + fields[9] + ']');
+    }
+  }
+  if (!sockets.size || realpathSync(workspace) !== workspace) return;
+  for (const pid of readdirSync('/proc')) {
+    if (!/^\d+$/.test(pid)) continue;
+    const proc = '/proc/' + pid;
+    try {
+      const cwd = realpathSync(proc + '/cwd');
+      if (cwd !== workspace && !cwd.startsWith(workspace + '/')) continue;
+      const args = text(proc + '/cmdline').split('\0');
+      if (!args.some(arg => /(?:^|\/)vite(?:\.m?js)?$/.test(arg))) continue;
+      for (const fd of readdirSync(proc + '/fd')) {
+        try { if (sockets.has(readlinkSync(proc + '/fd/' + fd))) return cwd; }
+        catch { /* descriptor closed */ }
+      }
+    } catch { /* a different user or an exited process */ }
+  }
+}
+
+try {
+  const root = runningRoot();
+  if (!root) process.exit(70);
+  await outputPreview(root);
 } catch { process.exit(72); }
 `;
