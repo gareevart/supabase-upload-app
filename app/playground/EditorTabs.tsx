@@ -1,8 +1,9 @@
-import {useEffect, useRef, useState} from 'react';
-import {ActionTooltip, Button, DropdownMenu, Icon, Tab, TabList} from '@gravity-ui/uikit';
+import {useEffect, useRef} from 'react';
+import {ActionTooltip, Button, Icon, Tab, TabList} from '@gravity-ui/uikit';
 import {ArrowLeft, ChevronDown, Xmark} from '@gravity-ui/icons';
 import {leafName} from '@/lib/playground/workspace';
 import type {MessageKey} from './messages';
+import ActionMenuButton from './ActionMenuButton';
 import {FileBadge} from './WorkspaceTree';
 import styles from './playground.module.css';
 
@@ -21,7 +22,6 @@ type Props = {
 export default function EditorTabs({paths, active, disabled, msg, onPick, onClose, onCloseOthers, onCloseAll, onBack}: Props) {
   const list = useRef<HTMLDivElement>(null);
   const focusAfterClose = useRef(false);
-  const [actionsOpen, setActionsOpen] = useState(false);
   useEffect(() => {
     const tab = list.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
     if (focusAfterClose.current) tab?.focus({preventScroll: true});
@@ -31,7 +31,6 @@ export default function EditorTabs({paths, active, disabled, msg, onPick, onClos
 
   const labels = new Map<string, number>();
   for (const path of paths) labels.set(leafName(path), (labels.get(leafName(path)) ?? 0) + 1);
-  const actions = msg('tabActions');
   return (
     <div className={styles.tabs}>
       <Button className={styles.tabBack} size="m" view="flat" aria-label={msg('mobileFiles')} onClick={onBack}>
@@ -74,14 +73,8 @@ export default function EditorTabs({paths, active, disabled, msg, onPick, onClos
           );
         })}
       </TabList>
-      {paths.length > 1 && <DropdownMenu size="m" disabled={disabled} open={actionsOpen} onOpenToggle={setActionsOpen}
-        renderSwitcher={props => (
-          <ActionTooltip title={actions} disabled={actionsOpen}>
-            <Button {...props} size="m" view="flat" aria-label={actions} aria-haspopup="menu" aria-expanded={actionsOpen} disabled={disabled}>
-              <Button.Icon><Icon data={ChevronDown} size={16} /></Button.Icon>
-            </Button>
-          </ActionTooltip>
-        )}
+      {paths.length > 1 && <ActionMenuButton size="m" disabled={disabled}
+        label={msg('tabActions')} icon={<Icon data={ChevronDown} size={16} />}
         menuProps={{className: styles.openFilesMenu}}
         items={[
           [{text: msg('closeOtherTabs'), action: onCloseOthers}, {text: msg('closeAllTabs'), action: onCloseAll}],

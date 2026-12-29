@@ -12,9 +12,9 @@ import os
 import re
 import zipfile
 from datetime import datetime, timezone
-from uuid import uuid4
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
+from uuid import uuid4
 
 from playwright.sync_api import expect, sync_playwright
 
@@ -143,7 +143,9 @@ def scenario(browser, width, height, lang, account=False):
         page.add_init_script("""
         if (window === top && !sessionStorage.getItem('fixture-initialized')) {
             sessionStorage.setItem('fixture-initialized', 'yes');
-            sessionStorage.setItem('gareev-playground-files-v2', JSON.stringify(%s));
+            sessionStorage.setItem('gareev-playground-files-v2', JSON.stringify({
+                ...%s, expires: Date.now() + 3600000
+            }));
         }
     """ % json.dumps(fixture))
 
@@ -324,6 +326,10 @@ def scenario(browser, width, height, lang, account=False):
         imported = "From ZIP"
         press(button("catalogImport"))
         file_input = page.locator('input[type="file"][accept*="zip"]')
+        dialog = role("dialog", msg("catalogImportTitle"))
+        file_input.set_input_files({"name": "bad.zip", "mimeType": "application/zip", "buffer": b"invalid"})
+        press(button("catalogImport", dialog))
+        expect(dialog.get_by_role("alert")).to_contain_text(msg("invalidArchive"))
         file_input.set_input_files({"name": "source.zip", "mimeType": "application/zip", "buffer": archive.read_bytes()})
         submit("catalogImportTitle", "catalogImport", imported)
         opened(imported, 20)
@@ -345,7 +351,10 @@ def scenario(browser, width, height, lang, account=False):
         catalog(5)
         for n, title in enumerate(["Git", imported, copy, renamed]):
             remove(title, 4 - n)
-        page.reload()
+        page.goto(second_url)
+        expect(page.get_by_text(msg("catalogMissing"), exact=True)).to_be_visible()
+        expect(switcher).to_have_count(0)
+        press(role("link", msg("catalogHeading")))
         catalog(1)
         press(first_link)
         opened(first, 20)
@@ -353,8 +362,14 @@ def scenario(browser, width, height, lang, account=False):
         if cloud:
             assert set(cloud.rows) == {"default"}
             assert len(cloud.writes) == 3 and "default" in cloud.writes, cloud.writes
-        assert not errors, errors
         print(width, "PASS mocked GitHub, cancel, remove and legacy project intact", flush=True)
+        back(1)
+        remove(first, 0)
+        page.reload()
+        catalog(0)
+        expect(page.get_by_text(msg("catalogEmpty"), exact=True)).to_be_visible()
+        assert not errors, errors
+        print(width, "PASS deleted link, empty state and reload", flush=True)
     except Exception:
         print(page.url, page.locator("body").inner_text()[:1300], errors, flush=True)
         screenshot("failure")

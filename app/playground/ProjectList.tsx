@@ -3,13 +3,14 @@
 import {useId, useRef, useState, type FormEvent} from 'react';
 import Link from 'next/link';
 import {
-  ActionTooltip, Button, Dialog, DropdownMenu, Icon, PlaceholderContainer,
+  Button, Dialog, Icon, PlaceholderContainer,
   SegmentedRadioGroup, Text, TextInput,
 } from '@gravity-ui/uikit';
 import {ArrowDownToLine, Copy, Ellipsis, Folder, Magnifier, Pencil, Plus, TrashBin} from '@gravity-ui/icons';
 import {useI18n} from '@/app/contexts/I18nContext';
 import {isProjectName, MAX_PROJECT_NAME, PROJECTS_PATH, type ProjectInfo} from '@/lib/playground/projects';
 import {PageActionBar} from '@/shared/ui/PageActionBar';
+import ActionMenuButton from './ActionMenuButton';
 import {translatePlayground, type MessageKey} from './messages';
 import styles from './project-list.module.css';
 
@@ -109,15 +110,9 @@ export default function ProjectList(props: Props) {
                       ? <time dateTime={project.updatedAt}>{date.format(new Date(project.updatedAt))}</time>
                       : '—'}</td>
                     <td className={styles.menu}>
-                      <DropdownMenu size="l" disabled={!!downloading} popupProps={{placement: 'bottom-end', disableTransition: true}}
-                        renderSwitcher={switcher => (
-                          <ActionTooltip title={actions}>
-                            <Button {...switcher} size="l" view="flat" aria-label={actions} aria-haspopup="menu"
-                              disabled={!!downloading} loading={downloading === project.id}>
-                              <Button.Icon><Icon data={Ellipsis} size={18} /></Button.Icon>
-                            </Button>
-                          </ActionTooltip>
-                        )}
+                      <ActionMenuButton size="l" disabled={!!downloading} loading={downloading === project.id}
+                        label={actions} icon={<Icon data={Ellipsis} size={18} />}
+                        popupProps={{placement: 'bottom-end', disableTransition: true}}
                         items={[
                           [
                             {text: msg('catalogRename'), iconStart: <Icon data={Pencil} />, action: () => open({kind: 'rename', project})},
