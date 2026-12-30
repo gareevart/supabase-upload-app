@@ -2,9 +2,11 @@ import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { WIDGET_GENERATION_SYSTEM_PROMPT, WIDGET_GENERATION_REMINDER } from '@/lib/widgetPrompt';
 import { getProviderModel } from '@/lib/chatModels';
-import { createDeepSeekCompletion, DeepSeekError, toDeepSeekMessages } from '@/lib/deepseek';
+import { createDeepSeekCompletion, DeepSeekError } from '@/lib/deepseek';
 import { createPersonalOpenAiCompletion, listPersonalOpenAiChatModels, OpenAiChatError, readPersonalOpenAiKey } from '@/lib/openai-chat';
 import { isSelectableOpenAiChatModel } from '@/lib/openai-chat-config';
+import { ChatAttachmentError, prepareChatMessages } from '@/lib/chat-attachment-reader';
+import type { ChatContextMessage } from '@/lib/chat-attachments';
 import { normalizeGeneratedWidget } from '@/features/widget-runtime/lib/parseWidgetBlock';
 
 export const runtime = 'nodejs';
@@ -83,7 +85,7 @@ export async function POST(request: Request) {
       ? WIDGET_GENERATION_SYSTEM_PROMPT
       : (typeof systemPrompt === 'string' && systemPrompt.trim()) || DEFAULT_SYSTEM_PROMPT;
 
-    const messages: Array<{ role: string; text: string }> = [];
+    const messages: ChatContextMessage[] = [];
     const widgetFailure = (code: 'widgetIncomplete' | 'widgetInvalidOutput', provider: string) => {
       console.warn('[widget-generation]', {code, provider});
       return NextResponse.json({errorCode: code}, {status: 422, headers: {'Cache-Control': 'private, no-store'}});
@@ -96,7 +98,8 @@ export async function POST(request: Request) {
     if (Array.isArray(messageContext) && messageContext.length > 0) {
       // Filter out empty messages
       const validMessages = messageContext.filter((msg: any) =>
-        msg && typeof msg.text === 'string' && msg.text.trim().length > 0
+        msg && typeof msg.text === 'string' &&
+        (msg.text.trim().length > 0 || (msg.role === 'user' && msg.attachments?.length))
       );
       messages.push(...validMessages);
     } else if (typeof prompt === 'string' && prompt.trim()) {
@@ -125,7 +128,6 @@ export async function POST(request: Request) {
     let provider: 'openai' | 'deepseek' = 'deepseek';
     let actualModel = chatModel;
     try {
-      const payload = toDeepSeekMessages(messages);
       // The widget toggle changes the instructions, not the provider.
       const personalKey = await readPersonalOpenAiKey(user.id);
       let chosenModel: string | null = null;
@@ -140,6 +142,7 @@ export async function POST(request: Request) {
         }
         if (!chosenModel) throw new OpenAiChatError('openaiModelSelectionRequired', 422);
       }
+      const payload = await prepareChatMessages(messages, user.id, Boolean(personalKey) || chatModel === 'deepseek-flash');
       const completion = personalKey && chosenModel
         ? await createPersonalOpenAiCompletion(personalKey, payload, request.signal, chosenModel,
           effectiveWidgetMode ? 16384 : 4096)
@@ -165,6 +168,9 @@ export async function POST(request: Request) {
       }
       usage = completion.usage;
     } catch (error) {
+      if (error instanceof ChatAttachmentError) {
+        return NextResponse.json({errorCode: error.code}, {status: 422, headers: {'Cache-Control': 'private, no-store'}});
+      }
       if (error instanceof OpenAiChatError) {
         if (effectiveWidgetMode && error.code === 'openaiEmptyResponse') return widgetFailure('widgetInvalidOutput', 'openai');
         return NextResponse.json({errorCode: error.code}, {status: error.status,

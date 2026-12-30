@@ -1,11 +1,14 @@
+import type { ChatContextMessage } from "@/lib/chat-attachments";
 import { useState } from 'react';
 import { supabase } from "@/lib/client-supabase";
 import { useI18n } from "@/app/contexts/I18nContext";
 import { isOpenAiChatErrorCode, type OpenAiChatErrorCode } from "@/lib/openai-chat-config";
 import { useModelSelection } from "@/app/contexts/ModelSelectionContext";
 
+type AttachmentErrorCode = 'attachmentUnreadable' | 'attachmentTooLarge' | 'attachmentNeedsVision';
+
 export class OpenAiChatClientError extends Error {
-  constructor(readonly code: OpenAiChatErrorCode, message: string) {
+  constructor(readonly code: OpenAiChatErrorCode | AttachmentErrorCode, message: string) {
     super(message);
     this.name = 'OpenAiChatClientError';
   }
@@ -29,13 +32,10 @@ export interface ChatCompletionResponse {
     }[];
   };
   error?: string;
-  errorCode?: OpenAiChatErrorCode | WidgetGenerationErrorCode;
+  errorCode?: OpenAiChatErrorCode | WidgetGenerationErrorCode | AttachmentErrorCode;
 }
 
-export interface MessageContext {
-  role: string;
-  text: string;
-}
+export type MessageContext = ChatContextMessage;
 
 const DEFAULT_SYSTEM_PROMPT = 'Ты профессиональный ассистент. Отвечай понятно и по делу.';
 const IMPROVE_TEXT_PROMPT = 'Ты профессиональный редактор текста. Твоя задача - улучшить следующий текст, сделав его более интересным, информативным и привлекательным для читателя. Исправь грамматические и стилистические ошибки. Сохрани исходный смысл и основные идеи текста.';
@@ -86,7 +86,8 @@ export const useChatCompletion = () => {
         if (errorData.errorCode === 'widgetIncomplete' || errorData.errorCode === 'widgetInvalidOutput') {
           return {text: '', error: t('chatView.' + errorData.errorCode), errorCode: errorData.errorCode};
         }
-        if (isOpenAiChatErrorCode(errorData.errorCode)) {
+        if (isOpenAiChatErrorCode(errorData.errorCode) || errorData.errorCode === 'attachmentUnreadable' ||
+          errorData.errorCode === 'attachmentTooLarge' || errorData.errorCode === 'attachmentNeedsVision') {
           throw new OpenAiChatClientError(errorData.errorCode, t('chatView.' + errorData.errorCode));
         }
         throw new Error(errorData.error || `HTTP error! status: ${response.status}`);
@@ -129,7 +130,7 @@ export const useChatCompletion = () => {
         "Сгенерируй короткий и информативный заголовок для чата на основе этих сообщений.",
         "Ты эксперт по классификации и маркировке текстов. Твоя задача - создать краткий и точный заголовок до 5 слов для диалога на основе его содержания. Не используй кавычки в заголовке.",
         messages.filter(message => message.role === 'user').slice(0, 3)
-          .map(message => ({...message, text: message.text.slice(0, 300)})),
+          .map(message => ({role: message.role, text: message.text.slice(0, 300)})),
         false,
         openAiModel,
         'title'

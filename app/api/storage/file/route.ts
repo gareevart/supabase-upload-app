@@ -31,6 +31,11 @@ async function serveBlob(request: NextRequest, isPublic: boolean) {
         'Content-Type': result.blob.contentType || 'application/octet-stream',
         ETag: result.blob.etag,
         'Cache-Control': cacheControl,
+        ...(path.startsWith('chat-attachments/') ? {
+          'X-Content-Type-Options': 'nosniff',
+          'Content-Security-Policy': "default-src 'none'; sandbox",
+          'Content-Disposition': /^image\/(png|jpeg|webp|gif)$/.test(result.blob.contentType) ? 'inline' : 'attachment',
+        } : {}),
       },
     });
   } catch (error) {
@@ -39,7 +44,13 @@ async function serveBlob(request: NextRequest, isPublic: boolean) {
   }
 }
 
-const serveAuthenticatedBlob = withApiAuth(async (request: NextRequest) => serveBlob(request, false));
+const serveAuthenticatedBlob = withApiAuth(async (request, user) => {
+  const path = request.nextUrl.searchParams.get('path') || '';
+  if (path.startsWith('chat-attachments/') && path.split('/')[1] !== user.id) {
+    return new NextResponse(null, {status: 404});
+  }
+  return request.method === 'HEAD' ? serveHead(request, false) : serveBlob(request, false);
+});
 
 async function serveHead(request: NextRequest, isPublic: boolean) {
   const path = request.nextUrl.searchParams.get('path');
@@ -74,7 +85,7 @@ export async function HEAD(request: NextRequest) {
   if (path && (isPublicBlogAssetPath(path) || isPublicGalleryAssetPath(path))) {
     return serveHead(request, true);
   }
-  return withApiAuth(async (authenticatedRequest: NextRequest) => serveHead(authenticatedRequest, false))(request);
+  return serveAuthenticatedBlob(request);
 }
 
 export const dynamic = 'force-dynamic';

@@ -1,8 +1,12 @@
 const DEEPSEEK_API_URL = 'https://api.deepseek.com/chat/completions';
 
+export type ChatContentPart =
+  | {type: 'text'; text: string}
+  | {type: 'image_url'; image_url: {url: string}};
+
 export type DeepSeekMessage = {
   role: 'system' | 'user' | 'assistant';
-  content: string;
+  content: string | ChatContentPart[];
 };
 
 export type DeepSeekUsage = {

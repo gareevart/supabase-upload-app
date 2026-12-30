@@ -1,10 +1,14 @@
 /** @jest-environment node */
+import sharp from 'sharp';
+import {get} from '@vercel/blob';
+import {chatFileUrl} from '@/lib/chat-attachments';
 import {createClient} from '@supabase/supabase-js';
 import {encryptOpenAiKey, openAiKeyConfig} from '@/lib/openai-key-encryption';
 import {POST} from '../route';
 import {WIDGET_GENERATION_REMINDER, WIDGET_GENERATION_SYSTEM_PROMPT} from '@/lib/widgetPrompt';
 import {parseMessageSegments} from '@/features/widget-runtime/lib/parseWidgetBlock';
 
+jest.mock('@vercel/blob', () => ({get: jest.fn()}));
 jest.mock('@supabase/supabase-js', () => ({createClient: jest.fn()}));
 
 const widgetContent = ['```widget', '<!--widget-manifest {"title":"Counter","permissions":[]}-->',
@@ -243,4 +247,27 @@ it('does not let widget text in history hijack a title request', async () => {
     messages:[{role:'system',content:'Title only'},{role:'user',content:'Сделай виджет счётчика'}],
     max_completion_tokens:4096,
   });
+});
+
+it.each(['alice', 'no-key'])('sends private image bytes and complete text, including on follow-up for %s', async owner => {
+  const image = await sharp({create: {width: 32, height: 32, channels: 3, background: 'blue'}}).png().toBuffer();
+  const text = Buffer.from('prefix '.repeat(500) + 'END-554');
+  (get as jest.Mock).mockImplementation(async (path: string) => {
+    const data = path.endsWith('.png') ? image : text;
+    return {statusCode: 200, blob: {size: data.length}, stream: new Response(data).body};
+  });
+  const attachments = ['text.txt', 'photo.png'].map(name => ({
+    name, url: chatFileUrl('chat-attachments/' + owner + '/' + name), type: '', size: 1,
+  }));
+  const messageContext = [{role: 'user', text: 'Read', attachments}];
+  for (const context of [messageContext, [...messageContext, {role: 'user', text: 'Repeat'}]]) {
+    const result = await call(owner, {openAiModel: 'gpt-4.1', messageContext: context});
+    expect(result.status).toBe(200);
+    const [url, options] = network.mock.calls.at(-1)!;
+    expect(url).toContain(owner === 'alice' ? 'api.openai.com' : 'api.deepseek.com');
+    expect(options.body).not.toContain('/api/storage');
+    const {content} = JSON.parse(options.body).messages[1];
+    expect(content[1].text).toContain('END-554');
+    expect(content[3].image_url.url).toMatch(/^data:image\/jpeg;base64,/);
+  }
 });

@@ -37,7 +37,7 @@ const ChatPage = () => {
 
   return (
     <div className="aikit-chat-page">
-      <AikitChatPanel chatId={chatId} />
+      <AikitChatPanel key={chatId} chatId={chatId} />
     </div>
   );
 };

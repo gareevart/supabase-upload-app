@@ -2,6 +2,7 @@ import { useState, useRef, useCallback } from "react";
 import { Button, Icon, Text, Progress } from '@gravity-ui/uikit';
 import { ActionButton } from '@gravity-ui/aikit';
 import { Xmark, Paperclip, File as FileIcon } from '@gravity-ui/icons';
+import {chatFileTypes, chatFileUrl, fileKind, MAX_CHAT_FILE_BYTES} from "@/lib/chat-attachments";
 import { uploadFile } from "@/lib/yandexStorage";
 import { useAuth } from "@/app/contexts/AuthContext";
 import type { FileAttachment } from "@/lib/chat-message";
@@ -9,7 +10,23 @@ import "./FileUploader.css";
 
 export type { FileAttachment } from "@/lib/chat-message";
 
+async function uploadChatFile(file: File, userId: string) {
+  if (file.size > 4 * 1024 * 1024) {
+    const {upload} = await import('@vercel/blob/client');
+    const path = 'chat-attachments/' + userId + '/' + crypto.randomUUID();
+    const blob = await upload(path, file, {
+      access: 'private', handleUploadUrl: '/api/storage/chat-upload',
+      contentType: file.type || 'application/octet-stream',
+    });
+    return chatFileUrl(blob.pathname);
+  }
+  const result = await uploadFile(file, 'chat-attachments', userId);
+  if (result.error) throw result.error;
+  return result.data.directUrl || result.data.publicUrl || result.data.url;
+}
+
 interface FileUploaderProps {
+  onUploadingChange?: (uploading: boolean) => void;
   onFilesChange: (files: FileAttachment[]) => void;
   files?: FileAttachment[]; // Current files from parent
   maxFiles?: number;
@@ -22,11 +39,12 @@ interface FileUploaderProps {
 }
 
 export const FileUploader = ({
+  onUploadingChange,
   onFilesChange,
   files = [],
   maxFiles = 5,
-  maxFileSize = 10 * 1024 * 1024, // 10MB default
-  acceptedTypes = ['image/*', 'application/pdf', '.doc', '.docx', '.txt'],
+  maxFileSize = MAX_CHAT_FILE_BYTES,
+  acceptedTypes = chatFileTypes,
   disabled = false,
   compact = false,
   buttonView = 'outlined',
@@ -47,7 +65,8 @@ export const FileUploader = ({
   };
 
   const validateFile = useCallback((file: File): string | null => {
-    // Check file size
+    if (!fileKind(file)) return `Формат файла «${file.name}» не поддерживается`;
+    if (!file.size) return `Файл «${file.name}» пуст`;
     if (file.size > maxFileSize) {
       return `Файл "${file.name}" слишком большой. Максимальный размер: ${formatFileSize(maxFileSize)}`;
     }
@@ -64,7 +83,13 @@ export const FileUploader = ({
     if (!selectedFiles || selectedFiles.length === 0) return;
 
     setError(null);
+    if (files.length + selectedFiles.length > maxFiles) {
+      setError(`Можно прикрепить максимум ${maxFiles} файла`);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      return;
+    }
     setUploading(true);
+    onUploadingChange?.(true);
 
     const newFiles: FileAttachment[] = [];
 
@@ -82,15 +107,8 @@ export const FileUploader = ({
         // Update progress
         setUploadProgress(prev => ({ ...prev, [file.name]: 0 }));
 
-        // Upload to Yandex Storage with user ID for authorization
-        const result = await uploadFile(file, 'chat-attachments', user?.id);
-
-        if (result.error) {
-          throw result.error;
-        }
-
-        // Get public URL (preferring directUrl for better performance)
-        const publicUrl = result.data.directUrl || result.data.publicUrl || result.data.url;
+        if (!user?.id) throw new Error('Sign in to upload');
+        const publicUrl = await uploadChatFile(file, user.id);
 
         const attachment: FileAttachment = {
           name: file.name,
@@ -117,6 +135,7 @@ export const FileUploader = ({
     const updatedFiles = [...files, ...newFiles];
     onFilesChange(updatedFiles);
     setUploading(false);
+    onUploadingChange?.(false);
 
     // Clear progress after upload
     setTimeout(() => {
@@ -127,7 +146,7 @@ export const FileUploader = ({
     if (fileInputRef.current) {
       fileInputRef.current.value = '';
     }
-  }, [files, onFilesChange, user?.id, validateFile]);
+  }, [files, onFilesChange, onUploadingChange, user?.id, validateFile, maxFiles]);
 
   const handleRemoveFile = (index: number) => {
     const updatedFiles = files.filter((_, i) => i !== index);
@@ -179,6 +198,7 @@ export const FileUploader = ({
           className="file-uploader__input"
           disabled={disabled || uploading}
         />
+        {error && <Text role="alert" variant="caption-2" color="danger">{error}</Text>}
         <ActionButton
           view={buttonView}
           size="m"

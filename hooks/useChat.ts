@@ -5,6 +5,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useState } from "react";
 import { parseMessageSegments } from "@/features/widget-runtime/lib/parseWidgetBlock";
 import { parseChatHistory, type FileAttachment, type Message } from "@/lib/chat-message";
+import { buildChatContext } from "@/lib/chat-attachments";
 import type { Database } from "@/lib/types";
 
 export type { FileAttachment, Message } from "@/lib/chat-message";
@@ -129,145 +130,11 @@ export const useChat = (chatId: string) => {
     }) => {
       setIsMessageSending(true);
       try {
-        // Analyze images/files before sending
-        let enrichedContent = content;
-
-        if (attachments && attachments.length > 0) {
-          // Process each attachment
-          const fileDescriptions = await Promise.all(
-            attachments.map(async (file) => {
-              // Images are not analyzed: the text model does not accept image input
-              if (file.type.startsWith('image/')) {
-                return `[Изображение: ${file.name} - изображение прикреплено, но анализ изображений недоступен]`;
-              }
-
-              // Check if it's a PDF
-              if (file.type === 'application/pdf') {
-                try {
-                  // Call PDF analysis API
-                  const { data: { session } } = await supabase.auth.getSession();
-                  const response = await fetch('/api/analyze-pdf', {
-                    method: 'POST',
-                    headers: {
-                      'Content-Type': 'application/json',
-                      'Authorization': `Bearer ${session?.access_token}`,
-                    },
-                    body: JSON.stringify({
-                      pdfUrl: file.url,
-                      fileName: file.name,
-                    }),
-                  });
-
-                  if (response.ok) {
-                    const analysis = await response.json();
-                    console.log('PDF analysis response:', {
-                      success: analysis.success,
-                      hasDescription: !!analysis.description,
-                      descriptionLength: analysis.description?.length,
-                      pageCount: analysis.pageCount
-                    });
-
-                    if (analysis.success && analysis.description && analysis.description.trim()) {
-                      return analysis.description;
-                    } else {
-                      console.warn('No valid description in PDF analysis result');
-                    }
-                  } else {
-                    console.error('PDF analysis failed:', await response.text());
-                  }
-                } catch (error) {
-                  console.error('Error analyzing PDF:', error);
-                }
-                // Fallback for PDFs if analysis fails
-                return `[Файл: ${file.name} - PDF документ прикреплен, но анализ текста недоступен]`;
-              }
-
-              // Check if it's a Word document (.docx)
-              if (file.type === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' ||
-                file.name.endsWith('.docx')) {
-                try {
-                  // Call document analysis API
-                  const { data: { session } } = await supabase.auth.getSession();
-                  const response = await fetch('/api/analyze-document', {
-                    method: 'POST',
-                    headers: {
-                      'Content-Type': 'application/json',
-                      'Authorization': `Bearer ${session?.access_token}`,
-                    },
-                    body: JSON.stringify({
-                      documentUrl: file.url,
-                      fileName: file.name,
-                      fileType: file.type,
-                    }),
-                  });
-
-                  if (response.ok) {
-                    const analysis = await response.json();
-                    console.log('Document analysis response:', {
-                      success: analysis.success,
-                      hasDescription: !!analysis.description,
-                      descriptionLength: analysis.description?.length
-                    });
-
-                    if (analysis.success && analysis.description && analysis.description.trim()) {
-                      return analysis.description;
-                    } else {
-                      console.warn('No valid description in document analysis result');
-                    }
-                  } else {
-                    console.error('Document analysis failed:', await response.text());
-                  }
-                } catch (error) {
-                  console.error('Error analyzing document:', error);
-                }
-                // Fallback for Word documents if analysis fails
-                return `[Файл: ${file.name} - Word документ прикреплен, но анализ текста недоступен]`;
-              }
-
-              // Check if it's an old .doc file
-              if (file.type === 'application/msword' || file.name.endsWith('.doc')) {
-                return `[Файл: ${file.name} - старый формат .doc не поддерживается. Пожалуйста, конвертируйте в .docx]`;
-              }
-
-              // For other files, just mention them
-              return `[Файл: ${file.name} (${file.type})]`;
-            })
-          );
-
-          // Filter out any undefined/null values
-          const validDescriptions = fileDescriptions.filter(desc => desc && desc.trim());
-
-          console.log('File processing result:', {
-            attachmentsCount: attachments.length,
-            descriptionsCount: fileDescriptions.length,
-            validDescriptionsCount: validDescriptions.length,
-            validDescriptions: validDescriptions
-          });
-
-          // Add file analysis to message content for AI (compact format)
-          if (validDescriptions.length > 0) {
-            enrichedContent = content.trim()
-              ? `${content}\n\n${validDescriptions.join('\n')}`
-              : validDescriptions.join('\n');
-          } else if (!content.trim()) {
-            // If no content and no valid descriptions, add a default message
-            enrichedContent = '[Прикреплены файлы, но их содержимое не может быть проанализировано]';
-          }
-        }
-
-        console.log('Enriched content for the model:', {
-          originalContent: content,
-          enrichedContent: enrichedContent.substring(0, 200),
-          enrichedContentLength: enrichedContent.length,
-          isEmpty: !enrichedContent.trim()
-        });
-
-        // Add user message to the database with ORIGINAL content
-        // (user doesn't need to see technical image analysis)
+        if (!content.trim() && !attachments?.length) throw new Error("Сообщение не может быть пустым");
         const userMessage: Message = {
           chat_id: chatId,
           role: "user",
-          content: content || '[Изображение]', // Save original message, not enriched
+          content: content.trim() || "Проанализируй вложения.",
           attachments: attachments || [],
         };
 
@@ -280,47 +147,14 @@ export const useChat = (chatId: string) => {
           savedMessage = {...userMessage, id: data.id, created_at: data.created_at};
         }
 
-        // Get the message history for context - limit to last 10 messages for token efficiency
-        // For previous messages with attachments, we need to reconstruct enriched content
         const retryIndex = retryMessage ? messages.findIndex(message => message.id === savedMessage.id) : -1;
-        const messageHistory = (retryIndex < 0 ? messages : messages.slice(0, retryIndex))
-          .slice(-10)
-          .map(msg => {
-            // If message has attachments, add their info to context for AI
-            if (msg.attachments && msg.attachments.length > 0) {
-              const fileInfo = msg.attachments
-                .map(f => f.type.startsWith('image/')
-                  ? `[Прикреплено изображение: ${f.name}]`
-                  : `[Прикреплен файл: ${f.name}]`
-                )
-                .join(' ');
-              return {
-                role: msg.role,
-                text: msg.content ? `${msg.content} ${fileInfo}` : fileInfo
-              };
-            }
-            return {
-              role: msg.role,
-              text: msg.content
-            };
-          });
-
-        // The model requires non-empty text
-        if (!enrichedContent.trim()) {
-          throw new Error("Сообщение не может быть пустым");
-        }
-
-        // Add current message with ENRICHED content for AI understanding
-        messageHistory.push({
-          role: "user",
-          text: enrichedContent
-        });
+        const messageHistory = buildChatContext(retryIndex < 0 ? messages : messages.slice(0, retryIndex), savedMessage);
 
         // Get system prompt from chat settings or use default
         const systemPrompt = chat?.system_prompt || "Ты полезный ассистент. Отвечай на вопросы пользователя чётко и лаконично.";
 
         const { text, error, errorCode, usage, metadata } = await generateText(
-          enrichedContent,
+          savedMessage.content,
           systemPrompt,
           messageHistory, // Pass message history for context
           Boolean(useWidgetMode),

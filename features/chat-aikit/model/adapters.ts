@@ -1,4 +1,5 @@
 import type { ChatStatus, ChatType, TChatMessage } from '@gravity-ui/aikit';
+import { chatFilePath, chatFileUrl, fileKind } from '@/lib/chat-attachments';
 import type { Message } from '@/hooks/useChat';
 import type { Chat } from '@/hooks/useChats';
 import { parseMessageSegments } from '@/features/widget-runtime/lib/parseWidgetBlock';
@@ -9,10 +10,21 @@ export type AikitChatMessage = TChatMessage<WidgetMessageContent>;
 export function toAikitMessages(messages: Message[]): AikitChatMessage[] {
   return messages.map((msg) => {
     if (msg.role === 'user') {
+      const images: string[] = [];
+      const fileAttachments = (msg.attachments ?? []).flatMap((file, index) => {
+        const path = chatFilePath(file.url);
+        if (path && fileKind(file) === 'image') {
+          images.push(chatFileUrl(path));
+          return [];
+        }
+        return [{id: String(index), name: file.name, mimeType: file.type}];
+      });
       return {
         id: msg.id,
         role: 'user' as const,
         content: msg.content,
+        ...(images.length ? {images} : {}),
+        ...(fileAttachments.length ? {fileAttachments} : {}),
         timestamp: msg.created_at,
       };
     }

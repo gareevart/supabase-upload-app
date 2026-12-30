@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-const attachment = z.object({
+export const attachment = z.object({
   name: z.string(),
   url: z.string(),
   type: z.string(),

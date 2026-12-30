@@ -5,6 +5,11 @@ import { fileURLToPath } from "url";
 const projectRoot = path.dirname(fileURLToPath(import.meta.url));
 
 const nextConfig: NextConfig = {
+  serverExternalPackages: ['@hyzyla/pdfium', 'word-extractor', 'mammoth'],
+  outputFileTracingIncludes: {
+    '/api/generate-text': ['./node_modules/@hyzyla/pdfium/dist/pdfium.wasm'],
+  },
+
   // Transpile packages that need special handling
   transpilePackages: ['@gravity-ui/uikit', '@gravity-ui/icons', 'colors-named', 'colors-named-hex'],
 

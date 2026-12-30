@@ -17,6 +17,7 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { DrawerMenu } from "@/shared/ui/DrawerMenu";
 import { FileUploader, FileAttachment } from "@/app/components/chat/FileUploader";
 import { useOpenAiCredential } from "@/features/api-keys/model/useOpenAiCredential";
+import { fileKind, MAX_CHAT_FILES, MAX_CHAT_FILE_BYTES } from "@/lib/chat-attachments";
 import { getModelContextLength } from "@/lib/chatModels";
 import { useOpenAiChatCatalog } from "../model/useOpenAiChatCatalog";
 import { useOpenAiChatModel } from "../model/useOpenAiChatModel";
@@ -46,6 +47,7 @@ export function AikitChatPanel({ chatId }: { chatId: string }) {
   const { chats, createChat, deleteChat } = useChats();
   const { selectedModel, setSelectedModel, availableModels } = useModelSelection();
 
+  const [uploading, setUploading] = useState(false);
   const [attachedFiles, setAttachedFiles] = useState<FileAttachment[]>([]);
   const [useWidgetMode, setUseWidgetMode] = useState(false);
   const [widgetFailure, setWidgetFailure] = useState<WidgetGenerationRetry | null>(null);
@@ -60,8 +62,6 @@ export function AikitChatPanel({ chatId }: { chatId: string }) {
   const deleteDialogTitleId = useId();
   const [systemPrompt, setSystemPrompt] = useState("");
   const [draftOpenAiModel, setDraftOpenAiModel] = useState("");
-
-  useEffect(() => { setWidgetFailure(null); }, [chatId]);
 
   useEffect(() => {
     setSystemPrompt(chat?.system_prompt ?? "");
@@ -84,8 +84,11 @@ export function AikitChatPanel({ chatId }: { chatId: string }) {
     contextUsage.isEstimate ? `(${t('chatView.contextUsageEstimate')})` : null,
   ].filter(Boolean).join(' ');
 
+  const needsVision = !usingOpenAi && selectedModel === 'deepseek-v4-pro' &&
+    attachedFiles.some(file => fileKind(file) === 'image');
   const handleSendMessage = useCallback(
-    async (data: TSubmitData) => {
+    async (data: TSubmitData): Promise<void | false> => {
+      if (uploading || needsVision) return false;
       setWidgetFailure(null);
       try {
         await sendMessage.mutateAsync({
@@ -97,10 +100,10 @@ export function AikitChatPanel({ chatId }: { chatId: string }) {
         setAttachedFiles([]);
       } catch (error) {
         if (error instanceof WidgetGenerationRetry) setWidgetFailure(error);
-        // useChat displays other errors and refreshes the stored user message.
+        else return false;
       }
     },
-    [sendMessage, attachedFiles, useWidgetMode, openAiModel],
+    [sendMessage, attachedFiles, useWidgetMode, openAiModel, uploading, needsVision],
   );
 
   useEffect(() => {
@@ -178,11 +181,12 @@ export function AikitChatPanel({ chatId }: { chatId: string }) {
         files={attachedFiles}
         onFilesChange={setAttachedFiles}
         disabled={isMessageSending}
+        onUploadingChange={setUploading}
         compact
         buttonView="flat"
         tooltipTitle={t('chatView.attachFile')}
-        maxFiles={3}
-        maxFileSize={10 * 1024 * 1024}
+        maxFiles={MAX_CHAT_FILES}
+        maxFileSize={MAX_CHAT_FILE_BYTES}
       />
       <ActionButton
         size="m"
@@ -332,6 +336,7 @@ export function AikitChatPanel({ chatId }: { chatId: string }) {
         messageListConfig={{ messageRendererRegistry: widgetMessageRegistry }}
         promptInputProps={{
           view: "full",
+          disabled: uploading || needsVision,
           topPanel:
             attachedFiles.length > 0
               ? {
@@ -340,15 +345,17 @@ export function AikitChatPanel({ chatId }: { chatId: string }) {
                     <FileUploader
                       files={attachedFiles}
                       onFilesChange={setAttachedFiles}
-                      disabled={isMessageSending}
-                      maxFiles={3}
-                      maxFileSize={10 * 1024 * 1024}
+                      disabled={isMessageSending || uploading}
+                      maxFiles={MAX_CHAT_FILES}
+                      maxFileSize={MAX_CHAT_FILE_BYTES}
                     />
                   ),
                 }
               : { isOpen: false },
           footerProps: {
             bottomContent: <>
+              {uploading && <Text role="status" variant="caption-2">{t('chatView.uploading')}</Text>}
+              {needsVision && <Text role="alert" variant="caption-2">{t('chatView.attachmentNeedsVision')}</Text>}
               {widgetFailure && <div role="alert">
                 <Text variant="body-2">{widgetFailure.message}</Text>{' '}
                 <Button size="m" view="flat" disabled={sendMessage.isPending} onClick={() => void retryWidget()}>
