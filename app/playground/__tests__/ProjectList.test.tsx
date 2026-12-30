@@ -1,6 +1,6 @@
 import '@testing-library/jest-dom';
 import {act, fireEvent, render, screen, waitFor, within} from '@testing-library/react';
-import {ThemeProvider} from '@gravity-ui/uikit';
+import {Provider} from '@gravity-ui/uikit';
 import {I18nProvider} from '@/app/contexts/I18nContext';
 import type {ProjectInfo} from '@/lib/playground/projects';
 import ProjectList from '../ProjectList';
@@ -33,9 +33,9 @@ function setup(projects = [first, next], local = false) {
   const success = () => jest.fn().mockResolvedValue(undefined);
   const handlers = {onCreate: success(), onRename: success(), onDuplicate: success(),
     onDelete: success(), onDownload: success(), onImport: success()};
-  render(<ThemeProvider theme="light" scoped><I18nProvider>
+  render(<Provider theme="light" scoped><I18nProvider>
     <ProjectList projects={projects} local={local} {...handlers} />
-  </I18nProvider></ThemeProvider>);
+  </I18nProvider></Provider>);
   return handlers;
 }
 

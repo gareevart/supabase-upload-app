@@ -33,7 +33,7 @@ export function WidgetPermissionsDialog({
   const authorName = widget.author?.name || widget.author?.username;
 
   return (
-    <Dialog open onClose={onCancel} aria-labelledby="widget-permissions-dialog-title">
+    <Dialog open onOpenChange={(nextOpen) => { if (!nextOpen) onCancel(); }} aria-labelledby="widget-permissions-dialog-title">
       <Dialog.Header
         caption={t('widgetPermissions.title')}
         id="widget-permissions-dialog-title"

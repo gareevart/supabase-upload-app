@@ -112,7 +112,7 @@ export default function UserAvatar() {
   if (avatarUrl) {
     return (
       <Avatar 
-        imgUrl={getBlobPreviewUrl(avatarUrl) || undefined} 
+        imgUrl={getBlobPreviewUrl(avatarUrl) || avatarUrl}
         fallbackImgUrl="https://loremflickr.com/640/480/cats?lock=3552647338524672" 
         size="l" 
       />

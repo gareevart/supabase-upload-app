@@ -2,7 +2,8 @@
 
 import React, { useState, useEffect, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
-import { Button, Dialog, DropdownMenu, Flex, Skeleton, Text, TextInput } from '@gravity-ui/uikit';
+import { Button, Dialog, Flex, Skeleton, Text, TextInput } from '@gravity-ui/uikit';
+import { DropdownMenu } from '@gravity-ui/uikit/legacy';
 import { FormRow } from '@gravity-ui/components';
 import { PageActionBar } from '@/shared/ui/PageActionBar';
 import { MarkdownEditor } from '@/features/blog-editor/ui/MarkdownEditor';
@@ -305,7 +306,8 @@ const BroadcastFormWidget: React.FC<BroadcastFormWidgetProps> = ({
                 }
               }}
               placeholder={t('broadcast.form.subjectPlaceholder')}
-              error={validationErrors.subject}
+              validationState={validationErrors.subject ? 'invalid' : undefined}
+              errorMessage={validationErrors.subject}
             />
           </FormRow>
 
@@ -356,9 +358,9 @@ const BroadcastFormWidget: React.FC<BroadcastFormWidgetProps> = ({
 
       <Dialog
         open={showScheduler}
-        onClose={closeScheduler}
+        onOpenChange={(nextOpen) => { if (!nextOpen) closeScheduler(); }}
         aria-labelledby={scheduleDialogTitleId}
-        size="s"
+        maxWidth="s" fullWidth
       >
         <Dialog.Header caption={t('broadcast.form.schedule')} id={scheduleDialogTitleId} />
         <Dialog.Body>
@@ -370,7 +372,7 @@ const BroadcastFormWidget: React.FC<BroadcastFormWidgetProps> = ({
               showTitle={false}
               disabled={isSubmitting}
             />
-            <Flex direction="row" justifyContent="flex-end" gap={2} className="broadcast-dialog__footer">
+            <Flex direction="row" justifyContent="flex-end" gap="var(--g-spacing-2)" className="broadcast-dialog__footer">
               <Button view="outlined" size="l" disabled={isSubmitting} onClick={closeScheduler}>
                 {t('broadcast.form.cancel')}
               </Button>
@@ -392,10 +394,9 @@ const BroadcastFormWidget: React.FC<BroadcastFormWidgetProps> = ({
 
       <Dialog
         open={showPreview}
-        onClose={() => setShowPreview(false)}
-        onEnterKeyDown={() => setShowPreview(false)}
+        onOpenChange={setShowPreview}
         aria-labelledby={previewDialogTitleId}
-        size="l"
+        maxWidth="l" fullWidth
       >
         <Dialog.Header caption={t('broadcast.form.previewTitle')} id={previewDialogTitleId} />
         <Dialog.Body>
@@ -408,7 +409,7 @@ const BroadcastFormWidget: React.FC<BroadcastFormWidgetProps> = ({
               />
             </div>
             <Flex direction="row" justifyContent="flex-end" className="broadcast-dialog__footer">
-              <Button view="action" size="l" onClick={() => setShowPreview(false)}>
+              <Button autoFocus view="action" size="l" onClick={() => setShowPreview(false)}>
                 {t('broadcast.form.previewClose')}
               </Button>
             </Flex>

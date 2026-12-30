@@ -1040,7 +1040,7 @@ export default function Playground({ projectId = FIRST_PROJECT, catalog, spriteT
 
       {!serverVisible && <footer className={styles.statusbar} data-size-limit={tooLarge} aria-label={msg('workspaceStatus')}>
         <div>
-          <Label theme={['offline', 'partial', 'conflict'].includes(backup.status) ? 'warning' : 'utility'} size="xxs">
+          <Label theme={['offline', 'partial', 'conflict'].includes(backup.status) ? 'warning' : 'utility'} size="2xs">
             <span aria-live={accountPersistence ? "polite" : undefined}>{msg(session && collaboration.phase !== 'ready' ? 'draft' : {
               local: 'draft', loading: 'projectLoading', saving: 'projectSaving', saved: 'projectSaved',
               offline: 'projectOffline', partial: 'projectPartial', conflict: 'projectConflict',
@@ -1061,13 +1061,13 @@ export default function Playground({ projectId = FIRST_PROJECT, catalog, spriteT
         </div>
         <div>{activeFile && <><Text variant="caption-2">{language}</Text><Text variant="caption-2">UTF-8</Text><Text variant="caption-2">{canRun || projectRoot !== null ? msg('runShortcut') : ''}</Text></>}</div>
       </footer>}
-      <Dialog open={!!pendingDelete} onClose={() => setPendingDelete(null)} size="s" initialFocus="cancel">
+      <Dialog open={!!pendingDelete} onOpenChange={(nextOpen) => { if (!nextOpen) setPendingDelete(null); }} maxWidth="s" fullWidth initialFocus="cancel">
         <Dialog.Header caption={msg(pendingDelete?.kind === 'folder' ? 'deleteFolderQuestion' : 'deleteQuestion')} />
         <Dialog.Body>{msg(pendingDelete?.kind === 'folder' ? 'deleteFolderPrompt' : 'deletePrompt', { name: pendingDelete?.path ?? '' })}</Dialog.Body>
         <Dialog.Footer propsButtonApply={{size: 'm'}} propsButtonCancel={{size: 'm'}} preset="danger" textButtonApply={msg('delete')} textButtonCancel={msg('cancel')}
           onClickButtonApply={confirmDelete} onClickButtonCancel={() => setPendingDelete(null)} />
       </Dialog>
-      <Dialog open={!!moveNode} onClose={() => setMoveNode(null)} size="s">
+      <Dialog open={!!moveNode} onOpenChange={(nextOpen) => { if (!nextOpen) setMoveNode(null); }} maxWidth="s" fullWidth>
         <Dialog.Header caption={msg('moveNode')} />
         <Dialog.Body>
           <div className={styles.moveForm}>

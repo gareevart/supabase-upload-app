@@ -113,15 +113,15 @@ export const DrawerMenu = ({
   return (
     <Sheet
       id={sheetDomId}
-      visible={open}
-      onClose={onClose}
+      open={open}
+      onOpenChange={(nextOpen) => { if (!nextOpen) onClose(); }}
       title={title}
       className={`drawer-menu-sheet drawer-menu-sheet--${sheetDomId} ${anchoredAboveTabBar ? 'drawer-menu-sheet--above-tab-bar' : ''} ${className}`.trim()}
       contentClassName={contentClassName}
     >
       <div className="drawer-menu-sheet__body">{children}</div>
       {footer && (
-        <Flex direction="row" justifyContent="flex-end" gap={2} className="drawer-menu-sheet__footer">
+        <Flex direction="row" justifyContent="flex-end" gap="var(--g-spacing-2)" className="drawer-menu-sheet__footer">
           {footer}
         </Flex>
       )}

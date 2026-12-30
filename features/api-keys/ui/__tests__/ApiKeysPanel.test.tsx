@@ -1,5 +1,5 @@
 import {render, screen, fireEvent, waitFor, within} from '@testing-library/react';
-import {ThemeProvider} from '@gravity-ui/uikit';
+import {Provider} from '@gravity-ui/uikit';
 import {ApiKeysPanel} from '../ApiKeysPanel';
 import english from '../ApiKeysPanel.i18n/en.json';
 
@@ -18,8 +18,8 @@ it('keeps creating a Gareev key separate from importing an OpenAI password', asy
   const close = jest.fn();
   const create = jest.fn();
   const importKey = jest.fn().mockResolvedValue('saved');
-  render(<ThemeProvider theme="light"><ApiKeysPanel apiKeys={[]} showCreateModal onShowCreateModalChange={close}
-    newKeyName="Example" onCreateKey={create} onImportOpenAiKey={importKey} /></ThemeProvider>);
+  render(<Provider theme="light"><ApiKeysPanel apiKeys={[]} showCreateModal onShowCreateModalChange={close}
+    newKeyName="Example" onCreateKey={create} onImportOpenAiKey={importKey} /></Provider>);
   fireEvent.click(screen.getByRole('button', {name: 'Create key'}));
   expect(create).toHaveBeenCalledTimes(1);
 
@@ -43,12 +43,12 @@ it('distinguishes an unverified key and exposes only its last four characters', 
 it('shows both key types in one table and removes the OpenAI key through its row', async () => {
   const remove = jest.fn().mockResolvedValue(true);
   jest.spyOn(window, 'confirm').mockReturnValue(true);
-  render(<ThemeProvider theme="light"><ApiKeysPanel apiKeys={[{
+  render(<Provider theme="light"><ApiKeysPanel apiKeys={[{
     id: 'key-1', name: 'Example', key_prefix: 'sk_example', permissions: null,
     last_used_at: null, expires_at: null, is_active: true,
     created_at: '2026-12-01T00:00:00Z', updated_at: '2026-12-01T00:00:00Z',
   }]} openAiCredential={{suffix: '1234', updatedAt: '2026-12-07T12:00:00Z', verified: true, model: 'gpt-5-mini', contextTokens: null}}
-    onRemoveOpenAiKey={remove} /></ThemeProvider>);
+    onRemoveOpenAiKey={remove} /></Provider>);
   const table = screen.getByRole('table');
   expect(within(table).getByText('Type')).toBeInTheDocument();
   expect(within(table).getByText('Access key')).toBeInTheDocument();

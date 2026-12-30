@@ -4,7 +4,8 @@ import { useState, useCallback, useEffect, useId, useRef } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ChatContainer, ActionButton, ContextIndicator } from "@gravity-ui/aikit";
 import type { ChatType, TChatMessage, TSubmitData } from "@gravity-ui/aikit";
-import { ActionTooltip, Button, Dialog, DropdownMenu, Icon, Select, Text, TextArea } from "@gravity-ui/uikit";
+import { ActionTooltip, Button, Dialog, Icon, Select, Text, TextArea } from "@gravity-ui/uikit";
+import { DropdownMenu } from "@gravity-ui/uikit/legacy";
 import { PageActionBar } from "@/shared/ui/PageActionBar";
 import { Circles3Plus, ClockArrowRotateLeft, Ellipsis, Plus, Sliders, TrashBin } from "@gravity-ui/icons";
 import { useChat, WidgetGenerationRetry } from "@/hooks/useChat";
@@ -187,6 +188,8 @@ export function AikitChatPanel({ chatId }: { chatId: string }) {
         size="m"
         view={useWidgetMode ? "action" : "flat"}
         onClick={() => setUseWidgetMode((v) => !v)}
+        aria-pressed={useWidgetMode}
+        aria-label={useWidgetMode ? t('chatForm.widgetModeOn') : t('chatForm.widgetModeOff')}
         tooltipTitle={useWidgetMode ? t('chatForm.widgetModeOn') : t('chatForm.widgetModeOff')}
       >
         <Icon data={Circles3Plus} size={16} />
@@ -195,6 +198,7 @@ export function AikitChatPanel({ chatId }: { chatId: string }) {
         size="m"
         view="flat"
         onClick={handleOpenSettings}
+        aria-label={t('chatView.settingsTooltip')}
         tooltipTitle={t('chatView.settingsTooltip')}
       >
         <Icon data={Sliders} size={16} />
@@ -360,24 +364,20 @@ export function AikitChatPanel({ chatId }: { chatId: string }) {
             maxRows: 8,
           },
         }}
-        i18nConfig={{
-          header: {
-            defaultTitle: t('chatView.defaultTitle'),
-            newChatTooltip: t('chatView.newChatTooltip'),
-            historyTooltip: t('chatView.historyTooltip'),
-          },
-          history: {
-            emptyPlaceholder: t('chatView.emptyPlaceholder'),
-            emptyFilteredPlaceholder: t('chatView.emptyFilteredPlaceholder'),
-            searchPlaceholder: t('chatView.searchPlaceholder'),
-          },
+        texts={{
+          headerTitle: t('chatView.defaultTitle'),
+          headerNewChatTooltip: t('chatView.newChatTooltip'),
+          headerHistoryTooltip: t('chatView.historyTooltip'),
+          historyEmptyPlaceholder: t('chatView.emptyPlaceholder'),
+          historyEmptyFilteredPlaceholder: t('chatView.emptyFilteredPlaceholder'),
+          historySearchPlaceholder: t('chatView.searchPlaceholder'),
         }}
       />
       </div>
 
       <Dialog
         open={deleteDialogOpen}
-        onClose={() => setDeleteDialogOpen(false)}
+        onOpenChange={setDeleteDialogOpen}
         aria-labelledby={deleteDialogTitleId}
       >
         <Dialog.Header id={deleteDialogTitleId} caption={t('chatView.deleteTitle')} />
@@ -410,7 +410,7 @@ export function AikitChatPanel({ chatId }: { chatId: string }) {
           {settingsContent}
         </DrawerMenu>
       ) : (
-        <Dialog size="s" open={settingsOpen} onClose={() => setSettingsOpen(false)}>
+        <Dialog maxWidth="s" fullWidth open={settingsOpen} onOpenChange={setSettingsOpen}>
           <Dialog.Header caption={t('chatView.settingsTitle')} />
           <Dialog.Body>{settingsContent}</Dialog.Body>
           <Dialog.Footer

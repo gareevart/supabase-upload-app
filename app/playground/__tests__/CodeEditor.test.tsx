@@ -1,7 +1,7 @@
 import '@testing-library/jest-dom';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { EditorView } from '@codemirror/view';
-import { ThemeProvider } from '@gravity-ui/uikit';
+import { Provider } from '@gravity-ui/uikit';
 import { I18nProvider } from '@/app/contexts/I18nContext';
 import CodeEditor from '../CodeEditor';
 
@@ -13,7 +13,7 @@ beforeEach(() => {
 });
 
 function TestEditor({ theme = 'light', ...props }: React.ComponentProps<typeof CodeEditor> & { theme?: 'light' | 'dark' }) {
-  return <ThemeProvider theme={theme} scoped><I18nProvider><CodeEditor {...props} /></I18nProvider></ThemeProvider>;
+  return <Provider theme={theme} scoped><I18nProvider><CodeEditor {...props} /></I18nProvider></Provider>;
 }
 
 it('renders the real CodeMirror gutter, switches language, edits code and supports Ctrl+Enter', () => {

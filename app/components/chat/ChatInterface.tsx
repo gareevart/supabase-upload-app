@@ -2,7 +2,8 @@ import { useState, useRef, useEffect } from "react";
 import Image from "next/image";
 import { useChat, Message, FileAttachment } from "@/hooks/useChat";
 import ReactMarkdown from 'react-markdown';
-import { Button, TextArea, Icon, Dialog, Text, Spin, Label, List, Link, DropdownMenu, useToaster, Select, HelpMark, ClipboardButton } from '@gravity-ui/uikit';
+import { Button, TextArea, Icon, Dialog, Text, Spin, Label, Link, useToaster, Select, HelpMark, ClipboardButton } from '@gravity-ui/uikit';
+import { List, DropdownMenu } from '@gravity-ui/uikit/legacy';
 import { Gear, Bars, Plus } from '@gravity-ui/icons';
 import { useModelSelection } from "@/app/contexts/ModelSelectionContext";
 import { ChatMessageForm } from "./ChatMessageForm";
@@ -212,7 +213,7 @@ export const ChatInterface = ({ chatId }: ChatInterfaceProps) => {
 
         <div className="chat-interface__header-right">
           {(chat.tokens_used || 0) > 0 && (
-            <HelpMark iconSize="m">
+            <HelpMark size="m">
               <b>Использовано токенов:</b> {chat.tokens_used?.toString()}
             </HelpMark>
           )}
@@ -279,15 +280,21 @@ export const ChatInterface = ({ chatId }: ChatInterfaceProps) => {
       ) : (
         <Dialog
           open={open}
-          onClose={() => setOpen(false)}
-          onEnterKeyDown={handleSaveSettings}
+          onOpenChange={setOpen}
           aria-labelledby="chat-settings-dialog-title"
         >
           <Dialog.Header caption="Настройки чата" id="chat-settings-dialog-title" />
-          <Dialog.Body>{settingsContent}</Dialog.Body>
+          <Dialog.Body>
+            <form id="chat-settings-form" onSubmit={(event) => {
+              event.preventDefault();
+              void handleSaveSettings();
+            }}>
+              {settingsContent}
+            </form>
+          </Dialog.Body>
           <Dialog.Footer
             onClickButtonCancel={() => setOpen(false)}
-            onClickButtonApply={handleSaveSettings}
+            propsButtonApply={{ form: "chat-settings-form" }}
             textButtonApply="Сохранить"
             textButtonCancel="Отмена"
           />

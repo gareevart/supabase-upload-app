@@ -17,9 +17,9 @@
   max-width: 100%;
 }
 
-.table-of-contents .g-list,
-.table-of-contents .g-list__items,
-.table-of-contents .g-list__item {
+.table-of-contents .g-list-legacy,
+.table-of-contents .g-list-legacy__items,
+.table-of-contents .g-list-legacy__item {
   width: 100%;
   min-width: 0;
   max-width: 100%;
@@ -27,13 +27,13 @@
   overflow-x: hidden;
 }
 
-.table-of-contents .g-list {
+.table-of-contents .g-list-legacy {
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
 }
 
-.table-of-contents .g-list__item,
+.table-of-contents .g-list-legacy__item,
 .table-of-contents__item,
 .table-of-contents__link {
   min-width: 0;

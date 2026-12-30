@@ -188,6 +188,7 @@ export const FileUploader = ({
           size="m"
           onClick={handleButtonClick}
           disabled={disabled || uploading || files.length >= maxFiles}
+          aria-label={tooltipTitle ?? "Прикрепить файл"}
           tooltipTitle={tooltipTitle ?? "Прикрепить файл"}
           className="file-uploader__compact-button"
         >

@@ -1,4 +1,4 @@
-import type { SVGIconData } from '@gravity-ui/uikit';
+import type { IconData } from '@gravity-ui/uikit';
 import {
   BookOpen,
   Circles4Square,
@@ -9,7 +9,7 @@ import {
 } from '@gravity-ui/icons';
 import type { FavoriteKind } from '@/entities/favorite/model/types';
 
-const KIND_ICON_MAP: Record<FavoriteKind, SVGIconData> = {
+const KIND_ICON_MAP: Record<FavoriteKind, IconData> = {
   blog: BookOpen,
   broadcast: Envelope,
   chat: Comment,
@@ -18,6 +18,6 @@ const KIND_ICON_MAP: Record<FavoriteKind, SVGIconData> = {
   projects: Circles4Square,
 };
 
-export function getFavoriteKindIcon(kind: FavoriteKind): SVGIconData {
+export function getFavoriteKindIcon(kind: FavoriteKind): IconData {
   return KIND_ICON_MAP[kind] ?? Circles4Square;
 }

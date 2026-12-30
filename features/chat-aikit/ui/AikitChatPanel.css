@@ -5,7 +5,7 @@
   --blog-content-max-width: 896px;
 }
 
-.aikit-chat-panel > .g-aikit-chat-container > .g-aikit-chat-container__header {
+.aikit-chat-panel__body-shell .g-aikit-chat-container__header {
   display: none;
 }
 

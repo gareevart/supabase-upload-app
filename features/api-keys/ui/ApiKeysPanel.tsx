@@ -4,18 +4,15 @@ import {
   Alert,
   Button,
   Dialog,
-  DropdownMenu,
   HelpMark,
   Icon,
   Label,
   Skeleton,
   SegmentedRadioGroup,
-  Table,
-  type TableColumnConfig,
-  type TableDataItem,
   Text,
   TextInput,
 } from '@gravity-ui/uikit';
+import { DropdownMenu, Table, type TableColumnConfig, type TableDataItem } from '@gravity-ui/uikit/legacy';
 import {
   BookOpen,
   CirclePlay,
@@ -519,21 +516,26 @@ export function ApiKeysPanel({
       ) : (
         <Dialog
           open={showCreateModal}
-          onClose={closeAdd}
-          onEnterKeyDown={applyDisabled ? undefined : apply}
+          onOpenChange={(nextOpen) => { if (!nextOpen) closeAdd(); }}
           aria-labelledby="create-api-key-dialog-title"
         >
           <Dialog.Header
             caption={t('apiKeysPanel.addKey')}
             id="create-api-key-dialog-title"
           />
-          <Dialog.Body>{createKeyContent}</Dialog.Body>
+          <Dialog.Body>
+            <form id="create-api-key-form" onSubmit={(event) => {
+              event.preventDefault();
+              if (!applyDisabled) apply?.();
+            }}>
+              {createKeyContent}
+            </form>
+          </Dialog.Body>
           <Dialog.Footer
             textButtonApply={applyLabel}
             textButtonCancel={t('apiKeysPanel.createModal.cancel')}
             onClickButtonCancel={closeAdd}
-            onClickButtonApply={apply}
-            propsButtonApply={{ loading: submitting, disabled: applyDisabled }}
+            propsButtonApply={{ form: "create-api-key-form", loading: submitting, disabled: applyDisabled }}
             propsButtonCancel={{ disabled: submitting }}
           />
         </Dialog>
@@ -550,9 +552,9 @@ export function ApiKeysPanel({
         </DrawerMenu>
       ) : (
         <Dialog
-          size="m"
+          maxWidth="m" fullWidth
           open={showNewKey}
-          onClose={() => onCloseNewKey?.()}
+          onOpenChange={(nextOpen) => { if (!nextOpen) onCloseNewKey?.(); }}
           aria-labelledby="new-api-key-dialog-title"
         >
           <Dialog.Header

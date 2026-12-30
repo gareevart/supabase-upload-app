@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom';
-import {ThemeProvider} from '@gravity-ui/uikit';
+import {Provider} from '@gravity-ui/uikit';
 import {act, fireEvent, render, screen, waitFor} from '@testing-library/react';
 import {TextEncoder} from 'node:util';
 import {MAX_PREVIEW_BYTES, PREVIEW_PREFIX} from '@/lib/workspace-runtime/preview-document';
@@ -52,9 +52,9 @@ beforeEach(() => {
 });
 afterEach(() => { Object.assign(globalThis, original); });
 
-const view = (visible = true) => <ThemeProvider theme="light">
+const view = (visible = true) => <Provider theme="light">
   <SpriteTerminal visible={visible} msg={(key, params) => key === 'spriteExit' ? key + params?.code : key} />
-</ThemeProvider>;
+</Provider>;
 const button = (name: string) => screen.getByRole('button', {name});
 async function setup() {
   request.mockResolvedValueOnce({ok: true, json: async () => ({status: 'stopped'})});
@@ -399,9 +399,9 @@ test.each([
 test('uses the same project for the PTY, preview and connection renewal', async () => {
   const projectId = 'b4d99cd6-713f-4bb3-9914-f2935d1d9f4d';
   request.mockResolvedValueOnce(respond({status: 'running'}));
-  render(<ThemeProvider theme="light">
+  render(<Provider theme="light">
     <SpriteTerminal visible projectId={projectId} msg={key => key} />
-  </ThemeProvider>);
+  </Provider>);
   await waitFor(() => expect(button('spriteConnect')).toBeEnabled());
   fireEvent.click(button('spriteConnect'));
   const ws = Socket.connections[0];

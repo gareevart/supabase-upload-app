@@ -210,7 +210,7 @@ export function ToolCallGroup({
   };
 
   return (
-    <Flex direction="column" gap={2} className={cx("tool-call-group", className)}>
+    <Flex direction="column" gap="var(--g-spacing-2)" className={cx("tool-call-group", className)}>
       <Button view="flat" className="tool-call-group__head" aria-expanded={open} onClick={toggle}>
         <Flex as="span" alignItems="center" className="tool-call-group__stack">
           {icons.map((c, i) => (
@@ -219,7 +219,7 @@ export function ToolCallGroup({
             </span>
           ))}
         </Flex>
-        <Flex as="span" alignItems="baseline" gap={2}>
+        <Flex as="span" alignItems="baseline" gap="var(--g-spacing-2)">
           <Text variant="body-1" color={running ? "secondary" : "primary"} ellipsis>
             {title}
           </Text>
@@ -263,8 +263,8 @@ function CodeSection({label, value, cap}: {label: string; value: unknown; cap: n
   const capped = height > cap + 24;
 
   return (
-    <Flex direction="column" gap={2}>
-      <Flex alignItems="center" justifyContent="space-between" gap={2}>
+    <Flex direction="column" gap="var(--g-spacing-2)">
+      <Flex alignItems="center" justifyContent="space-between" gap="var(--g-spacing-2)">
         <Text variant="caption-2" color="hint">
           {label}
         </Text>

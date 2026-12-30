@@ -4,9 +4,8 @@ import React, { useEffect, useMemo, useRef, type RefObject } from 'react';
 import {
   useMarkdownEditor,
   MarkdownEditorView,
-  wysiwygToolbarConfigs,
-  markupToolbarConfigs,
 } from '@gravity-ui/markdown-editor';
+import { full, ToolbarName, type ToolbarOrders } from '@gravity-ui/markdown-editor/toolbars';
 import { useToaster } from '@gravity-ui/uikit';
 import '@gravity-ui/markdown-editor/styles/styles.css';
 import { uploadImage } from '@/shared/lib/blog/uploadImage';
@@ -25,14 +24,19 @@ interface MarkdownEditorProps {
   toolbarPinOffsetTop?: number;
 }
 
-// Image/file placed first so they're always visible regardless of container width.
-// wToolbarConfig groups: [undo,redo] | [text formatting] | [block types] | [image,file,table,checkbox]
-// We move the last group (media) to the front.
-const { wToolbarConfig } = wysiwygToolbarConfigs;
-const wysiwygToolbarConfig = [wToolbarConfig[3], ...wToolbarConfig.slice(0, 3)];
+// Keep media controls visible when the toolbar collapses on narrow screens.
+function mediaFirst(groups: ToolbarOrders): ToolbarOrders {
+  return [...groups.slice(-1), ...groups.slice(0, -1)];
+}
 
-const { mToolbarConfig } = markupToolbarConfigs;
-const markupToolbarConfig = [mToolbarConfig[mToolbarConfig.length - 1], ...mToolbarConfig.slice(0, -1)];
+const toolbarsPreset = {
+  ...full,
+  orders: {
+    ...full.orders,
+    [ToolbarName.wysiwygMain]: mediaFirst(full.orders[ToolbarName.wysiwygMain]),
+    [ToolbarName.markupMain]: mediaFirst(full.orders[ToolbarName.markupMain]),
+  },
+};
 
 export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
   content,
@@ -55,11 +59,6 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
     md: { html: true, breaks: true, linkify: true },
     wysiwygConfig: {
       extensions: linkOgExtension,
-      extensionOptions: {
-        yfmConfigs: {
-          attrs: { allowedAttributes: ['id', 'data-og'] },
-        },
-      },
     },
     handlers: {
       uploadFile: async (file) => {
@@ -155,8 +154,7 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
       <MarkdownEditorView
         editor={editor}
         stickyToolbar={!toolbarInActionBar}
-        wysiwygToolbarConfig={wysiwygToolbarConfig}
-        markupToolbarConfig={markupToolbarConfig}
+        toolbarsPreset={toolbarsPreset}
       />
     </div>
   );

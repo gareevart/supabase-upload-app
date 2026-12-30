@@ -273,13 +273,13 @@ body.command-menu-open .navigation {
 
 }
 
-.g-menu_size_m {
+.g-menu-legacy_size_m {
   padding: 4px;
   line-height: 28px;
 }
 
-.g-menu_size_m .g-menu__item,
-.g-menu_size_m .g-menu__group-label {
+.g-menu-legacy_size_m .g-menu-legacy__item,
+.g-menu-legacy_size_m .g-menu-legacy__group-label {
   padding: 0 var(--g-spacing-3);
   border-radius: 6px;
 }

@@ -8,10 +8,9 @@ import {
   Icon,
   PlaceholderContainer,
   Spin,
-  Table,
   Text,
-  type TableColumnConfig,
 } from '@gravity-ui/uikit';
+import { Table, type TableColumnConfig } from '@gravity-ui/uikit/legacy';
 import { StarFill } from '@gravity-ui/icons';
 import { useI18n } from '@/app/contexts/I18nContext';
 import { useFavorites } from '@/features/favorites/model/useFavorites';

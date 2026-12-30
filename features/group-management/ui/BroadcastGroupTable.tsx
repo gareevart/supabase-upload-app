@@ -1,7 +1,8 @@
 "use client";
 
 import React from 'react';
-import { Table, TableColumnConfig, Text, Button, Icon } from '@gravity-ui/uikit';
+import { Text, Button, Icon } from '@gravity-ui/uikit';
+import { Table, TableColumnConfig } from '@gravity-ui/uikit/legacy';
 import { Person, Gear, TrashBin } from '@gravity-ui/icons';
 import type { BroadcastGroup } from '@/entities/broadcast-group/model';
 

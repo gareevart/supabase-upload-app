@@ -210,7 +210,7 @@ function ProjectDialog({operation, projects, close, onCreate, onDelete, onDuplic
 
   const cancel = () => { if (!busy) close(false); };
   return (
-    <Dialog open size="s" disableHeightTransition onClose={cancel} aria-label={msg(title)} className={styles.dialog}
+    <Dialog open maxWidth="s" fullWidth onOpenChange={(nextOpen) => { if (!nextOpen) cancel(); }} aria-label={msg(title)} className={styles.dialog}
       initialFocus={operation.kind === 'delete' ? 'cancel' : operation.kind === 'import' ? undefined : nameInput}>
       <form onSubmit={submit} noValidate>
         <Dialog.Header caption={msg(title)} />

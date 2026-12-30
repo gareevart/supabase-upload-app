@@ -2,7 +2,8 @@
 
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Button, DropdownMenu } from '@gravity-ui/uikit';
+import { Button } from '@gravity-ui/uikit';
+import { DropdownMenu } from '@gravity-ui/uikit/legacy';
 import { PageActionBar } from '@/shared/ui/PageActionBar';
 import { EditorToolbarActionBar } from '@/shared/ui/EditorToolbarActionBar';
 import { useBlogEditorContent } from "@/features/blog-editor/model/useBlogEditorContent";

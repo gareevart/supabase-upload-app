@@ -50,14 +50,14 @@
   --g-list-item-padding: var(--g-spacing-3);
 }
 
-.chat-list__gravity-list .g-list__item-content {
+.chat-list__gravity-list .g-list-legacy__item-content {
   display: flex;
   align-items: center;
   width: 100%;
   min-height: 28px;
 }
 
-.chat-list__gravity-list .g-list__item:not([aria-disabled='true']) {
+.chat-list__gravity-list .g-list-legacy__item:not([aria-disabled='true']) {
   cursor: pointer;
 }
 

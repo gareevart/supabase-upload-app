@@ -1,4 +1,4 @@
-import {ThemeProvider} from '@gravity-ui/uikit';
+import {Provider} from '@gravity-ui/uikit';
 import {act, fireEvent, render, screen, waitFor} from '@testing-library/react';
 import Login from '../page';
 import SignUp from '../signup/page';
@@ -25,7 +25,7 @@ const send = jest.mocked(supabase.auth.signInWithOtp);
 const verify = jest.mocked(supabase.auth.verifyOtp);
 
 function requestCode(Page = Login) {
-  render(<ThemeProvider theme="light"><Page /></ThemeProvider>);
+  render(<Provider theme="light"><Page /></Provider>);
   fireEvent.change(screen.getByRole('textbox', {name: 'Email'}), {target: {value: 'designer@example.com'}});
   fireEvent.click(screen.getByRole('button', {name: 'Send code'}));
 }
@@ -61,7 +61,7 @@ it.each([Login, SignUp])('allows new accounts from %p without a password', async
 });
 
 it('signs up with email alone and verifies automatically after the last digit', async () => {
-  render(<ThemeProvider theme="light"><SignUp /></ThemeProvider>);
+  render(<Provider theme="light"><SignUp /></Provider>);
   expect(screen.queryByLabelText(/password/i)).not.toBeInTheDocument();
   expect(screen.queryByRole('button', {name: /password/i})).not.toBeInTheDocument();
   fireEvent.change(screen.getByRole('textbox', {name: 'Email'}), {target: {value: 'new@example.com'}});
@@ -143,7 +143,7 @@ it('resends after the cooldown and resets the partially filled code', async () =
 });
 
 it('still offers Google and password sign-in', () => {
-  render(<ThemeProvider theme="light"><Login /></ThemeProvider>);
+  render(<Provider theme="light"><Login /></Provider>);
   expect(screen.getByRole('button', {name: 'Login with Google'})).toBeEnabled();
   fireEvent.click(screen.getByRole('button', {name: 'Sign in with a password'}));
   expect(screen.getByLabelText('Password')).toBeInTheDocument();

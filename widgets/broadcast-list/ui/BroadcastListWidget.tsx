@@ -1,7 +1,8 @@
 "use client";
 
 import React from 'react';
-import { Button, Text, Icon, Table, TableColumnConfig, Spin, Select, DropdownMenu, PlaceholderContainer } from '@gravity-ui/uikit';
+import { Button, Text, Icon, Spin, Select, PlaceholderContainer } from '@gravity-ui/uikit';
+import { Table, TableColumnConfig, DropdownMenu } from '@gravity-ui/uikit/legacy';
 import { Plus, Pencil, TrashBin, ArrowUturnCwLeft, ChevronRight, Eye, Ellipsis } from '@gravity-ui/icons';
 import { Broadcast, BroadcastStatus } from '@/entities/broadcast/model';
 import { useBroadcastList } from '@/features/broadcast-list/model/useBroadcastList';

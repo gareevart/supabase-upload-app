@@ -1,5 +1,6 @@
 import {useEffect, useState} from 'react';
-import {Breadcrumbs, Button, DropdownMenu, Icon} from '@gravity-ui/uikit';
+import { Breadcrumbs, Button, Icon } from '@gravity-ui/uikit';
+import { DropdownMenu } from '@gravity-ui/uikit/legacy';
 import {ChevronDown} from '@gravity-ui/icons';
 import {useRouter} from 'next/navigation';
 import Link from 'next/link';

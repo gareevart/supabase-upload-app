@@ -193,7 +193,7 @@ export default function TestGroupsPage() {
       )}
 
       {/* Add Group Modal */}
-      <Modal open={showAddGroup} onClose={() => setShowAddGroup(false)}>
+      <Modal open={showAddGroup} onOpenChange={setShowAddGroup}>
         <div className="group-subscriber-manager__add-modal">
           <Text variant="subheader-1" className="group-subscriber-manager__add-title">Создать тестовую группу</Text>
           

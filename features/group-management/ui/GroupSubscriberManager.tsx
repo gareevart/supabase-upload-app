@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useState, useEffect, useCallback } from 'react';
-import { Modal, Text, Button, Icon, Table, TableColumnConfig, TextInput, TextArea, Checkbox, Spin } from '@gravity-ui/uikit';
+import { Modal, Text, Button, Icon, TextInput, TextArea, Checkbox, Spin } from '@gravity-ui/uikit';
+import { Table, TableColumnConfig } from '@gravity-ui/uikit/legacy';
 import { Plus, TrashBin } from '@gravity-ui/icons';
 import { BroadcastGroupApi } from '@/shared/api/broadcast-groups';
 import { SubscriberApi } from '@/shared/api/subscribers';
@@ -169,7 +170,7 @@ export const GroupSubscriberManager: React.FC<GroupSubscriberManagerProps> = ({
   );
 
   return (
-    <Modal open={isOpen} onClose={onClose}>
+    <Modal open={isOpen} onOpenChange={(nextOpen) => { if (!nextOpen) onClose(); }}>
       <div className="w-full max-w-4xl p-6">
         <div className="flex items-center justify-between mb-4">
           <div>
@@ -209,7 +210,7 @@ export const GroupSubscriberManager: React.FC<GroupSubscriberManagerProps> = ({
         </div>
 
         {/* Add subscribers modal */}
-        <Modal open={showAddModal} onClose={() => setShowAddModal(false)}>
+        <Modal open={showAddModal} onOpenChange={setShowAddModal}>
           <div className="w-full max-w-2xl">
             <Text variant="subheader-1" className="mb-4">Добавить подписчиков</Text>
 

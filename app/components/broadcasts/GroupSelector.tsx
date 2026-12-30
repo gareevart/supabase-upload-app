@@ -421,7 +421,7 @@ const GroupSelector: React.FC<GroupSelectorProps> = ({
       </div>
 
       {/* Create Group Modal */}
-      <Modal open={showCreateModal} onClose={() => setShowCreateModal(false)}>
+      <Modal open={showCreateModal} onOpenChange={setShowCreateModal}>
         <div className="group-selector__modal">
           <div className='group-selector__modal-title-wrapper'>
             <Text variant="subheader-2">{t('broadcast.groupSelector.createNewGroup')}</Text>

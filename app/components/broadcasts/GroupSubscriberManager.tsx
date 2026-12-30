@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useState, useEffect, useCallback } from 'react';
-import { Button, Text, Icon, Modal, TextInput, TextArea, Table, TableColumnConfig, Checkbox } from '@gravity-ui/uikit';
+import { Button, Text, Icon, Modal, TextInput, TextArea, Checkbox } from '@gravity-ui/uikit';
+import { Table, TableColumnConfig } from '@gravity-ui/uikit/legacy';
 import { Plus, TrashBin, Person } from '@gravity-ui/icons';
 import { Subscriber } from './types';
 import { useToast } from '@/hooks/use-toast';
@@ -261,7 +262,7 @@ const GroupSubscriberManager: React.FC<GroupSubscriberManagerProps> = ({
   );
 
   return (
-    <Modal open={isOpen} onClose={onClose}>
+    <Modal open={isOpen} onOpenChange={(nextOpen) => { if (!nextOpen) onClose(); }}>
       <div className="group-subscriber-manager">
         <div className="group-subscriber-manager__header">
           <div>
@@ -301,7 +302,7 @@ const GroupSubscriberManager: React.FC<GroupSubscriberManagerProps> = ({
         </div>
 
         {/* Add subscribers modal */}
-        <Modal open={showAddModal} onClose={() => setShowAddModal(false)}>
+        <Modal open={showAddModal} onOpenChange={setShowAddModal}>
           <div className="group-subscriber-manager__add-modal">
             <Text variant="subheader-1" className="group-subscriber-manager__add-title">Добавить подписчиков</Text>
             

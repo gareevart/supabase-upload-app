@@ -2,7 +2,8 @@ import { useMemo, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { useChats, Chat } from "@/hooks/useChats";
 import { useCreateChat } from "@/hooks/useCreateChat";
-import { Button, Skeleton, Text, Icon, TextInput, List, DropdownMenu, Dialog } from "@gravity-ui/uikit";
+import { Button, Skeleton, Text, Icon, TextInput, Dialog } from "@gravity-ui/uikit";
+import { List, DropdownMenu } from "@gravity-ui/uikit/legacy";
 import { Plus, Pencil, TrashBin, Xmark, Check } from '@gravity-ui/icons';
 import "./ChatList.css";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -266,7 +267,7 @@ export const ChatList = ({
       ) : (
         <Dialog
           open={deleteDialogOpen}
-          onClose={() => setDeleteDialogOpen(false)}
+          onOpenChange={setDeleteDialogOpen}
           aria-labelledby="delete-dialog-title"
         >
           <Dialog.Header caption={t('chatView.deleteTitle')} id="delete-dialog-title" />

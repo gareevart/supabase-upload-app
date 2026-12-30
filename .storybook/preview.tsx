@@ -1,6 +1,6 @@
 import type { Preview } from '@storybook/react-vite';
 import { withThemeByClassName } from '@storybook/addon-themes';
-import { ThemeProvider } from '@gravity-ui/uikit';
+import { Provider } from '@gravity-ui/uikit';
 import { I18nProvider } from '@/app/contexts/I18nContext';
 
 import '@/styles/styles.css';
@@ -47,13 +47,13 @@ const preview: Preview = {
       const theme = context.globals.theme === 'dark' ? 'dark' : 'light';
 
       return (
-        <ThemeProvider theme={theme}>
+        <Provider theme={theme}>
           <I18nProvider>
             <div className="app-canvas" style={{ padding: '16px' }}>
               <Story />
             </div>
           </I18nProvider>
-        </ThemeProvider>
+        </Provider>
       );
     },
   ],

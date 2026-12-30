@@ -36,7 +36,7 @@ export function WidgetCameraDialog({ onPhoto, onCancel }: WidgetCameraDialogProp
   };
 
   return (
-    <Dialog open onClose={onCancel} aria-labelledby="widget-camera-dialog-title">
+    <Dialog open onOpenChange={(nextOpen) => { if (!nextOpen) onCancel(); }} aria-labelledby="widget-camera-dialog-title">
       <Dialog.Header caption={t('widgetCamera.title')} id="widget-camera-dialog-title" />
       <Dialog.Body>
         <div className="widget-camera-dialog">

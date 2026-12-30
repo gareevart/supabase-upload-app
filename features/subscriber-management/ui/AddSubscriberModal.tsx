@@ -49,7 +49,7 @@ export const AddSubscriberModal: React.FC<AddSubscriberModalProps> = ({
   };
 
   return (
-    <Modal open={isOpen} onClose={handleClose}>
+    <Modal open={isOpen} onOpenChange={(nextOpen) => { if (!nextOpen) handleClose(); }}>
       <div className="w-full max-w-md p-6">
         <Text variant="subheader-1" className="mb-4">Добавить подписчика</Text>
         

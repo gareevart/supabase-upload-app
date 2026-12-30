@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useState, useEffect, useMemo } from 'react';
-import { Button, Icon, Text, List, Link } from '@gravity-ui/uikit';
+import { Button, Icon, Text, Link } from '@gravity-ui/uikit';
+import { List } from '@gravity-ui/uikit/legacy';
 import { Xmark } from '@gravity-ui/icons';
 import { useI18n } from '@/app/contexts/I18nContext';
 import { extractHeadings } from '@/shared/lib/blog/headingAnchors';

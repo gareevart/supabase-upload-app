@@ -1,7 +1,8 @@
 "use client";
 
 import React from 'react';
-import { Table, TableColumnConfig, Text } from '@gravity-ui/uikit';
+import { Text } from '@gravity-ui/uikit';
+import { Table, TableColumnConfig } from '@gravity-ui/uikit/legacy';
 import type { Subscriber } from '@/entities/subscriber/model';
 
 export interface SubscriberTableProps {

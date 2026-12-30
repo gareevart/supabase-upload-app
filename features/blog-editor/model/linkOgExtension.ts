@@ -5,7 +5,9 @@ import type { Mark, MarkSpec } from 'prosemirror-model';
 import { Plugin, type EditorState, type Transaction } from 'prosemirror-state';
 import { Mapping } from 'prosemirror-transform';
 import type { EditorView } from 'prosemirror-view';
-import { linkType, type Extension } from '@gravity-ui/markdown-editor';
+import type { Extension } from '@gravity-ui/markdown-editor/wysiwyg/core';
+import { linkType } from '@gravity-ui/markdown-editor/wysiwyg/extensions/specs';
+import markdownItAttrs from 'markdown-it-attrs';
 
 const LINK_OG_ATTR = 'og';
 
@@ -81,6 +83,9 @@ function LinkOgControl({
 
 export function createLinkOgExtension(labelRef: LabelRef): Extension {
   return (builder) => {
+    // Editor 16 no longer registers the Markdown attributes plugin in YfmConfigs.
+    builder.configureMd((md) => md.use(markdownItAttrs, { allowedAttributes: ['id', 'data-og'] }));
+
     builder.overrideMarkSpec('link', (prev) => ({
       ...prev,
       attrs: {

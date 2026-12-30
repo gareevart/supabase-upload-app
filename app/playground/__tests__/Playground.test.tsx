@@ -1,7 +1,7 @@
 import '@testing-library/jest-dom';
 import { I18nProvider, useI18n } from '@/app/contexts/I18nContext';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { ThemeProvider } from '@gravity-ui/uikit';
+import { Provider } from '@gravity-ui/uikit';
 import { TextEncoder } from 'node:util';
 import Playground from '../Playground';
 import {useAuth} from '@/app/contexts/AuthContext';
@@ -45,7 +45,7 @@ beforeEach(() => {
 });
 
 function Providers({ children }: React.PropsWithChildren) {
-  return <ThemeProvider theme="light" scoped><I18nProvider>{children}</I18nProvider></ThemeProvider>;
+  return <Provider theme="light" scoped><I18nProvider>{children}</I18nProvider></Provider>;
 }
 const demoBudget = {
   enabled: true, remainingSeconds: 17800, totalSeconds: 18000, active: false,

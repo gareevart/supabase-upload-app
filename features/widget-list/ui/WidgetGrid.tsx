@@ -1,7 +1,8 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { Card, Label, Switch, Text, DropdownMenu } from "@gravity-ui/uikit";
+import { Card, Label, Switch, Text } from "@gravity-ui/uikit";
+import { DropdownMenu } from "@gravity-ui/uikit/legacy";
 import { UserWidget } from "@/shared/types/widget";
 import { useI18n } from "@/app/contexts/I18nContext";
 import "./WidgetGrid.css";

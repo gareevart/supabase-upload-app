@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom';
-import {ThemeProvider} from '@gravity-ui/uikit';
+import {Provider} from '@gravity-ui/uikit';
 import {TextEncoder} from 'node:util';
 import {fireEvent, render, screen, waitFor} from '@testing-library/react';
 import type {Terminal} from '@xterm/xterm';
@@ -37,7 +37,7 @@ function setup(bracketed = false) {
       }),
     }},
   };
-  render(<ThemeProvider theme="light"><TerminalClipboard enabled getTerminal={() => t as unknown as Terminal} msg={key => key} /></ThemeProvider>);
+  render(<Provider theme="light"><TerminalClipboard enabled getTerminal={() => t as unknown as Terminal} msg={key => key} /></Provider>);
   return t;
 }
 

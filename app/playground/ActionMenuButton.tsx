@@ -1,5 +1,6 @@
 import {useState, type ReactElement} from 'react';
-import {ActionTooltip, Button, DropdownMenu, type DropdownMenuProps} from '@gravity-ui/uikit';
+import { ActionTooltip, Button } from '@gravity-ui/uikit';
+import { DropdownMenu, type DropdownMenuProps } from '@gravity-ui/uikit/legacy';
 
 type Props = Pick<DropdownMenuProps<unknown>, 'disabled' | 'items' | 'menuProps' | 'popupProps'> & {
   label: string;

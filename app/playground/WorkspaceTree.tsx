@@ -15,7 +15,7 @@ const nodeId = ({ path }: WorkspaceNode) => itemId(path);
 export function FileBadge({ name }: { name: string }) {
   const extension = leafName(name).split('.').pop()?.toLowerCase() ?? '';
   if (!/\.(?:[cm]?[jt]s|py)$/i.test(name)) return <Icon data={File} size={13} />;
-  return <Label size="xxs" theme={extension.endsWith('js') ? 'warning' : extension.endsWith('ts') ? 'info' : 'success'}>
+  return <Label size="2xs" theme={extension.endsWith('js') ? 'warning' : extension.endsWith('ts') ? 'info' : 'success'}>
     {extension.toUpperCase()}
   </Label>;
 }

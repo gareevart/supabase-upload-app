@@ -176,8 +176,8 @@ export const PostList = ({
 
       <Dialog
         open={confirmDeleteId !== null}
-        onClose={() => setConfirmDeleteId(null)}
-        size="s"
+        onOpenChange={(nextOpen) => { if (!nextOpen) setConfirmDeleteId(null); }}
+        maxWidth="s" fullWidth
       >
         <Dialog.Header caption={t('blogPage.deleteDraftTitle')} />
         <Dialog.Body>

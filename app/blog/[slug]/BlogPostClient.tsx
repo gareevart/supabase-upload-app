@@ -8,7 +8,8 @@ import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { MarkdownRenderer } from "@/features/blog-editor/ui/MarkdownRenderer"
 import { useState, useEffect, useMemo, useRef } from "react"
-import { ActionTooltip, Avatar, Button, Icon, Text, Dialog, Drawer, DropdownMenu, Skeleton } from "@gravity-ui/uikit"
+import { ActionTooltip, Avatar, Button, Icon, Text, Dialog, Drawer, Skeleton } from "@gravity-ui/uikit";
+import { DropdownMenu } from "@gravity-ui/uikit/legacy";
 import { PageActionBar } from "@/shared/ui/PageActionBar"
 import { useToast } from "@/hooks/use-toast"
 import { authFetch } from "@/lib/auth-fetch"
@@ -346,7 +347,6 @@ export default function BlogPostClient({ post }: { post: BlogPost }) {
                     className="blog-post-meta__avatar"
                     size="2xs"
                     imgUrl={authorAvatarUrl}
-                    alt=""
                     aria-hidden
                   />
                 ) : (
@@ -426,8 +426,8 @@ export default function BlogPostClient({ post }: { post: BlogPost }) {
 
       <Dialog
         open={showDeleteConfirm}
-        onClose={() => setShowDeleteConfirm(false)}
-        size="s"
+        onOpenChange={setShowDeleteConfirm}
+        maxWidth="s" fullWidth
       >
         <Dialog.Header caption={t('blogView.deleteTitle')} />
         <Dialog.Body>

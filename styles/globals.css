@@ -479,8 +479,8 @@ body.navigation-position-left .main-content:has(.aikit-chat-page) {
 }
 
 /* Gravity popup list surfaces (DropdownMenu, Select, …) */
-.g-popup .g-menu[role="menu"],
-.g-menu.g-dropdown-menu__menu,
+.g-popup .g-menu-legacy[role="menu"],
+.g-menu-legacy.g-dropdown-menu-legacy__menu,
 .g-popup .g-select-list {
   padding: var(--g-spacing-1);
   box-sizing: border-box;
@@ -490,10 +490,10 @@ body.navigation-position-left .main-content:has(.aikit-chat-page) {
   margin: 0;
 }
 
-.g-popup .g-list__item_selected,
-.g-popup .g-list__item_active,
-.g-popup .g-menu__item_selected,
-.g-popup .g-menu__item_active {
+.g-popup .g-list-legacy__item_selected,
+.g-popup .g-list-legacy__item_active,
+.g-popup .g-menu-legacy__item_selected,
+.g-popup .g-menu-legacy__item_active {
   border-radius: var(--g-border-radius-s);
 }
 

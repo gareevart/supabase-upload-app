@@ -99,9 +99,9 @@ const FeaturedImageSection: React.FC<FeaturedImageSectionProps> = ({
 
       <Dialog
         className="image-dialog"
-        size="s"
+        maxWidth="s" fullWidth
         open={showGalleryDialog}
-        onClose={() => setShowGalleryDialog(false)}
+        onOpenChange={setShowGalleryDialog}
         aria-labelledby="featured-image-dialog-title"
       >
         <Dialog.Header caption={t('blogEditor.imageDialogTitle')} id="featured-image-dialog-title" />

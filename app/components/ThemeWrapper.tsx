@@ -1,8 +1,8 @@
 "use client";
 
 import { ReactNode, useEffect, useMemo, useState } from 'react';
-import { ThemeProvider, ToasterProvider, ToasterComponent, Toaster } from '@gravity-ui/uikit';
-// CSS import moved to root layout for better performance
+import { Provider, ToasterProvider, ToasterComponent, Toaster } from '@gravity-ui/uikit';
+import { useI18n } from '../contexts/I18nContext';
 
 interface ThemeWrapperProps {
   children: ReactNode;
@@ -10,7 +10,7 @@ interface ThemeWrapperProps {
 }
 
 export default function ThemeWrapper({ children, theme }: ThemeWrapperProps) {
-  // Create a new Toaster instance
+  const { language } = useI18n();
   const toaster = useMemo(() => new Toaster(), []);
   
   // Make toaster globally available
@@ -30,11 +30,11 @@ export default function ThemeWrapper({ children, theme }: ThemeWrapperProps) {
   }, []);
   
   return (
-    <ThemeProvider theme={theme} rootClassName="app-canvas">
+    <Provider theme={theme} lang={language} rootClassName="app-canvas">
       <ToasterProvider toaster={toaster}>
         <ToasterComponent />
         {mounted ? children : null}
       </ToasterProvider>
-    </ThemeProvider>
+    </Provider>
   );
 }

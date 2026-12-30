@@ -191,7 +191,8 @@ const EmailBroadcastForm: React.FC<BroadcastFormProps> = ({
                 onChange={(e) => setSubject(e.target.value)}
                 placeholder="Введите тему письма"
                 disabled={isSubmitting}
-                error={errors.subject}
+                validationState={errors.subject ? 'invalid' : undefined}
+                errorMessage={errors.subject}
                 size="m"
               />
               {errors.subject && (
@@ -351,7 +352,7 @@ const EmailBroadcastForm: React.FC<BroadcastFormProps> = ({
       </div>
 
       {/* Preview Modal */}
-      <Modal open={showPreview} onClose={() => setShowPreview(false)}>
+      <Modal open={showPreview} onOpenChange={setShowPreview}>
         <div className="email-broadcast-form__preview-modal">
           <iframe
             ref={previewRef}
@@ -364,7 +365,7 @@ const EmailBroadcastForm: React.FC<BroadcastFormProps> = ({
       </Modal>
 
       {/* Debug Modal */}
-      <Modal open={showDebug} onClose={() => setShowDebug(false)}>
+      <Modal open={showDebug} onOpenChange={setShowDebug}>
         <div className="email-broadcast-form__debug">
           <Text variant="subheader-1" className="email-broadcast-form__debug-title">Debug Information</Text>
 

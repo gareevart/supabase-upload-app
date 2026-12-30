@@ -533,7 +533,7 @@ export default function FileView({ sharedImagePath }: FileViewProps) {
             <div className="file-view-buttons">
               <Button
                 size="m"
-                view="normal-contrast"
+                view="contrast-light"
                 title={t('gallery.fileView.copyUrlTitle')}
                 tabIndex={-1}
                 onClick={(event) => {
@@ -547,7 +547,7 @@ export default function FileView({ sharedImagePath }: FileViewProps) {
               {!sharedImagePath && !image.name.startsWith('public/') && (
                 <Button
                   size="m"
-                  view="normal-contrast"
+                  view="contrast-light"
                   title={t('gallery.fileView.deleteTitle')}
                   tabIndex={-1}
                   onClick={(event) => {

@@ -74,7 +74,8 @@ export const Subscribe = () => {
                     controlProps={{ 'aria-label': 'Email', inputMode: 'email' }}
                     disabled={isLoading}
                     onChange={(event) => { setEmail(event.target.value); setError(''); }}
-                    error={error}
+                    validationState={error ? 'invalid' : undefined}
+                    errorMessage={error}
                     onKeyDown={(event) => {
                         if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
                             event.preventDefault();

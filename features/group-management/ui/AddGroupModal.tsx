@@ -68,7 +68,7 @@ export const AddGroupModal: React.FC<AddGroupModalProps> = ({
   };
 
   return (
-    <Modal open={isOpen} onClose={handleClose}>
+    <Modal open={isOpen} onOpenChange={(nextOpen) => { if (!nextOpen) handleClose(); }}>
       <div className="w-full max-w-2xl">
         <Text variant="subheader-1" className="mb-4">Создать группу</Text>
 

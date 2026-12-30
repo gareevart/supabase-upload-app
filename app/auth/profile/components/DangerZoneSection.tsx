@@ -126,7 +126,7 @@ export const DangerZoneSection = ({ email, role }: DangerZoneSectionProps) => {
 
             <Dialog
                 open={isPasswordDialogOpen}
-                onClose={closePasswordDialog}
+                onOpenChange={(nextOpen) => { if (!nextOpen) closePasswordDialog(); }}
                 aria-labelledby="change-password-dialog-title"
             >
                 <Dialog.Header
@@ -202,7 +202,7 @@ export const DangerZoneSection = ({ email, role }: DangerZoneSectionProps) => {
 
             <Dialog
                 open={isDeleteDialogOpen}
-                onClose={closeDeleteDialog}
+                onOpenChange={(nextOpen) => { if (!nextOpen) closeDeleteDialog(); }}
                 aria-labelledby="delete-account-dialog-title"
             >
                 <Dialog.Header
