@@ -11,6 +11,10 @@ describe('useSubscribers', () => {
   const mockSubscriber: Subscriber = {
     id: '1',
     email: 'test@example.com',
+    mail: null,
+    user_id: null,
+    subscribe_status: true,
+    subscribe_started_date: '2023-01-01T00:00:00Z',
     name: 'Test User',
     is_active: true,
     subscribed_at: '2023-01-01T00:00:00Z',

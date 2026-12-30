@@ -6,7 +6,7 @@ import './EditorToolbarActionBar.css';
 
 type EditorToolbarActionBarProps = {
   ariaLabel: string;
-  hostRef: RefObject<HTMLDivElement | null>;
+  hostRef: RefObject<HTMLDivElement>;
   visible?: boolean;
   className?: string;
 };

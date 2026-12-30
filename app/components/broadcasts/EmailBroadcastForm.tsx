@@ -173,7 +173,9 @@ const EmailBroadcastForm: React.FC<BroadcastFormProps> = ({
       onCancel,
     }}));
 
-    return () => window.dispatchEvent(new CustomEvent(EDITOR_MENU_EVENT, { detail: null }));
+    return () => {
+      window.dispatchEvent(new CustomEvent(EDITOR_MENU_EVENT, { detail: null }));
+    };
   }, [initialData, handleSaveDraft, router]);
 
   return (

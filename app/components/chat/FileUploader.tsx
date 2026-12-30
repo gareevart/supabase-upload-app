@@ -4,14 +4,10 @@ import { ActionButton } from '@gravity-ui/aikit';
 import { Xmark, Paperclip, File as FileIcon } from '@gravity-ui/icons';
 import { uploadFile } from "@/lib/yandexStorage";
 import { useAuth } from "@/app/contexts/AuthContext";
+import type { FileAttachment } from "@/lib/chat-message";
 import "./FileUploader.css";
 
-export interface FileAttachment {
-  name: string;
-  url: string;
-  type: string;
-  size: number;
-}
+export type { FileAttachment } from "@/lib/chat-message";
 
 interface FileUploaderProps {
   onFilesChange: (files: FileAttachment[]) => void;

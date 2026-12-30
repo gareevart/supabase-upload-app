@@ -57,13 +57,13 @@ export function useSheetPointerDrag(open: boolean, sheetClassSelector: string, o
       };
 
       const onPointerDown = (event: PointerEvent) => {
-        if (event.pointerType !== 'mouse' || event.button !== 0) {
+        if (event.pointerType !== 'mouse' || event.button !== 0 || !(event.currentTarget instanceof Element)) {
           return;
         }
         dragging = true;
         startY = event.clientY;
         activePointerId = event.pointerId;
-        event.currentTarget?.setPointerCapture(event.pointerId);
+        event.currentTarget.setPointerCapture(event.pointerId);
       };
 
       const onPointerMove = (event: PointerEvent) => {

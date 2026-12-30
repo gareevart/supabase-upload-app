@@ -87,9 +87,6 @@ export const Loading: Story = {
 };
 
 export const Russian: Story = {
-  args: {
-    storyLanguage: 'ru',
-  } as SubscriptionsPanelProps & { storyLanguage?: AppLanguage },
   render: (args) => (
     <InteractiveSubscriptionsPanel {...args} storyLanguage="ru" />
   ),

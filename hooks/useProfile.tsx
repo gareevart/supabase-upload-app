@@ -10,7 +10,7 @@ type Profile = {
   avatar_url: string | null;
   bio: string | null;
   website: string | null;
-  theme: string;
+  theme: string | null;
 };
 
 type ProfileUpdate = {

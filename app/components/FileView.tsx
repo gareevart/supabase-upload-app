@@ -7,9 +7,6 @@ import {Button, Card, Text, Skeleton} from '@gravity-ui/uikit';
 
 interface FileObject {
   name: string;
-  id?: string;
-  metadata?: { size?: number };
-  created_at?: string;
 }
 
 export default function FileView() {

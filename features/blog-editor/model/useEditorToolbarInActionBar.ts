@@ -181,8 +181,11 @@ export function useEditorToolbarInActionBar(
       observer.observe(placeholder);
     };
 
+    let frame: number | undefined;
     const syncObservation = () => {
-      requestAnimationFrame(() => {
+      if (frame !== undefined) return;
+      frame = requestAnimationFrame(() => {
+        frame = undefined;
         if (pinnedRef.current) {
           observePlaceholder();
         } else {
@@ -200,14 +203,19 @@ export function useEditorToolbarInActionBar(
       syncObservation();
     };
 
-    editor.on('rerender-toolbar', onEditorUpdate);
-    editor.on('rerender', onEditorUpdate);
+    const layoutEvents = [
+      'change-editor-mode',
+      'change-toolbar-visibility',
+      'change-split-mode-enabled',
+      'change-preview-visible',
+    ] as const;
+    for (const event of layoutEvents) editor.on(event, onEditorUpdate);
     window.addEventListener('scroll', syncObservation, { passive: true });
     window.addEventListener('resize', syncObservation);
 
     return () => {
-      editor.off('rerender-toolbar', onEditorUpdate);
-      editor.off('rerender', onEditorUpdate);
+      if (frame !== undefined) cancelAnimationFrame(frame);
+      for (const event of layoutEvents) editor.off(event, onEditorUpdate);
       window.removeEventListener('scroll', syncObservation);
       window.removeEventListener('resize', syncObservation);
       disconnect();

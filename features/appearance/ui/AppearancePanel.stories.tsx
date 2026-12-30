@@ -152,7 +152,7 @@ export const Responsive: Story = {
   render: (args) => <InteractiveAppearancePanel {...args} />,
 };
 
-export const Connected: Story = {
+export const Connected: StoryObj<typeof AppearancePanelConnected> = {
   render: () => (
     <AuthProvider>
       <AppearancePanelConnected />

@@ -2,7 +2,6 @@ import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import { createServerClient, type CookieOptions } from '@supabase/ssr';
 import type { Database } from '@/lib/types';
-import type { SupabaseClient } from '@supabase/supabase-js';
 import { withApiAuth } from '@/app/auth/withApiAuth';
 import { claimNewsletterBroadcast, NoNewsletterRecipients, sendNewsletterBroadcast } from '@/lib/newsletter-broadcast';
 import { markdownToHtml } from '@/app/utils/markdownToHtml';
@@ -48,7 +47,7 @@ export const POST = withApiAuth(async (request: NextRequest, user: { id: string 
           },
         },
       }
-    ) as unknown as SupabaseClient<Database>;
+    );
 
     // Get user profile to check role
     const { data: profile } = await supabase

@@ -3,6 +3,7 @@ import type { NextRequest } from 'next/server';
 import { createServerClient, type CookieOptions } from '@supabase/ssr';
 import type { Database } from '@/lib/types';
 import { withApiAuth } from '@/app/auth/withApiAuth';
+import { broadcastStatuses, type BroadcastStatus } from '@/shared/types/broadcast';
 import { markdownToHtml } from '@/app/utils/markdownToHtml';
 
 // Force dynamic rendering for this API route
@@ -11,6 +12,9 @@ export const runtime = 'nodejs';
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL as string;
 const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY as string;
+
+const isBroadcastStatus = (value: string): value is BroadcastStatus =>
+  broadcastStatuses.some((status) => status === value);
 
 // GET all broadcasts (with filtering options)
 export const GET = withApiAuth(async (request: NextRequest, user: { id: string }) => {
@@ -102,7 +106,10 @@ export const GET = withApiAuth(async (request: NextRequest, user: { id: string }
       .eq('user_id', user.id);  // Only show broadcasts created by this user
 
     // Apply status filter if provided
-    if (statuses && statuses.length > 0) {
+    if (!statuses.every(isBroadcastStatus)) {
+      return NextResponse.json({ error: 'Invalid broadcast status' }, { status: 400 });
+    }
+    if (statuses.length > 0) {
       query = query.in('status', statuses);
     }
 

@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
+import type { Database } from '@/lib/types';
 import { withAuth } from '@/app/auth/withApiKeyAuth';
 import { attachAuthors, createAdminClient, validateWidgetPayload } from '../service';
 
@@ -56,7 +57,7 @@ export const PATCH = withAuth(async (request: NextRequest, user: { id: string })
       return NextResponse.json({ error: validated.error }, { status: 400 });
     }
 
-    const updates: Record<string, unknown> = {};
+    const updates: Database['public']['Tables']['user_widgets']['Update'] = {};
     if (validated.title !== undefined) updates.title = validated.title;
     if (validated.description !== undefined) updates.description = validated.description;
     if (validated.html !== undefined) updates.html = validated.html;

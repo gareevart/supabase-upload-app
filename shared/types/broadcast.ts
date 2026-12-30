@@ -17,7 +17,8 @@ export type NewBroadcast = {
   status?: BroadcastStatus;
 };
 
-export type BroadcastStatus = 'draft' | 'scheduled' | 'sending' | 'sent' | 'failed';
+export const broadcastStatuses = ['draft', 'scheduled', 'sending', 'sent', 'failed'] as const satisfies readonly Broadcast['status'][];
+export type BroadcastStatus = typeof broadcastStatuses[number];
 
 export type BroadcastStats = {
   total: number;

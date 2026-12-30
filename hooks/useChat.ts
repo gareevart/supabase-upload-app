@@ -1,39 +1,13 @@
-
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/lib/client-supabase";
 import { OpenAiChatClientError, useChatCompletion } from "@/hooks/useChatCompletion";
 import { useToast } from "@/hooks/use-toast";
 import { useState } from "react";
 import { parseMessageSegments } from "@/features/widget-runtime/lib/parseWidgetBlock";
+import { parseChatHistory, type FileAttachment, type Message } from "@/lib/chat-message";
+import type { Database } from "@/lib/types";
 
-export interface FileAttachment {
-  name: string;
-  url: string;
-  type: string;
-  size: number;
-}
-
-export interface Message {
-  id?: string;
-  chat_id: string;
-  role: "user" | "assistant";
-  content: string;
-  attachments?: FileAttachment[];
-  metadata?: {
-    sources?: {
-      title: string;
-      slug?: string;
-      url?: string;
-      snippet?: string;
-      type?: "blog" | "web";
-    }[];
-    /** Token usage of the assistant reply; `totalTokens` is the context size after it */
-    usage?: {
-      totalTokens: number;
-    };
-  };
-  created_at?: string;
-}
+export type { FileAttachment, Message } from "@/lib/chat-message";
 
 export class WidgetGenerationRetry extends Error {
   constructor(message: string, readonly userMessage: Message) {
@@ -42,15 +16,7 @@ export class WidgetGenerationRetry extends Error {
   }
 }
 
-export interface ChatSession {
-  id: string;
-  title: string;
-  system_prompt?: string;
-  created_at: string;
-  updated_at: string;
-  user_id: string;
-  tokens_used?: number;
-}
+export type ChatSession = Database["public"]["Tables"]["chat_sessions"]["Row"];
 
 export const useChat = (chatId: string) => {
   const { toast } = useToast();
@@ -72,7 +38,7 @@ export const useChat = (chatId: string) => {
         .maybeSingle();
 
       if (error) throw error;
-      return data as ChatSession | null;
+      return data;
     },
     enabled: !!chatId,
   });
@@ -91,7 +57,7 @@ export const useChat = (chatId: string) => {
         .order("created_at", { ascending: true });
 
       if (error) throw error;
-      return data as Message[];
+      return parseChatHistory(data);
     },
     enabled: !!chatId,
   });

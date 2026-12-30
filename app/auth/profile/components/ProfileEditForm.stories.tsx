@@ -43,7 +43,8 @@ function InteractiveProfileEditForm({
 
 const meta = {
   title: 'Auth/Profile/ProfileEditForm',
-  component: ProfileEditForm,
+  component: InteractiveProfileEditForm,
+  args: { initialProfile: mockProfile },
   parameters: {
     layout: 'centered',
   },
@@ -59,32 +60,28 @@ const meta = {
       </AuthProvider>
     ),
   ],
-} satisfies Meta<typeof ProfileEditForm>;
+} satisfies Meta<typeof InteractiveProfileEditForm>;
 
 export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-export const Default: Story = {
-  render: () => <InteractiveProfileEditForm initialProfile={mockProfile} />,
-};
+export const Default: Story = {};
 
 export const Saving: Story = {
-  render: () => <InteractiveProfileEditForm initialProfile={mockProfile} isSaving />,
+  args: { isSaving: true },
 };
 
 export const MinimalFields: Story = {
-  render: () => (
-    <InteractiveProfileEditForm
-      initialProfile={{
-        name: null,
-        username: null,
-        avatar_url: null,
-        bio: null,
-        website: null,
-        theme: null,
-        role: null,
-      }}
-    />
-  ),
+  args: {
+    initialProfile: {
+      name: null,
+      username: null,
+      avatar_url: null,
+      bio: null,
+      website: null,
+      theme: null,
+      role: null,
+    },
+  },
 };

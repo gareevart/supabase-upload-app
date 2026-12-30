@@ -11,10 +11,6 @@ export const runtime = 'nodejs';
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL as string;
 const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY as string;
 
-type Attachment = {
-  url?: string;
-};
-
 const extractFilePath = (rawUrl: string): string | null => {
   if (!rawUrl) return null;
 
@@ -92,7 +88,10 @@ export const DELETE = withApiAuth(async (request: NextRequest, user: { id: strin
 
     const filePaths = (messages || [])
       .flatMap((message) => (Array.isArray(message.attachments) ? message.attachments : []))
-      .map((attachment: Attachment) => (attachment?.url ? extractFilePath(attachment.url) : null))
+      .map((attachment) => {
+        if (!attachment || typeof attachment !== 'object' || Array.isArray(attachment)) return null;
+        return typeof attachment.url === 'string' ? extractFilePath(attachment.url) : null;
+      })
       .filter((path): path is string => Boolean(path));
 
     // Delete DB records first so the session is always removed atomically before S3 cleanup
