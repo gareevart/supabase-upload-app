@@ -22,7 +22,7 @@ beforeEach(() => {
   blobs.clear();
   (get as jest.Mock).mockReset().mockImplementation(async path => {
     const data = blobs.get(path);
-    return data && {statusCode: 200, blob: {size: data.length}, stream: new Response(data).body};
+    return data && {statusCode: 200, blob: {size: data.length}, stream: new Response(new Uint8Array(data)).body};
   });
 });
 

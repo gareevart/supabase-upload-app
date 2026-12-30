@@ -254,7 +254,7 @@ it.each(['alice', 'no-key'])('sends private image bytes and complete text, inclu
   const text = Buffer.from('prefix '.repeat(500) + 'END-554');
   (get as jest.Mock).mockImplementation(async (path: string) => {
     const data = path.endsWith('.png') ? image : text;
-    return {statusCode: 200, blob: {size: data.length}, stream: new Response(data).body};
+    return {statusCode: 200, blob: {size: data.length}, stream: new Response(new Uint8Array(data)).body};
   });
   const attachments = ['text.txt', 'photo.png'].map(name => ({
     name, url: chatFileUrl('chat-attachments/' + owner + '/' + name), type: '', size: 1,
