@@ -1,18 +1,12 @@
 import React from 'react';
+import { Provider } from '@gravity-ui/uikit';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import Subscribe from '../Subscribe';
 
 const mockAdd = jest.fn();
 jest.mock('@/app/contexts/I18nContext', () => ({ useI18n: () => ({ language: 'ru' }) }));
 jest.mock('@gravity-ui/uikit', () => ({
-    Text: ({ children }: any) => <span>{children}</span>,
-    TextInput: ({ placeholder, value, onChange, error, onKeyDown, endContent, disabled, autoComplete, controlProps }: any) =>
-        <div data-testid="input-with-action">
-            <input placeholder={placeholder} value={value} onChange={onChange} onKeyDown={onKeyDown}
-                disabled={disabled} autoComplete={autoComplete} {...controlProps} />
-            {endContent}{error}
-        </div>,
-    Button: ({ onClick, loading, children }: any) => <button onClick={onClick} disabled={loading}>{children}</button>,
+    ...jest.requireActual('@gravity-ui/uikit'),
     useToaster: () => ({ add: mockAdd }),
 }));
 
@@ -24,12 +18,12 @@ afterEach(() => {
 
 test.each(['', 'not-an-email'])('keeps the original inline action and validation text for %j', (email) => {
     global.fetch = jest.fn();
-    render(<Subscribe />);
+    render(<Provider theme="light"><Subscribe /></Provider>);
     const input = screen.getByPlaceholderText('mail@gareev.de');
     expect(screen.getByRole('textbox', { name: 'Email' })).toBe(input);
     expect(input).toHaveAttribute('autocomplete', 'email');
     const button = screen.getByRole('button', { name: 'Subscribe' });
-    expect(screen.getByTestId('input-with-action')).toContainElement(button);
+    expect(input.closest('.g-text-input')).toContainElement(button);
     expect(screen.getByText('Exclusive, newsletter-only content once a month. No spam, no nonsense')).toBeVisible();
     fireEvent.change(input, { target: { value: email } });
     fireEvent.click(button);
@@ -40,7 +34,7 @@ test.each(['', 'not-an-email'])('keeps the original inline action and validation
 test('keeps the original success toast and submits to the consent endpoint only once', async () => {
     let complete!: (value: {status: number}) => void;
     global.fetch = jest.fn(() => new Promise(resolve => { complete = resolve; })) as unknown as typeof fetch;
-    render(<Subscribe />);
+    render(<Provider theme="light"><Subscribe /></Provider>);
     const input = screen.getByPlaceholderText('mail@gareev.de');
     fireEvent.change(input, { target: { value: ' reader@example.net ' } });
     fireEvent.keyDown(input, { key: 'Enter' });
@@ -58,7 +52,7 @@ test.each([[400, 'Bro, this is not an email address'], [503, 'Sorry bro, please 
     'keeps the original error for server status %s',
     async (status, message) => {
         global.fetch = jest.fn().mockResolvedValue({ status });
-        render(<Subscribe />);
+        render(<Provider theme="light"><Subscribe /></Provider>);
         fireEvent.change(screen.getByPlaceholderText('mail@gareev.de'), { target: { value: 'reader@example.net' } });
         fireEvent.click(screen.getByRole('button', { name: 'Subscribe' }));
         expect(await screen.findByText(message)).toBeVisible();
