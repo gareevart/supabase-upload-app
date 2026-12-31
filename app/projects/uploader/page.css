@@ -95,8 +95,28 @@
   height: auto;
   max-height: 60vh;
 }
+/* Safari's toolbars change the visible height without changing 100vh. */
+.gallery-viewer .g-modal__content-aligner {
+  display: flex;
+  min-height: 100dvh;
+}
+.gallery-viewer.gc-gallery_mode_default .gc-gallery__content {
+  --viewer-inset: max(var(--g-spacing-7), env(safe-area-inset-bottom, 0px));
+  height: calc(100dvh - 2 * var(--viewer-inset));
+  min-width: min(900px, calc(100vw - 2 * var(--viewer-inset)));
+}
+.gallery-viewer.gc-gallery_mode_full-screen .gc-gallery__content {
+  height: 100dvh;
+}
+@media (hover: none) {
+  .gallery-viewer .gc-desktop-gallery-header_full-screen {
+    position: static;
+    opacity: 1;
+  }
+}
 .gallery-viewer .gc-gallery-header-mobile__footer {
   box-sizing: border-box;
+  padding-bottom: max(var(--g-spacing-2), env(safe-area-inset-bottom, 0px));
 }
 .gallery-tile__open:focus-visible {
   outline: 2px solid var(--g-color-line-focus);
