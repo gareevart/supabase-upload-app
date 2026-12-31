@@ -1,684 +1,555 @@
 'use client';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+
 import Image from 'next/image';
-import '../components.css';
-import { listFiles, deleteFile, FileObject } from '@/lib/yandexStorage';
-import { getGalleryShareUrl, isPublicGalleryAssetPath } from '@/lib/blobUrl';
-import { supabase } from '@/lib/supabase';
-import { TrashBin, Copy } from '@gravity-ui/icons';
 import {
+  useContext,
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+} from 'react';
+import {useSearchParams} from 'next/navigation';
+import {
+  ArrowDownToLine,
+  ArrowRotateRight,
+  ArrowUpFromLine,
+  Ellipsis,
+  Link,
+  Magnifier,
+  Picture,
+  TrashBin,
+} from '@gravity-ui/icons';
+import {
+  ActionTooltip,
   Button,
+  Dialog,
   Icon,
-  Card,
-  Text,
-  Skeleton,
-  useToaster,
-  usePortalContainer,
+  MobileContext,
   Pagination,
-  Select,
   PlaceholderContainer,
+  Select,
+  Text,
+  TextInput,
+  usePortalContainer,
+  useToaster,
 } from '@gravity-ui/uikit';
+import {Gallery, GalleryItem, getGalleryItemImage} from '@gravity-ui/components';
+import {useI18n} from '@/app/contexts/I18nContext';
+import ActionMenuButton from '@/app/playground/ActionMenuButton';
+import {GalleryGridSkeleton} from '@/app/projects/uploader/GalleryPageSkeleton';
+import {useIsMobile} from '@/hooks/use-mobile';
+import {deleteFile, listFiles} from '@/lib/yandexStorage';
+import {getGalleryShareUrl, isPublicGalleryAssetPath} from '@/lib/blobUrl';
+import {supabase} from '@/lib/supabase';
+import FileUpload from './FileUpload';
 import {
-  Gallery,
-  GalleryItem,
-  getGalleryItemImage,
-  getGalleryItemCopyLinkAction,
-} from '@gravity-ui/components';
-import { useI18n } from '@/app/contexts/I18nContext';
-import { useIsMobile } from '@/hooks/use-mobile';
+  fileSize,
+  filterPhotos,
+  galleryLocation,
+  galleryPhotos,
+  orders,
+  pageSizes,
+  photoUrl,
+  type Metadata,
+  type Photo,
+} from './gallery';
 
-interface Tag {
-  id: string;
-  name: string;
-  color: string;
+function download(photo: Photo) {
+  const link = document.createElement('a');
+  link.href = photo.url;
+  link.download = photo.name;
+  link.click();
 }
 
-interface ImageWithTags extends FileObject {
-  id?: string;
-  tags?: Tag[];
+function Thumbnail({photo}: {photo: Photo}) {
+  const {t} = useI18n();
+  const [failed, setFailed] = useState<Photo | null>(null);
+  return (
+    <span className="gallery-tile__preview">
+      {failed === photo ? (
+        <Text color="secondary">{t('gallery.missing')}</Text>
+      ) : (
+        <Image
+          unoptimized
+          width={320}
+          height={240}
+          src={photo.url}
+          alt=""
+          loading="lazy"
+          onError={() => setFailed(photo)}
+        />
+      )}
+    </span>
+  );
 }
 
-interface FileViewState {
-  images: ImageWithTags[];
-  loading: boolean;
-  error: string | null;
-  imageUrls: Record<string, string>;
-  userRole: string | null;
-}
-
-interface FileViewProps {
-  sharedImagePath?: string | null;
-}
-
-function getImageStoragePath(image: ImageWithTags, userId: string | null): string | null {
-  if (image.pathname) return image.pathname;
-  if (!userId) return null;
-
-  return `profiles/${userId}/${image.name}`;
-}
-
-const BLOB_STORE_NAME = 'gareev-blob';
-const PAGINATION_THRESHOLD = 30;
-const PAGE_SIZE_OPTIONS = [30, 50, 100] as const;
-
-type PageSize = (typeof PAGE_SIZE_OPTIONS)[number];
-
-function getGridColumnCount(windowWidth: number): number {
-  if (windowWidth >= 1024) {
-    return 6;
+function navigateGrid(event: KeyboardEvent<HTMLButtonElement>, index: number) {
+  const grid = event.currentTarget.closest('ul');
+  if (!grid) return;
+  const buttons = grid.querySelectorAll<HTMLButtonElement>('.gallery-tile__open');
+  const columns = getComputedStyle(grid).gridTemplateColumns.split(' ').length;
+  const target: Record<string, number> = {
+    ArrowLeft: index - 1,
+    ArrowRight: index + 1,
+    ArrowUp: index - columns,
+    ArrowDown: index + columns,
+    Home: 0,
+    End: buttons.length - 1,
+  };
+  if (event.key in target) {
+    event.preventDefault();
+    buttons[Math.min(buttons.length - 1, Math.max(0, target[event.key]))]?.focus();
   }
-
-  if (windowWidth >= 768) {
-    return 4;
-  }
-
-  if (windowWidth >= 640) {
-    return 3;
-  }
-
-  return 2;
 }
 
-export default function FileView({ sharedImagePath }: FileViewProps) {
-  const [state, setState] = useState<FileViewState>({
-    images: [],
-    loading: true,
-    error: null,
-    imageUrls: {},
-    userRole: null,
-  });
-  const [galleryOpen, setGalleryOpen] = useState(false);
-  const [galleryIndex, setGalleryIndex] = useState(0);
-  const [currentPage, setCurrentPage] = useState(1);
-  const [pageSize, setPageSize] = useState<PageSize>(30);
-  const [focusedGridIndex, setFocusedGridIndex] = useState(0);
-  const gridCellRefs = useRef<Array<HTMLButtonElement | null>>([]);
-
+export default function FileView({owner, sharedPath}: {owner?: string; sharedPath: string | null}) {
+  const {t, language} = useI18n();
   const toaster = useToaster();
+  const mobile = useIsMobile();
+  const mobileContext = useContext(MobileContext);
   const container = usePortalContainer();
-  const { t } = useI18n();
-  const isMobile = useIsMobile();
+  const shared = sharedPath !== null;
+  const [photos, setPhotos] = useState<Photo[]>(() =>
+    shared && isPublicGalleryAssetPath(sharedPath)
+      ? [{path: sharedPath, url: photoUrl(sharedPath), name: sharedPath.split('/').at(-1)!, tags: []}]
+      : [],
+  );
+  const [loading, setLoading] = useState(!shared);
+  const [error, setError] = useState(shared && !photos.length ? 'gallery.fileView.error.urlNotFound' : '');
+  const [upload, setUpload] = useState(false);
+  const [removing, setRemoving] = useState<Photo | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState(false);
+  const [query, setQuery] = useState('');
+  const [tag, setTag] = useState('');
+  const [active, setActive] = useState<number | null>(shared && photos.length ? 0 : null);
+  const dialogId = useId();
+  const request = useRef(0);
+  const grid = useRef<HTMLUListElement>(null);
+  const uploadButton = useRef<HTMLButtonElement>(null);
+  const params = useSearchParams();
+  const {size, page: requestedPage, order} = galleryLocation(new URLSearchParams(params.toString()));
+  const tags = useMemo(
+    () =>
+      Array.from(
+        new Map(photos.flatMap((photo) => photo.tags.map((item) => [item.id, item.name] as const))).entries(),
+      ).sort((a, b) => a[1].localeCompare(b[1])),
+    [photos],
+  );
+  const filtered = useMemo(() => filterPhotos(photos, query, tag, order), [photos, query, tag, order]);
+  const page = Math.min(requestedPage, Math.max(1, Math.ceil(filtered.length / size)));
+  const offset = (page - 1) * size;
+  const current = filtered.slice(offset, offset + size);
+  const date = useMemo(
+    () => new Intl.DateTimeFormat(language, {day: 'numeric', month: 'short', year: 'numeric'}),
+    [language],
+  );
 
-  const totalImages = state.images.length;
-  const showPagination = totalImages > PAGINATION_THRESHOLD;
-  const totalPages = Math.max(1, Math.ceil(totalImages / pageSize));
-
-  const paginatedImages = useMemo(() => {
-    if (!showPagination) {
-      return state.images;
+  function setView(changes: {page?: number; size?: number; sort?: string}, replace = false) {
+    const url = new URL(location.href);
+    const defaults = {page: 1, size: pageSizes[0], sort: orders[0]};
+    for (const [key, value] of Object.entries(changes)) {
+      if (value === defaults[key as keyof typeof defaults]) url.searchParams.delete(key);
+      else url.searchParams.set(key, String(value));
     }
-
-    const start = (currentPage - 1) * pageSize;
-    return state.images.slice(start, start + pageSize);
-  }, [state.images, currentPage, pageSize, showPagination]);
-
-  const pageOffset = showPagination ? (currentPage - 1) * pageSize : 0;
-
-  useEffect(() => {
-    if (currentPage > totalPages) {
-      setCurrentPage(totalPages);
+    if (url.href !== location.href) {
+      if (replace) window.history.replaceState(null, '', url);
+      else window.history.pushState(null, '', url);
     }
-  }, [currentPage, totalPages]);
+  }
 
-  useEffect(() => {
-    setFocusedGridIndex(0);
-    gridCellRefs.current = [];
-  }, [currentPage, pageSize, paginatedImages.length]);
+  function resetFilters() {
+    setQuery('');
+    setTag('');
+    setView({page: 1}, true);
+  }
 
-  // Получаем userId безопасно
-  const [userId, setUserId] = useState<string | null>(null);
-  
-  useEffect(() => {
-    if (typeof window !== 'undefined') {
-      const id = localStorage.getItem('user_id');
-      setUserId(id);
-    }
-  }, []);
-
-  // Функция для безопасного обновления состояния
-  const updateState = useCallback((updates: Partial<FileViewState>) => {
-    setState(prev => ({ ...prev, ...updates }));
-  }, []);
-
-  // Функция для показа уведомлений
-  const showToast = useCallback((type: 'success' | 'error', title: string, content: string) => {
-    toaster.add({
-      name: `${type}-${Date.now()}`,
-      title,
-      content,
-      theme: type === 'success' ? 'success' : 'danger',
-      autoHiding: 3000
-    });
-  }, [toaster]);
-
-  const fetchImages = useCallback(async () => {
-    if (sharedImagePath) {
-      if (!isPublicGalleryAssetPath(sharedImagePath)) {
-        updateState({
-          images: [],
-          imageUrls: {},
-          userRole: null,
-          loading: false,
-          error: t('gallery.fileView.error.urlNotFound')
-        });
-        return;
-      }
-
-      const fileName = sharedImagePath.split('/').at(-1) || sharedImagePath;
-      const imageUrl = new URL(
-        `/api/storage/file?path=${encodeURIComponent(sharedImagePath)}`,
-        window.location.origin,
-      ).toString();
-
-      updateState({
-        images: [{ name: fileName, pathname: sharedImagePath }],
-        imageUrls: { [fileName]: imageUrl },
-        userRole: null,
-        loading: false,
-        error: null
-      });
-      return;
-    }
-
-    if (!userId) {
-      updateState({
-        images: [],
-        imageUrls: {},
-        userRole: null,
-        loading: false,
-        error: null
-      });
-      return;
-    }
-
+  const refresh = useCallback(async () => {
+    if (!owner) return;
+    const id = ++request.current;
+    setLoading(true);
+    setError('');
     try {
-      updateState({ loading: true, error: null });
-
-      // Параллельно получаем роль пользователя, список файлов и информацию об изображениях из БД
-      const [profileResult, filesResult, dbImagesResult] = await Promise.allSettled([
-        supabase
-          .from('profiles')
-          .select('role')
-          .eq('id', userId)
-          .single(),
-        listFiles(`profiles/${userId}/`, BLOB_STORE_NAME, userId),
+      const [files, metadata] = await Promise.all([
+        listFiles('profiles/' + owner + '/', 'gareev-blob', owner),
         supabase
           .from('images')
-          .select(`
-            id,
-            file_name,
-            image_tags (
-              tag_id,
-              tags (
-                id,
-                name,
-                color
-              )
-            )
-          `)
-          .eq('user_id', userId)
+          .select('id, file_name, file_path, mime_type, image_tags(tags(id, name, color))')
+          .eq('user_id', owner)
+          .overrideTypes<Metadata[], {merge: false}>(),
       ]);
-
-      // Обрабатываем результат получения профиля
-      const userRole = profileResult.status === 'fulfilled' 
-        ? profileResult.value.data?.role || null 
-        : null;
-
-      // Обрабатываем результат получения файлов
-      if (filesResult.status === 'rejected') {
-        throw new Error(filesResult.reason?.message || t('gallery.fileView.error.loadFiles'));
-      }
-
-      const { data: files, error: filesError } = filesResult.value;
-      if (filesError) throw new Error(typeof filesError === 'string' ? filesError : t('gallery.fileView.error.loadFiles'));
-
-      // Обрабатываем результат получения данных из БД
-      const dbImages = dbImagesResult.status === 'fulfilled' 
-        ? dbImagesResult.value.data || [] 
-        : [];
-
-      // Создаем карту тегов для каждого изображения
-      const imageTagsMap: Record<string, { id: string; tags: Tag[] }> = {};
-      dbImages.forEach((dbImage: any) => {
-        const tags = dbImage.image_tags?.map((it: any) => it.tags).filter(Boolean) || [];
-        imageTagsMap[dbImage.file_name] = {
-          id: dbImage.id,
-          tags
-        };
-      });
-
-      // Объединяем данные из файлового хранилища с данными из БД
-      const imagesWithTags: ImageWithTags[] = (files || []).map((file: FileObject) => ({
-        ...file,
-        id: imageTagsMap[file.name]?.id,
-        tags: imageTagsMap[file.name]?.tags || []
-      }));
-
-      const imageUrlEntries = imagesWithTags.map((image) => {
-        const url = image.url || `/api/storage/file?path=${encodeURIComponent(image.pathname || `profiles/${userId}/${image.name}`)}`;
-
-        return [image.name, new URL(url, window.location.origin).toString()] as const;
-      });
-      const imageUrls = Object.fromEntries(imageUrlEntries);
-
-      updateState({
-        images: imagesWithTags,
-        imageUrls,
-        userRole,
-        loading: false,
-        error: null
-      });
-
-    } catch (err: any) {
-      console.error('Error fetching images:', err);
-      updateState({
-        loading: false,
-        error: err.message || t('gallery.fileView.error.loadList')
-      });
+      if (id !== request.current) return;
+      if (files.error || !files.data) throw new Error('List unavailable');
+      const next = galleryPhotos(files.data, metadata.data ?? [], owner);
+      setPhotos(next);
+      setTag((value) => (next.some((photo) => photo.tags.some((item) => item.id === value)) ? value : ''));
+      if (metadata.error) setError('gallery.metadataError');
+    } catch {
+      if (id === request.current) setError('gallery.fileView.error.loadList');
+    } finally {
+      if (id === request.current) setLoading(false);
     }
-  }, [sharedImagePath, userId, updateState, t]);
+  }, [owner]);
 
-  const handleDelete = useCallback(async (fileName: string) => {
-    if (!userId) {
-      updateState({ error: t('gallery.fileView.error.authRequiredDelete') });
-      return;
-    }
-    
-    if (fileName.startsWith('public/')) {
-      updateState({ error: t('gallery.fileView.error.publicDelete') });
-      return;
-    }
+  const invalidate = useCallback(() => {
+    request.current++;
+  }, []);
+  useEffect(() => {
+    void refresh();
+    return invalidate;
+  }, [invalidate, refresh]);
 
+  async function copy(photo: Photo) {
     try {
-      // Сначала удаляем запись из базы данных (это автоматически удалит связанные теги благодаря CASCADE)
-      const { error: dbError } = await supabase
+      await navigator.clipboard.writeText(getGalleryShareUrl(photo.path, window.location.origin));
+      toaster.add({name: 'gallery-copy', theme: 'success', title: t('gallery.toast.linkCopied')});
+    } catch {
+      toaster.add({name: 'gallery-copy', theme: 'danger', title: t('gallery.fileView.error.copyFailed')});
+    }
+  }
+
+  function focusPhoto(index: number) {
+    requestAnimationFrame(() => {
+      const buttons = grid.current?.querySelectorAll<HTMLButtonElement>('.gallery-tile__open');
+      (buttons?.[Math.min(index, buttons.length - 1)] ?? uploadButton.current)?.focus();
+    });
+  }
+
+  async function remove() {
+    if (!owner || !removing || deleting) return;
+    setDeleting(true);
+    setDeleteError(false);
+    const index = current.indexOf(removing);
+    try {
+      const result = await deleteFile(removing.path, owner);
+      if (result.error) throw result.error;
+      invalidate();
+      setLoading(false);
+      setPhotos((prev) => prev.filter((photo) => photo.path !== removing.path));
+      setRemoving(null);
+      if (tag && !photos.some((photo) => photo !== removing && photo.tags.some((item) => item.id === tag)))
+        setTag('');
+      if (current.length === 1 && page > 1) setView({page: page - 1}, true);
+      focusPhoto(index);
+      const {error: dbError} = await supabase
         .from('images')
         .delete()
-        .eq('user_id', userId)
-        .eq('file_name', fileName);
-
-      if (dbError) {
-        console.error('Ошибка удаления из БД:', dbError);
-        // Не прерываем процесс, если не удалось удалить из БД
-      }
-
-      // Затем удаляем файл из хранилища
-      const { error } = await deleteFile(`profiles/${userId}/${fileName}`, userId);
-      if (error) throw new Error(typeof error === 'string' ? error : t('gallery.fileView.error.deleteFile'));
-      
-      showToast('success', t('gallery.toast.success'), t('gallery.toast.imageDeleted'));
-      await fetchImages(); // Обновляем список после удаления
-    } catch (err: any) {
-      console.error('Error deleting file:', err);
-      const errorMessage = err.message || t('gallery.fileView.error.deleteImage');
-      updateState({ error: errorMessage });
-      showToast('error', t('gallery.toast.error'), errorMessage);
+        .eq('user_id', owner)
+        .eq('file_path', removing.path);
+      toaster.add({
+        name: 'gallery-delete',
+        theme: dbError ? 'warning' : 'success',
+        title: t(dbError ? 'gallery.delete.metadataError' : 'gallery.toast.imageDeleted'),
+      });
+    } catch {
+      setDeleteError(true);
+    } finally {
+      setDeleting(false);
     }
-  }, [userId, updateState, showToast, fetchImages, t]);
+  }
 
-  const handleCopyUrl = useCallback(async (fileName: string) => {
-    const image = state.images.find((item) => item.name === fileName);
-    const imagePath = image ? getImageStoragePath(image, userId) : null;
-    const url = imagePath
-      ? getGalleryShareUrl(imagePath, window.location.origin)
-      : null;
-
-    if (!url) {
-      showToast('error', t('gallery.toast.error'), t('gallery.fileView.error.urlNotFound'));
-      return;
-    }
-
-    try {
-      await navigator.clipboard.writeText(url);
-      showToast('success', t('gallery.toast.success'), t('gallery.toast.linkCopied'));
-    } catch (err) {
-      console.error('Error copying to clipboard:', err);
-      showToast('error', t('gallery.toast.error'), t('gallery.fileView.error.copyFailed'));
-    }
-  }, [state.images, userId, showToast, t]);
-
-  const handleOpenGallery = useCallback((index: number) => {
-    setGalleryIndex(index);
-    setGalleryOpen(true);
-  }, []);
-
-  const handleGalleryOpenChange = useCallback((open: boolean) => {
-    setGalleryOpen(open);
-  }, []);
-
-  const handleFileUploaded = useCallback(() => {
-    if (userId) {
-      fetchImages();
-    }
-  }, [userId, fetchImages]);
-
-  // Обработчик изменения localStorage
-  const handleStorageChange = useCallback(() => {
-    if (typeof window !== 'undefined') {
-      const currentUserId = localStorage.getItem('user_id');
-      if (!currentUserId) {
-        setUserId(null);
-        updateState({
-          userRole: null,
-          images: [],
-          imageUrls: {},
-          loading: false,
-          error: null
-        });
-      } else if (currentUserId !== userId) {
-        setUserId(currentUserId);
-        // Перезагружаем данные при смене пользователя
-        fetchImages();
-      }
-    }
-  }, [userId, updateState, fetchImages]);
-
-  // Эффект для загрузки данных при монтировании
-  useEffect(() => {
-    fetchImages();
-  }, [fetchImages]);
-
-  useEffect(() => {
-    if (sharedImagePath && state.images.length > 0) {
-      setGalleryIndex(0);
-      setGalleryOpen(true);
-    }
-  }, [sharedImagePath, state.images]);
-
-  // Эффект для слушателей событий
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-
-    window.addEventListener('fileUploaded', handleFileUploaded);
-    window.addEventListener('storage', handleStorageChange);
-
-    return () => {
-      window.removeEventListener('fileUploaded', handleFileUploaded);
-      window.removeEventListener('storage', handleStorageChange);
-    };
-  }, [handleFileUploaded, handleStorageChange]);
-
-  // Сброс ошибки через некоторое время
-  useEffect(() => {
-    if (state.error) {
-      const timer = setTimeout(() => {
-        updateState({ error: null });
-      }, 5000);
-      return () => clearTimeout(timer);
-    }
-  }, [state.error, updateState]);
-
-  const renderSkeletons = () => (
-    <div className="file-view-grid">
-      {Array.from({ length: 8 }, (_, index) => (
-        <div key={`skeleton-${index}`} className="file-view-item">
-          <div className="file-view-image-container">
-            <Skeleton className="file-view-skeleton" />
-          </div>
-        </div>
-      ))}
-    </div>
-  );
-
-  const handlePageSizeChange = useCallback((value: string[]) => {
-    const nextPageSize = Number(value[0]);
-
-    if (!PAGE_SIZE_OPTIONS.includes(nextPageSize as PageSize)) {
-      return;
-    }
-
-    setPageSize(nextPageSize as PageSize);
-    setCurrentPage(1);
-  }, []);
-
-  const focusGridCell = useCallback((index: number) => {
-    setFocusedGridIndex(index);
-    gridCellRefs.current[index]?.focus();
-  }, []);
-
-  const handleGridKeyDown = useCallback((event: React.KeyboardEvent<HTMLDivElement>) => {
-    const itemCount = paginatedImages.length;
-
-    if (itemCount === 0) {
-      return;
-    }
-
-    const columns = typeof window !== 'undefined'
-      ? getGridColumnCount(window.innerWidth)
-      : 2;
-
-    let nextIndex = focusedGridIndex;
-
-    switch (event.key) {
-      case 'ArrowRight':
-        nextIndex = Math.min(focusedGridIndex + 1, itemCount - 1);
-        break;
-      case 'ArrowLeft':
-        nextIndex = Math.max(focusedGridIndex - 1, 0);
-        break;
-      case 'ArrowDown':
-        nextIndex = Math.min(focusedGridIndex + columns, itemCount - 1);
-        break;
-      case 'ArrowUp':
-        nextIndex = Math.max(focusedGridIndex - columns, 0);
-        break;
-      case 'Home':
-        nextIndex = 0;
-        break;
-      case 'End':
-        nextIndex = itemCount - 1;
-        break;
-      default:
-        return;
-    }
-
-    if (nextIndex === focusedGridIndex) {
-      return;
-    }
-
-    event.preventDefault();
-    focusGridCell(nextIndex);
-  }, [focusedGridIndex, paginatedImages.length, focusGridCell]);
-
-  const renderImageGrid = () => (
-    <div
-      className="file-view-grid"
-      role="grid"
-      aria-label={t('gallery.fileView.gridLabel')}
-      onKeyDown={handleGridKeyDown}
-    >
-      {paginatedImages.map((image, index) => (
-        <div key={image.name} className="file-view-item" role="row">
-          <button
-            type="button"
-            className="file-view-item__open"
-            role="gridcell"
-            tabIndex={0}
-            ref={(element) => {
-              gridCellRefs.current[index] = element;
-            }}
-            onFocus={() => setFocusedGridIndex(index)}
-            onClick={() => handleOpenGallery(pageOffset + index)}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter' || event.key === ' ') {
-                event.preventDefault();
-                handleOpenGallery(pageOffset + index);
-              }
-            }}
-            aria-label={t('gallery.fileView.openImage').replace('{name}', image.name)}
-          >
-            <div className="file-view-image-container">
-              <Image
-                src={state.imageUrls[image.name] || 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxMDAiIGhlaWdodD0iMTAwIiB2aWV3Qm94PSIwIDAgMTAwIDEwMCI+PHJlY3Qgd2lkdGg9IjEwMCIgaGVpZ2h0PSIxMDAiIGZpbGw9IiNlZWVlZWUiLz48dGV4dCB4PSI1MCIgeT0iNTAiIGZvbnQtZmFtaWx5PSJBcmlhbCIgZm9udC1zaXplPSIxMCIgdGV4dC1hbmNob3I9Im1pZGRsZSIgZmlsbD0iIzk5OSI+SW1hZ2Ugbm90IGZvdW5kPC90ZXh0Pjwvc3ZnPg=='}
-                alt=""
-                fill
-                unoptimized
-                sizes="100px"
-                className="file-view-image"
-                style={{ objectFit: 'cover' }}
-                priority={false}
-                loading="lazy"
-                quality={75}
-                placeholder="blur"
-                blurDataURL="data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEBQYFBAYGBQYHBwYIChAKCgkJChQODwwQFxQYGBcUFhYaHSUfGhsjHBYWICwgIyYnKSopGR8tMC0oMCUoKSj/2wBDAQcHBwoIChMKChMoGhYaKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCj/wAARCAABAAEDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAv/xAAhEAACAQMDBQAAAAAAAAAAAAABAgMABAUGIWGRkqGx0f/EABUBAQEAAAAAAAAAAAAAAAAAAAMF/8QAGhEAAgIDAAAAAAAAAAAAAAAAAAECEgMRkf/aAAwDAQACEQMRAD8AltJagyeH0AthI5xdrLcNM91BF5pX2HaH9bcfaSXWGaRmknyJckliyjqTzSlT54b6bk+h0R//2Q=="
-                onError={(e) => {
-                  const img = e.currentTarget as HTMLImageElement;
-                  img.src = 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxMDAiIGhlaWdodD0iMTAwIiB2aWV3Qm94PSIwIDAgMTAwIDEwMCI+PHJlY3Qgd2lkdGg9IjEwMCIgaGVpZ2h0PSIxMDAiIGZpbGw9IiNlZWVlZWUiLz48dGV4dCB4PSI1MCIgeT0iNTAiIGZvbnQtZmFtaWx5PSJBcmlhbCIgZm9udC1zaXplPSIxMCIgdGV4dC1hbmNob3I9Im1pZGRsZSIgZmlsbD0iIzk5OSI+SW1hZ2Ugbm90IGZvdW5kPC90ZXh0Pjwvc3ZnPg==';
-                }}
-              />
-            </div>
-          </button>
-
-          <div className="file-view-overlay">
-            <div className="file-view-buttons">
-              <Button
-                size="m"
-                view="contrast-light"
-                title={t('gallery.fileView.copyUrlTitle')}
-                tabIndex={-1}
-                onClick={(event) => {
-                  event.stopPropagation();
-                  handleCopyUrl(image.name);
-                }}
-                style={{ marginRight: '8px' }}
-              >
-                <Icon data={Copy} size={18} />
-              </Button>
-              {!sharedImagePath && !image.name.startsWith('public/') && (
-                <Button
-                  size="m"
-                  view="contrast-light"
-                  title={t('gallery.fileView.deleteTitle')}
-                  tabIndex={-1}
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    handleDelete(image.name);
-                  }}
-                >
-                  <Icon data={TrashBin} size={18} />
-                </Button>
-              )}
-            </div>
-          </div>
-          
-          {/* Отображение тегов */}
-          {image.tags && image.tags.length > 0 && (
-            <div className="file-view-tags">
-              {image.tags.map(tag => (
-                <span
-                  key={tag.id}
-                  className="file-view-tag"
-                  style={{ backgroundColor: tag.color }}
-                >
-                  {tag.name}
-                </span>
-              ))}
-            </div>
-          )}
-        </div>
-      ))}
-    </div>
-  );
-
+  const uploadLabel = t('gallery.upload.button');
+  const refreshLabel = t('gallery.fileView.refresh');
+  const heading = t('gallery.title');
+  const copyLabel = t('gallery.fileView.copyUrlTitle');
+  const downloadLabel = t('gallery.download');
   return (
-    <Card type="container" className='responsive-card'>
-      <div className="file-view-header">
-        <Text variant="header-1">{t('gallery.fileView.title')}</Text>
-        <Button 
-          size="l" 
-          view="normal" 
-          onClick={fetchImages} 
-          loading={state.loading}
-          disabled={state.loading}
-        >
-          {state.loading ? t('gallery.fileView.loading') : t('gallery.fileView.refresh')}
-        </Button>
-      </div>
-      
-      {state.error && (
-        <div className="file-view-error" role="alert">
-          {state.error}
+    <>
+      <header className="hub-page__header gallery-header">
+        <Text as="h1" variant="display-1" className="hub-page__title">
+          {heading}
+        </Text>
+        {owner && (
+          <div className="gallery-actions">
+            <ActionTooltip title={refreshLabel}>
+              <Button size="l" view="flat" aria-label={refreshLabel} onClick={refresh} loading={loading}>
+                <Icon data={ArrowRotateRight} />
+              </Button>
+            </ActionTooltip>
+            <Button ref={uploadButton} size="l" view="action" onClick={() => setUpload(true)}>
+              <Icon data={ArrowUpFromLine} />
+              {uploadLabel}
+            </Button>
+          </div>
+        )}
+      </header>
+
+      {owner && photos.length > 0 && (
+        <div className="gallery-toolbar">
+          <TextInput
+            size="l"
+            hasClear
+            type="search"
+            value={query}
+            placeholder={t('gallery.search')}
+            controlProps={{'aria-label': t('gallery.search')}}
+            startContent={<Icon className="gallery-search-icon" data={Magnifier} />}
+            onUpdate={(next) => {
+              setQuery(next);
+              setView({page: 1}, true);
+            }}
+          />
+          {tags.length > 0 && (
+            <Select
+              size="l"
+              width="max"
+              hasClear
+              value={tag ? [tag] : []}
+              placeholder={t('gallery.tags.all')}
+              aria-label={t('gallery.tags.title')}
+              options={tags.map(([value, content]) => ({value, content}))}
+              onUpdate={(values) => {
+                setTag(values[0] ?? '');
+                setView({page: 1}, true);
+              }}
+            />
+          )}
+          <Select
+            size="l"
+            width="max"
+            aria-label={t('gallery.sort')}
+            value={[order]}
+            options={orders.map((value) => ({value, content: t('gallery.sort.' + value)}))}
+            onUpdate={([sort]) => setView({sort, page: 1})}
+          />
         </div>
       )}
-      
-      {state.loading ? (
-        renderSkeletons()
-      ) : state.images.length === 0 ? (
+
+      {error && (
+        <div role="alert" className="gallery-notice">
+          <Text color="danger">{t(error)}</Text>
+          {owner && (
+            <Button view="outlined" size="l" onClick={refresh}>
+              {t('gallery.retry')}
+            </Button>
+          )}
+        </div>
+      )}
+      {loading && !photos.length ? (
+        <GalleryGridSkeleton />
+      ) : !photos.length && !error ? (
         <PlaceholderContainer
-          className="file-view-empty"
-          size="l"
+          size="m"
           direction="column"
-          title={userId ? t('gallery.fileView.empty') : t('gallery.fileView.emptyUnauthorized')}
-          image={{ src: '/file.svg', alt: '' }}
+          align="center"
+          image={<Icon data={Picture} size={40} />}
+          title={t('gallery.fileView.empty')}
+          description={t('gallery.emptyHint')}
+        />
+      ) : !filtered.length && photos.length ? (
+        <PlaceholderContainer
+          size="m"
+          direction="column"
+          align="center"
+          image={<Icon data={Magnifier} size={32} />}
+          title={t('gallery.noMatches')}
+          actions={[{text: t('gallery.reset'), onClick: resetFilters}]}
         />
       ) : (
-        <>
-          {renderImageGrid()}
-          {showPagination && (
-            <div className="file-view-pagination">
-              <div className="file-view-pagination__size">
-                <Text variant="body-2" color="secondary">
-                  {t('gallery.fileView.pageSize')}
-                </Text>
-                <Select
-                  size="m"
-                  value={[String(pageSize)]}
-                  onUpdate={handlePageSizeChange}
-                  options={PAGE_SIZE_OPTIONS.map((size) => ({
-                    value: String(size),
-                    content: String(size),
-                  }))}
-                  width={88}
-                />
-              </div>
-              <div className="file-view-pagination__controls">
-                <Pagination
-                  page={currentPage}
-                  pageSize={pageSize}
-                  total={totalImages}
-                  onUpdate={setCurrentPage}
-                  compact={isMobile}
-                />
-              </div>
-            </div>
-          )}
-        </>
-      )}
-
-      {galleryOpen && (
-        <Gallery
-          key={galleryIndex}
-          open={galleryOpen}
-          onOpenChange={handleGalleryOpenChange}
-          initialItemIndex={galleryIndex}
-          container={container || undefined}
-          emptyMessage={t('gallery.fileView.modalEmpty')}
+        <ul
+          ref={grid}
+          className="gallery-grid"
+          data-shared={shared}
+          aria-label={t('gallery.fileView.gridLabel')}
+          aria-busy={loading}
         >
-          {state.images.map((image) => {
-            const imageUrl = state.imageUrls[image.name];
-            const imagePath = getImageStoragePath(image, userId);
-            const shareUrl = imagePath
-              ? getGalleryShareUrl(imagePath, window.location.origin)
-              : null;
-
+          {current.map((photo, index) => {
+            const details = [
+              photo.created && Number.isFinite(Date.parse(photo.created))
+                ? date.format(new Date(photo.created))
+                : '',
+              photo.bytes !== undefined ? fileSize(photo.bytes, language) : '',
+            ]
+              .filter(Boolean)
+              .join(' · ');
+            const menu = t('gallery.actions').replace('{name}', photo.name);
             return (
-              <GalleryItem
-                key={image.name}
-                {...getGalleryItemImage({
-                  src: imageUrl,
-                  name: image.name,
-                })}
-                actions={shareUrl ? [
-                  getGalleryItemCopyLinkAction({
-                    copyUrl: shareUrl,
-                    onCopy: () => showToast('success', t('gallery.toast.success'), t('gallery.toast.linkCopied')),
-                  }),
-                ] : undefined}
-              />
+              <li className="gallery-tile" key={photo.path}>
+                <button
+                  type="button"
+                  className="gallery-tile__open"
+                  onClick={() => setActive(offset + index)}
+                  aria-label={t('gallery.fileView.openImage').replace('{name}', photo.name)}
+                  onKeyDown={(event) => navigateGrid(event, index)}
+                >
+                  <Thumbnail photo={photo} />
+                  <span className="gallery-tile__label" title={photo.name}>
+                    {photo.name}
+                  </span>
+                </button>
+                <div className="gallery-tile__menu">
+                  <ActionMenuButton
+                    size="l"
+                    label={menu}
+                    icon={<Icon data={Ellipsis} size={18} />}
+                    popupProps={{placement: 'bottom-end', disableTransition: true}}
+                    items={[
+                      [
+                        {text: copyLabel, iconStart: <Icon data={Link} />, action: () => void copy(photo)},
+                        {
+                          text: downloadLabel,
+                          iconStart: <Icon data={ArrowDownToLine} />,
+                          action: () => download(photo),
+                        },
+                      ],
+                      ...(owner
+                        ? [
+                            [
+                              {
+                                text: t('gallery.fileView.deleteTitle'),
+                                theme: 'danger' as const,
+                                iconStart: <Icon data={TrashBin} />,
+                                action: () => {
+                                  setDeleteError(false);
+                                  setRemoving(photo);
+                                },
+                              },
+                            ],
+                          ]
+                        : []),
+                    ]}
+                  />
+                </div>
+                {details && (
+                  <Text variant="caption-2" color="secondary">
+                    {details}
+                  </Text>
+                )}
+                {photo.tags.length > 0 && (
+                  <div className="gallery-tile__tags">
+                    {photo.tags.map((item) => (
+                      <Button
+                        key={item.id}
+                        view="normal"
+                        size="s"
+                        selected={tag === item.id}
+                        aria-pressed={tag === item.id}
+                        onClick={() => {
+                          setTag(tag === item.id ? '' : item.id);
+                          setView({page: 1}, true);
+                        }}
+                      >
+                        {item.name}
+                      </Button>
+                    ))}
+                  </div>
+                )}
+              </li>
             );
           })}
-        </Gallery>
+        </ul>
       )}
-    </Card>
+
+      {filtered.length > pageSizes[0] && (
+        <div className="gallery-pagination">
+          <Select
+            size="l"
+            label={t('gallery.fileView.pageSize')}
+            value={[String(size)]}
+            options={pageSizes.map((value) => ({value: String(value), content: String(value)}))}
+            onUpdate={([next]) => setView({size: Number(next), page: 1})}
+          />
+          <Pagination
+            compact={mobile}
+            pageSize={size}
+            total={filtered.length}
+            page={page}
+            onUpdate={(next) => {
+              setView({page: next});
+              focusPhoto(0);
+            }}
+          />
+        </div>
+      )}
+
+      {upload && owner && (
+        <FileUpload
+          owner={owner}
+          names={photos.map((photo) => photo.name)}
+          close={() => setUpload(false)}
+          refresh={() => {
+            resetFilters();
+            setView({sort: 'newest', page: 1}, true);
+            void refresh();
+          }}
+        />
+      )}
+
+      {removing && (
+        <Dialog
+          open
+          maxWidth="s"
+          initialFocus="cancel"
+          aria-labelledby={dialogId}
+          onOpenChange={(open) => {
+            if (!open && !deleting) setRemoving(null);
+          }}
+        >
+          <Dialog.Header id={dialogId} caption={t('gallery.delete.question')} />
+          <Dialog.Body>
+            <div className="gallery-delete">
+              <Image unoptimized width={400} height={160} src={removing.url} alt="" />
+              <Text variant="subheader-2">{removing.name}</Text>
+              <Text>{t('gallery.delete.warning')}</Text>
+              {deleteError && (
+                <Text role="alert" color="danger">
+                  {t('gallery.fileView.error.deleteImage')}
+                </Text>
+              )}
+            </div>
+          </Dialog.Body>
+          <Dialog.Footer
+            preset="danger"
+            propsButtonApply={{view: 'outlined-danger'}}
+            loading={deleting}
+            textButtonApply={t('gallery.delete.apply')}
+            textButtonCancel={t('gallery.tags.cancel')}
+            onClickButtonApply={remove}
+            onClickButtonCancel={() => setRemoving(null)}
+          />
+        </Dialog>
+      )}
+
+      {active !== null && filtered.length > 0 && (
+        <MobileContext.Provider value={{...mobileContext, mobile}}>
+          <Gallery
+            className="gallery-viewer"
+            open
+            initialItemIndex={active}
+            onOpenChange={(open) => {
+              if (!open) {
+                setActive(null);
+                focusPhoto(active - offset);
+              }
+            }}
+            container={container || undefined}
+            emptyMessage={t('gallery.fileView.modalEmpty')}
+          >
+            {filtered.map((photo) => (
+              <GalleryItem
+                key={photo.path}
+                {...getGalleryItemImage({
+                  src: photo.url,
+                  name: photo.name,
+                  alt: photo.name,
+                })}
+                actions={[
+                  {id: 'copy', title: copyLabel, icon: <Icon data={Link} />, onClick: () => void copy(photo)},
+                  {
+                    id: 'download',
+                    title: downloadLabel,
+                    icon: <Icon data={ArrowDownToLine} />,
+                    onClick: () => download(photo),
+                  },
+                ]}
+              />
+            ))}
+          </Gallery>
+        </MobileContext.Provider>
+      )}
+    </>
   );
 }

@@ -1,60 +1,57 @@
-"use client"
+'use client';
 
-import { useEffect, useState } from "react";
-import { Text } from "@gravity-ui/uikit";
-import { useAuth } from "@/app/contexts/AuthContext";
-import { useI18n } from "@/app/contexts/I18nContext";
-import { useRouter } from "next/navigation";
-import FileUpload from "@/app/components/bucket/FileUpload";
-import FileView from "@/app/components/bucket/FileView";
-import { PageActionBar } from "@/shared/ui/PageActionBar";
-import { GalleryPageSkeleton } from "./GalleryPageSkeleton";
-import "../../auth/Auth.css";
-import "./page.css";
+import {Suspense, useEffect} from 'react';
+import {useRouter, useSearchParams} from 'next/navigation';
+import {useAuth} from '@/app/contexts/AuthContext';
+import {useI18n} from '@/app/contexts/I18nContext';
+import FileView from '@/app/components/bucket/FileView';
+import {PageActionBar} from '@/shared/ui/PageActionBar';
+import {GalleryPageSkeleton} from './GalleryPageSkeleton';
+import './page.css';
 
-export default function Uploader() {
-  const { user, loading: isAuthLoading } = useAuth();
-  const { t } = useI18n();
+function GalleryPage() {
+  const {user, loading} = useAuth();
+  const {t} = useI18n();
   const router = useRouter();
-  const [sharedImagePath, setSharedImagePath] = useState<string | null>();
-  useEffect(() => {
-    setSharedImagePath(new URLSearchParams(window.location.search).get('image'));
-  }, []);
+  const image = useSearchParams().get('image');
 
   useEffect(() => {
-    if (sharedImagePath === null && !isAuthLoading && !user) {
-      sessionStorage.setItem('returnUrl', '/projects/uploader');
-      router.push('/auth');
+    if (image === null && !loading && !user) {
+      sessionStorage.setItem('returnUrl', window.location.pathname + window.location.search);
+      router.replace('/auth');
     }
-  }, [isAuthLoading, sharedImagePath, user, router]);
+  }, [loading, image, router, user]);
 
-  if (sharedImagePath === undefined || (!sharedImagePath && (isAuthLoading || !user))) {
-    return <GalleryPageSkeleton />;
-  }
-
+  if (image === null && (loading || !user)) return <GalleryPageSkeleton />;
   return (
     <div className="hub-page uploader-page">
       <PageActionBar
         ariaLabel={t('gallery.pageActions')}
         items={[
-          { label: t('gallery.breadcrumb.projects'), href: '/projects' },
-          { label: t('gallery.breadcrumb.gallery'), href: '/projects/uploader' },
+          {label: t('gallery.breadcrumb.projects'), href: '/projects'},
+          {label: t('gallery.breadcrumb.gallery'), href: '/projects/uploader'},
         ]}
-        favorite={{
-          href: '/projects/uploader',
-          title: t('gallery.title'),
-          kind: 'gallery',
-        }}
+        favorite={
+          image === null
+            ? {href: '/projects/uploader', title: t('gallery.title'), kind: 'gallery'}
+            : undefined
+        }
       />
       <main className="hub-page__main uploader-page__main">
-        <div className="uploader-page__content">
-          <header className="hub-page__header uploader-page__header">
-            <Text as="h1" variant="display-1">{t('gallery.title')}</Text>
-          </header>
-          {!sharedImagePath && <FileUpload />}
-          <FileView sharedImagePath={sharedImagePath} />
-        </div>
+        <FileView
+          key={image === null ? user?.id : 'shared-' + image}
+          owner={image === null ? user?.id : undefined}
+          sharedPath={image}
+        />
       </main>
     </div>
+  );
+}
+
+export default function Uploader() {
+  return (
+    <Suspense fallback={<GalleryPageSkeleton />}>
+      <GalleryPage />
+    </Suspense>
   );
 }

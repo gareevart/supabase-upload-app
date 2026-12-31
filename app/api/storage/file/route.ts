@@ -31,6 +31,10 @@ async function serveBlob(request: NextRequest, isPublic: boolean) {
         'Content-Type': result.blob.contentType || 'application/octet-stream',
         ETag: result.blob.etag,
         'Cache-Control': cacheControl,
+        ...(isPublicGalleryAssetPath(path) ? {
+          'X-Content-Type-Options': 'nosniff',
+          'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+        } : {}),
         ...(path.startsWith('chat-attachments/') ? {
           'X-Content-Type-Options': 'nosniff',
           'Content-Security-Policy': "default-src 'none'; sandbox",

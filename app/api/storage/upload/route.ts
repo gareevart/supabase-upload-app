@@ -21,10 +21,10 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'No file provided' }, { status: 400 });
     }
 
-    if (folder === 'chat-attachments') {
+    if (folder === 'chat-attachments' || folder === 'profiles') {
       return withApiAuth(async (_request, owner) => {
         if (owner.id !== userId) return NextResponse.json({error: 'Forbidden'}, {status: 403});
-        if (file.size > MAX_CHAT_FILE_BYTES) return NextResponse.json({error: 'File too large'}, {status: 413});
+        if (folder === 'chat-attachments' && file.size > MAX_CHAT_FILE_BYTES) return NextResponse.json({error: 'File too large'}, {status: 413});
         return store(file, folder, owner.id);
       })(request);
     }

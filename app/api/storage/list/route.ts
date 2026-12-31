@@ -1,16 +1,21 @@
+import {withApiAuth} from '@/app/auth/withApiAuth';
 import { list } from '@vercel/blob';
 import { NextRequest, NextResponse } from 'next/server';
 
 export async function GET(request: NextRequest) {
-  try {
-    const { searchParams } = new URL(request.url);
-    const prefix = searchParams.get('prefix') || 'profiles/';
-    const userId = request.headers.get('x-user-id');
-
-    if (prefix.startsWith('profiles/') && !prefix.startsWith('profiles/public/') && !userId) {
-      return NextResponse.json({ error: 'Unauthorized access - login required' }, { status: 401 });
+  const prefix = request.nextUrl.searchParams.get('prefix');
+  if (prefix === 'featured/') return listPrefix(request, prefix);
+  return withApiAuth(async (req, user) => {
+    if (prefix !== 'profiles/' + user.id + '/') {
+      return NextResponse.json({error: 'Forbidden'}, {status: 403});
     }
+    return listPrefix(req, prefix);
+  })(request);
+}
 
+async function listPrefix(request: NextRequest, prefix: string) {
+  try {
+    const {searchParams} = request.nextUrl;
     const blobs = [];
     let cursor: string | undefined;
     do {
@@ -34,7 +39,7 @@ export async function GET(request: NextRequest) {
       }))
       .filter((file) => file.name && !file.name.endsWith('/'));
 
-    return NextResponse.json({ data });
+    return NextResponse.json({data}, {headers: {'Cache-Control': 'private, no-store'}});
   } catch (error) {
     console.error('Error listing files:', error);
     return NextResponse.json(
