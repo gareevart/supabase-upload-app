@@ -126,6 +126,12 @@ body.navigation-position-bottom .aikit-chat-panel {
   }
 }
 
+.aikit-chat-panel__presentation-mode .g-aikit-context-item {
+  background: var(--g-color-base-info-light);
+  color: var(--g-color-text-info-heavy);
+  box-shadow: none;
+}
+
 .aikit-chat-panel__footer-content {
   display: flex;
   flex: 1;
