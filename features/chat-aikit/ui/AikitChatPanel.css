@@ -126,6 +126,31 @@ body.navigation-position-bottom .aikit-chat-panel {
   }
 }
 
+/* AIKit renders its command button before the textarea. Place it first
+   in the footer row, keeping the mode label and draft at full width. */
+.aikit-chat-panel__body-shell .g-aikit-prompt-input_view_full {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+}
+
+.aikit-chat-panel__body-shell .g-aikit-prompt-input_view_full > * {
+  grid-column: 1 / -1;
+}
+
+.aikit-chat-panel__body-shell .g-aikit-prompt-input_view_full > .g-aikit-prompt-input__command-buttons {
+  grid-column: 1;
+  order: 1;
+  align-self: end;
+  padding-block: calc(var(--g-spacing-1) / 2);
+  --g-button-font-size: var(--g-text-body-3-font-size);
+  --g-button-padding: var(--g-spacing-1);
+}
+
+.aikit-chat-panel__body-shell .g-aikit-prompt-input_view_full > .g-aikit-prompt-input-footer {
+  grid-column: 2;
+  order: 1;
+}
+
 .aikit-chat-panel__presentation-mode .g-aikit-context-item {
   background: var(--g-color-base-info-light);
   color: var(--g-color-text-info-heavy);
