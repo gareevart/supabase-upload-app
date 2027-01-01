@@ -2,7 +2,7 @@
 
 import {useMemo, useRef, useState, type KeyboardEvent} from 'react';
 import {ActionButton} from '@gravity-ui/aikit';
-import {ArrowDownToLine, ArrowsExpand, ChevronLeft, ChevronRight, MagnifierMinus, MagnifierPlus, Xmark} from '@gravity-ui/icons';
+import {ArrowDownToLine, ArrowsExpand, ChevronLeft, ChevronRight, Display, MagnifierMinus, MagnifierPlus, Xmark} from '@gravity-ui/icons';
 import {Button, Icon, Modal, Text} from '@gravity-ui/uikit';
 import {useI18n} from '@/app/contexts/I18nContext';
 import type {Presentation} from '@/lib/artifacts/model';
@@ -69,6 +69,13 @@ export function PresentationCard({deck}: {deck: Presentation}) {
   const renderViewer = (large: boolean) => (
     <div className="presentation-card" tabIndex={0} role="group" aria-label={deck.title}
       ref={large ? viewer : undefined} onKeyDown={onKey}>
+      {!large && <div className="presentation-card__header">
+        <Icon data={Display} size={16} />
+        <Text variant="subheader-1">{t('slides.mode')}</Text>
+        <ActionButton size="l" view="flat" tooltipTitle={t('slides.expand')} onClick={() => setExpanded(true)}>
+          <Icon data={ArrowsExpand} size={16} />
+        </ActionButton>
+      </div>}
       <div className="presentation-card__slide" data-zoomed={large && zoomed}
         onTouchStart={e => {
           if (large && zoomed) return;
@@ -99,10 +106,9 @@ export function PresentationCard({deck}: {deck: Presentation}) {
           onClick={() => setZoomed(!zoomed)}>
           <Icon data={zoomed ? MagnifierMinus : MagnifierPlus} size={16} />
         </ActionButton>}
-        <ActionButton size="l" view="flat" tooltipTitle={t(large ? 'slides.close' : 'slides.expand')}
-          onClick={() => { setZoomed(false); setExpanded(!large); }}>
-          <Icon data={large ? Xmark : ArrowsExpand} size={16} />
-        </ActionButton>
+        {large && <ActionButton size="l" view="flat" tooltipTitle={t('slides.close')} onClick={() => setExpanded(false)}>
+          <Icon data={Xmark} size={16} />
+        </ActionButton>}
         <Button size="l" view="action" className="presentation-card__download" loading={saving}
           onClick={() => void download()}>
           <Icon data={ArrowDownToLine} size={16} />{t('slides.download')}
@@ -113,7 +119,7 @@ export function PresentationCard({deck}: {deck: Presentation}) {
   );
   return <>
     {renderViewer(false)}
-    <Modal open={expanded} onOpenChange={setExpanded} aria-label={deck.title} initialFocus={viewer}
+    <Modal open={expanded} onOpenChange={setExpanded} onTransitionOutComplete={() => setZoomed(false)} aria-label={deck.title} initialFocus={viewer}
       className="presentation-viewer" contentOverflow="auto">
       {renderViewer(true)}
     </Modal>

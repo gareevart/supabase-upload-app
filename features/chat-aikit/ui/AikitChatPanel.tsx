@@ -18,6 +18,7 @@ import { DrawerMenu } from "@/shared/ui/DrawerMenu";
 import { FileUploader, FileAttachment } from "@/app/components/chat/FileUploader";
 import { useOpenAiCredential } from "@/features/api-keys/model/useOpenAiCredential";
 import { fileKind, MAX_CHAT_FILES, MAX_CHAT_FILE_BYTES } from "@/lib/chat-attachments";
+import { requestsPresentation } from "@/lib/artifacts/presentationIntent";
 import { getModelContextLength } from "@/lib/chatModels";
 import { useOpenAiChatCatalog } from "../model/useOpenAiChatCatalog";
 import { useOpenAiChatModel } from "../model/useOpenAiChatModel";
@@ -32,6 +33,8 @@ export function AikitChatPanel({ chatId }: { chatId: string }) {
   const searchParams = useSearchParams();
   const initialPrompt = searchParams.get("prompt")?.trim();
   const initialPromptHandledRef = useRef(false);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const presentationScrollTop = useRef<number | null>(null);
   const isMobile = useIsMobile();
   const { t } = useI18n();
   const { user } = useAuth();
@@ -51,6 +54,10 @@ export function AikitChatPanel({ chatId }: { chatId: string }) {
   const [uploading, setUploading] = useState(false);
   const [attachedFiles, setAttachedFiles] = useState<FileAttachment[]>([]);
   const [selections, setSelections] = useState<PromptDraftSelection[]>([]);
+  const activeTool = selectedTool(selections);
+  const toolLabels = useMemo(() => selections.map(item =>
+    item.id === 'presentation' ? {...item, title: t('slides.selectedMode')} : item
+  ), [selections, t]);
   const toolSource = useMemo<PromptCommandSource>(() => ({
     id: TOOL_SOURCE,
     title: t('chatTools.title'),
@@ -87,6 +94,31 @@ export function AikitChatPanel({ chatId }: { chatId: string }) {
   const chatTitle = activeChat?.name || t('chatView.breadcrumbNewChat');
   const breadcrumbChatTitle = chatTitle.length > 100 ? `${chatTitle.slice(0, 97)}...` : chatTitle;
   const status = toChatStatus(isMessageSending, isAssistantTyping, !!error);
+  const pending = sendMessage.isPending ? sendMessage.variables : undefined;
+  const creatingPresentation = pending && (pending.mode
+    ? pending.mode === 'presentation'
+    : requestsPresentation(pending.content));
+  const latest = messages.at(-1);
+  const newPresentation = Boolean(sendMessage.data?.userMessage.id &&
+    messages.at(-2)?.id === sendMessage.data.userMessage.id &&
+    latest?.metadata?.artifacts?.some(item => item.type === 'presentation'));
+
+  // The page scrolls, while AIKit's own list has no scrollbar. Follow the new
+  // prompt and its result unless the reader scrolled back during generation.
+  useEffect(() => {
+    const panel = panelRef.current;
+    if (!panel || (!creatingPresentation && !newPresentation)) return;
+    const frame = requestAnimationFrame(() => {
+      const previousTop = presentationScrollTop.current;
+      if (!creatingPresentation && (previousTop === null || panel.getBoundingClientRect().top > previousTop + 24)) return;
+      if (panel.getBoundingClientRect().bottom > window.innerHeight) {
+        panel.scrollIntoView({block: 'end', behavior: 'instant'});
+      }
+      presentationScrollTop.current = creatingPresentation ? panel.getBoundingClientRect().top : null;
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [creatingPresentation, newPresentation, latest?.id]);
+
   const contextUsage = getContextUsage(messages);
   const contextMaxTokens = usingOpenAi
     ? (!openAiModel || openAiModel === personalOpenAi.model ? personalOpenAi.contextTokens : null)
@@ -317,7 +349,7 @@ export function AikitChatPanel({ chatId }: { chatId: string }) {
         }
       />
 
-      <div className="aikit-chat-panel__body-shell">
+      <div ref={panelRef} className="aikit-chat-panel__body-shell">
       <ChatContainer
         chats={aikitChats}
         activeChat={activeChat}
@@ -334,13 +366,20 @@ export function AikitChatPanel({ chatId }: { chatId: string }) {
         headerProps={{ showTitle: false }}
         shouldParseIncompleteMarkdown
         showActionsOnHover
-        messageListConfig={{ messageRendererRegistry: chatMessageRegistry }}
+        messageListConfig={{
+          messageRendererRegistry: chatMessageRegistry,
+          ...(creatingPresentation && {
+            loaderMessage: t('slides.creating'),
+            loaderStatuses: ['submitted', 'streaming', 'streaming_loading'],
+          }),
+        }}
         promptInputProps={{
           view: "full",
+          className: activeTool?.id === 'presentation' ? 'aikit-chat-panel__presentation-mode' : undefined,
           disabled: uploading || needsVision,
           commands: {
             sources: [toolSource],
-            selections,
+            selections: toolLabels,
             onSelectionsChange: next => setSelections(next.slice(-1)),
           },
           topPanel:
@@ -372,7 +411,7 @@ export function AikitChatPanel({ chatId }: { chatId: string }) {
             </div>,
           },
           bodyProps: {
-            placeholder: t(selectedTool(selections)?.placeholder ?? 'chatView.messagePlaceholder'),
+            placeholder: t(activeTool?.placeholder ?? 'chatView.messagePlaceholder'),
             minRows: 1,
             maxRows: 8,
           },

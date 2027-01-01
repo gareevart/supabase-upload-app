@@ -146,7 +146,12 @@ export const useChat = (chatId: string) => {
           const {data, error: userMessageError} = await supabase
             .from("chat_messages").insert([userMessage]).select().single();
           if (userMessageError) throw userMessageError;
-          savedMessage = {...userMessage, id: data.id, created_at: data.created_at};
+          const saved = {...userMessage, id: data.id, created_at: data.created_at};
+          savedMessage = saved;
+          // Show the saved prompt while the assistant is still creating the response.
+          queryClient.setQueryData<Message[]>(["messages", chatId], current =>
+            current && !current.some(message => message.id === saved.id) ? [...current, saved] : current
+          );
         }
 
         const retryIndex = retryMessage ? messages.findIndex(message => message.id === savedMessage.id) : -1;

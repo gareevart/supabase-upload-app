@@ -61,6 +61,8 @@
   "chatView.artifactInvalidOutput": "Не удалось собрать презентацию из ответа модели. Повторите запрос.",
   "chatView.artifactIncomplete": "Ответ оборвался. Повторите запрос или уменьшите число слайдов.",
   "slides.mode": "Презентация",
+  "slides.selectedMode": "Режим «Презентация»",
+  "slides.creating": "Создаю презентацию…",
   "slides.zoomIn": "Увеличить слайд",
   "slides.zoomOut": "Слайд целиком",
   "slides.placeholder": "Опишите тему, аудиторию и число слайдов",

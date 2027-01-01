@@ -61,6 +61,8 @@
   "chatView.artifactInvalidOutput": "Could not build a presentation from the model response. Please retry.",
   "chatView.artifactIncomplete": "Generation stopped early. Retry or request fewer slides.",
   "slides.mode": "Presentation",
+  "slides.selectedMode": "Presentation mode",
+  "slides.creating": "Creating a presentation…",
   "slides.zoomIn": "Zoom in",
   "slides.zoomOut": "Fit slide",
   "slides.placeholder": "Describe the topic, audience and number of slides",

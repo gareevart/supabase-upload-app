@@ -85,7 +85,7 @@ body.navigation-position-bottom .aikit-chat-panel {
 
 @media (max-width: 767px) {
   .aikit-chat-panel {
-    --aikit-chat-mobile-footer-offset: 148px;
+    --aikit-chat-mobile-footer-offset: 172px;
   }
 
   .aikit-chat-panel__body-shell {
@@ -124,6 +124,12 @@ body.navigation-position-bottom .aikit-chat-panel {
   body.navigation-position-bottom .aikit-chat-panel__body-shell .g-aikit-chat-container__footer {
     bottom: calc(var(--app-bottom-navigation-offset) + env(safe-area-inset-bottom, 0px));
   }
+}
+
+.aikit-chat-panel__presentation-mode .g-aikit-context-item {
+  background: var(--g-color-base-info-light);
+  color: var(--g-color-text-info-heavy);
+  box-shadow: none;
 }
 
 .aikit-chat-panel__footer-content {
