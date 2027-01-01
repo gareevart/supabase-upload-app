@@ -1,6 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/lib/client-supabase";
-import { OpenAiChatClientError, useChatCompletion } from "@/hooks/useChatCompletion";
+import { OpenAiChatClientError, useChatCompletion, type GenerationMode } from "@/hooks/useChatCompletion";
 import { useToast } from "@/hooks/use-toast";
 import { useState } from "react";
 import { parseMessageSegments } from "@/features/widget-runtime/lib/parseWidgetBlock";
@@ -10,10 +10,10 @@ import type { Database } from "@/lib/types";
 
 export type { FileAttachment, Message } from "@/lib/chat-message";
 
-export class WidgetGenerationRetry extends Error {
-  constructor(message: string, readonly userMessage: Message) {
+export class GenerationRetry extends Error {
+  constructor(message: string, readonly userMessage: Message, readonly mode: GenerationMode) {
     super(message);
-    this.name = 'WidgetGenerationRetry';
+    this.name = 'GenerationRetry';
   }
 }
 
@@ -119,12 +119,14 @@ export const useChat = (chatId: string) => {
       content,
       attachments,
       useWidgetMode,
+      mode,
       openAiModel,
       retryMessage,
     }: {
       content: string;
       attachments?: FileAttachment[];
       useWidgetMode?: boolean;
+      mode?: GenerationMode;
       openAiModel?: string;
       retryMessage?: Message;
     }) => {
@@ -153,18 +155,16 @@ export const useChat = (chatId: string) => {
         // Get system prompt from chat settings or use default
         const systemPrompt = chat?.system_prompt || "Ты полезный ассистент. Отвечай на вопросы пользователя чётко и лаконично.";
 
-        const { text, error, errorCode, usage, metadata } = await generateText(
+        const { text, error, errorCode, retryMode, usage, metadata } = await generateText(
           savedMessage.content,
           systemPrompt,
           messageHistory, // Pass message history for context
-          Boolean(useWidgetMode),
+          useWidgetMode ? 'widget' : mode,
           openAiModel
         );
 
         if (error) {
-          if (errorCode === 'widgetIncomplete' || errorCode === 'widgetInvalidOutput') {
-            throw new WidgetGenerationRetry(error, savedMessage);
-          }
+          if (retryMode) throw new GenerationRetry(error, savedMessage, retryMode);
           if (errorCode) throw new OpenAiChatClientError(errorCode, error);
           throw new Error(error);
         }
@@ -204,9 +204,9 @@ export const useChat = (chatId: string) => {
           }));
 
           const widget = parseMessageSegments(text).find(segment => segment.type === 'widget');
-          const newTitle = widget?.type === 'widget'
+          const newTitle = metadata?.artifacts?.[0]?.title.slice(0, 100) || (widget?.type === 'widget'
             ? (widget.widget.manifest.title === 'Widget' ? content.trim() : widget.widget.manifest.title).slice(0, 100)
-            : await generateChatTitle(allMessages, openAiModel);
+            : await generateChatTitle(allMessages, openAiModel));
 
           if (newTitle && newTitle !== "Новый чат") {
             updateChatTitle.mutate(newTitle);
@@ -226,7 +226,7 @@ export const useChat = (chatId: string) => {
     onError: (error) => {
       // The user message may already exist even if generation failed.
       queryClient.invalidateQueries({queryKey: ["messages", chatId]});
-      if (error instanceof WidgetGenerationRetry) return;
+      if (error instanceof GenerationRetry) return;
       if (!(error instanceof OpenAiChatClientError)) console.error("Error sending message:", error);
       toast({
         title: "Ошибка",

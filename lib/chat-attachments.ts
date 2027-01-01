@@ -40,7 +40,11 @@ export function buildChatContext(history: Message[], current: Message): ChatCont
     const files = msg.role === 'user' && remaining ? msg.attachments?.slice(-remaining) : undefined;
     if (i < history.length - 10 && !files?.length) continue;
     remaining -= files?.length ?? 0;
-    selected.push({role: msg.role, text: msg.content, ...(files?.length ? {attachments: files} : {})});
+    const artifacts = msg.role === 'assistant' && msg.metadata?.artifacts;
+    const text = artifacts && artifacts.length
+      ? msg.content + '\n' + JSON.stringify(artifacts)
+      : msg.content;
+    selected.push({role: msg.role, text, ...(files?.length ? {attachments: files} : {})});
   }
   return selected.reverse();
 }

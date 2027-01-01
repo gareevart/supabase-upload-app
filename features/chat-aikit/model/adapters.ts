@@ -4,8 +4,9 @@ import type { Message } from '@/hooks/useChat';
 import type { Chat } from '@/hooks/useChats';
 import { parseMessageSegments } from '@/features/widget-runtime/lib/parseWidgetBlock';
 import type { WidgetMessageContent } from '../ui/WidgetMessagePart';
+import type { ArtifactMessageContent } from '../ui/ArtifactMessagePart';
 
-export type AikitChatMessage = TChatMessage<WidgetMessageContent>;
+export type AikitChatMessage = TChatMessage<WidgetMessageContent | ArtifactMessageContent>;
 
 export function toAikitMessages(messages: Message[]): AikitChatMessage[] {
   return messages.map((msg) => {
@@ -39,6 +40,18 @@ export function toAikitMessages(messages: Message[]): AikitChatMessage[] {
         })
         .join('\n');
       content = `${content}\n\n**Источники:**\n${sourceLines}`;
+    }
+
+    const artifacts = msg.metadata?.artifacts;
+    if (artifacts?.length) {
+      const caption = content && content !== artifacts[0].title
+        ? [{type: 'text' as const, data: {text: content}}] : [];
+      return {
+        id: msg.id,
+        role: 'assistant' as const,
+        content: [...caption, ...artifacts.map(data => ({type: 'artifact' as const, data}))],
+        timestamp: msg.created_at,
+      };
     }
 
     // Generated widget blocks are rendered as live previews via the custom

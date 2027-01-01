@@ -54,5 +54,20 @@
   "chatView.openaiRetryModels": "Обновить список моделей",
   "chatView.widgetIncomplete": "Генерация оборвалась. Повтори запрос или попроси более простой виджет.",
   "chatView.widgetInvalidOutput": "Модель не вернула готовый виджет. Можно повторить запрос.",
-  "chatView.retryWidget": "Повторить"
+  "chatView.retryGeneration": "Повторить",
+  "chatView.artifactInvalidOutput": "Не удалось собрать презентацию из ответа модели. Повторите запрос.",
+  "chatView.artifactIncomplete": "Ответ оборвался. Повторите запрос или уменьшите число слайдов.",
+  "slides.mode": "Презентация",
+  "slides.shortMode": "PPTX",
+  "slides.zoomIn": "Увеличить слайд",
+  "slides.zoomOut": "Слайд целиком",
+  "slides.turnOn": "Создать презентацию PowerPoint",
+  "slides.turnOff": "Выключить режим презентации",
+  "slides.placeholder": "Опишите тему, аудиторию и число слайдов",
+  "slides.previous": "Предыдущий слайд",
+  "slides.next": "Следующий слайд",
+  "slides.expand": "Развернуть презентацию",
+  "slides.close": "Закрыть просмотр",
+  "slides.download": "Скачать PPTX",
+  "slides.downloadError": "Не удалось создать файл. Попробуйте скачать его ещё раз."
 }

@@ -271,3 +271,33 @@ it.each(['alice', 'no-key'])('sends private image bytes and complete text, inclu
     expect(content[3].image_url.url).toMatch(/^data:image\/jpeg;base64,/);
   }
 });
+
+it.each([
+  ['alice', 'openai', {prompt: 'Создай презентацию про виджеты'}],
+  ['no-key', 'deepseek', {intent: 'presentation', prompt: 'Quarterly update'}],
+])('returns a validated artifact on the selected provider for %s', async (owner, provider, extra) => {
+  const deck = {title: 'Review', slides: [{layout: 'cover', title: 'Review'}]};
+  network.mockResolvedValueOnce(Response.json({
+    choices: [{message: {content: JSON.stringify(deck)}, finish_reason: 'stop'}],
+    usage: {prompt_tokens: 12, completion_tokens: 18, total_tokens: 30},
+  }));
+  const response = await call(owner, {openAiModel: 'gpt-4.1-mini', ...extra});
+  expect(response.status).toBe(200);
+  expect(await response.json()).toMatchObject({
+    text: 'Review', usage: {totalTokens: 30},
+    metadata: {provider, artifacts: [{type: 'presentation', version: 1, ...deck}]},
+  });
+  expect(network).toHaveBeenCalledTimes(1);
+  const request = JSON.parse(network.mock.calls[0][1].body);
+  expect(request.messages[0].content).toContain('16:9');
+  expect(request.max_tokens || request.max_completion_tokens).toBe(16384);
+});
+
+it.each([['stop', 'artifactInvalidOutput'], ['length', 'artifactIncomplete']])(
+  'rejects non-deck content for finish reason %s without leaking model output', async (finish_reason, errorCode) => {
+    network.mockResolvedValueOnce(Response.json({choices: [{message: {content: widgetContent}, finish_reason}]}));
+    const response = await call('no-key', {prompt: 'Make a presentation'});
+    expect(response.status).toBe(422);
+    expect(await response.json()).toEqual({errorCode, artifactType: 'presentation'});
+  },
+);

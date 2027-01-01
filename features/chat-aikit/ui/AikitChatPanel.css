@@ -126,6 +126,15 @@ body.navigation-position-bottom .aikit-chat-panel {
   }
 }
 
+.aikit-chat-panel__footer-content {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--g-spacing-2);
+  overflow-wrap: anywhere;
+}
+
 .aikit-chat-panel__tools {
   display: flex;
   flex: 1;
@@ -149,4 +158,10 @@ body.navigation-position-bottom .aikit-chat-panel {
   display: flex;
   flex-direction: column;
   gap: var(--g-spacing-1);
+}
+
+@media (max-width: 479px) {
+  .aikit-chat-panel__tools {
+    gap: var(--g-spacing-1);
+  }
 }

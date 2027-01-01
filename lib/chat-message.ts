@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import {artifactSchema} from './artifacts/model';
 
 export const attachment = z.object({
   name: z.string(),
@@ -35,6 +36,7 @@ const chatMessage = z.object({
   created_at: z.string().optional(),
   attachments: validItems(attachment),
   metadata: z.object({
+    artifacts: validItems(artifactSchema),
     sources: validItems(source),
     usage: z.object({ totalTokens: z.number() }).optional().catch(undefined),
   }).optional().catch(undefined),

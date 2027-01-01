@@ -1,4 +1,5 @@
 import type { ChatContextMessage } from "@/lib/chat-attachments";
+import type {ArtifactType, ChatArtifact} from '@/lib/artifacts/model';
 import { useState } from 'react';
 import { supabase } from "@/lib/client-supabase";
 import { useI18n } from "@/app/contexts/I18nContext";
@@ -14,15 +15,17 @@ export class OpenAiChatClientError extends Error {
   }
 }
 
-export type WidgetGenerationErrorCode = 'widgetIncomplete' | 'widgetInvalidOutput';
+export type GenerationMode = 'widget' | ArtifactType;
 export interface ChatCompletionResponse {
   text: string;
+  retryMode?: GenerationMode;
   usage?: {
     inputTextTokens: string;
     completionTokens: string;
     totalTokens: string;
   };
   metadata?: {
+    artifacts?: ChatArtifact[];
     sources?: {
       title: string;
       slug?: string;
@@ -32,7 +35,7 @@ export interface ChatCompletionResponse {
     }[];
   };
   error?: string;
-  errorCode?: OpenAiChatErrorCode | WidgetGenerationErrorCode | AttachmentErrorCode;
+  errorCode?: OpenAiChatErrorCode | AttachmentErrorCode;
 }
 
 export type MessageContext = ChatContextMessage;
@@ -50,9 +53,8 @@ export const useChatCompletion = () => {
     prompt: string,
     systemPrompt?: string,
     messageContext?: MessageContext[],
-    widgetMode?: boolean,
+    mode?: GenerationMode | 'title',
     openAiModel?: string,
-    intent?: 'title'
   ): Promise<ChatCompletionResponse> => {
     setIsGenerating(true);
     setError(null);
@@ -76,15 +78,18 @@ export const useChatCompletion = () => {
           messageContext: messageContext || [],
           model: selectedModel,
           openAiModel,
-          widgetMode: Boolean(widgetMode),
-          intent,
+          widgetMode: mode === 'widget',
+          intent: mode === 'widget' ? undefined : mode,
         })
       });
 
       if (!response.ok) {
         const errorData = await response.json().catch(() => ({}));
         if (errorData.errorCode === 'widgetIncomplete' || errorData.errorCode === 'widgetInvalidOutput') {
-          return {text: '', error: t('chatView.' + errorData.errorCode), errorCode: errorData.errorCode};
+          return {text: '', error: t('chatView.' + errorData.errorCode), retryMode: 'widget'};
+        }
+        if (errorData.errorCode === 'artifactIncomplete' || errorData.errorCode === 'artifactInvalidOutput') {
+          return {text: '', error: t('chatView.' + errorData.errorCode), retryMode: errorData.artifactType};
         }
         if (isOpenAiChatErrorCode(errorData.errorCode) || errorData.errorCode === 'attachmentUnreadable' ||
           errorData.errorCode === 'attachmentTooLarge' || errorData.errorCode === 'attachmentNeedsVision') {
@@ -131,9 +136,8 @@ export const useChatCompletion = () => {
         "Ты эксперт по классификации и маркировке текстов. Твоя задача - создать краткий и точный заголовок до 5 слов для диалога на основе его содержания. Не используй кавычки в заголовке.",
         messages.filter(message => message.role === 'user').slice(0, 3)
           .map(message => ({role: message.role, text: message.text.slice(0, 300)})),
-        false,
+        'title',
         openAiModel,
-        'title'
       );
 
       return text.trim().replace(/^["']|["']$/g, ''); // Удаляем кавычки в начале и конце, если они есть

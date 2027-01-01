@@ -8,6 +8,8 @@ import { isSelectableOpenAiChatModel } from '@/lib/openai-chat-config';
 import { ChatAttachmentError, prepareChatMessages } from '@/lib/chat-attachment-reader';
 import type { ChatContextMessage } from '@/lib/chat-attachments';
 import { normalizeGeneratedWidget } from '@/features/widget-runtime/lib/parseWidgetBlock';
+import {readGeneratedArtifact, selectArtifactGenerator} from '@/lib/artifacts/generation';
+import type {ChatArtifact} from '@/lib/artifacts/model';
 
 export const runtime = 'nodejs';
 
@@ -40,7 +42,9 @@ export async function POST(request: Request) {
     ? [...messageContext].reverse().find((m: any) => m?.role === 'user')?.text
     : undefined;
 
-  const effectiveWidgetMode = intent !== 'title' && (
+  const generator = selectArtifactGenerator(intent, Boolean(widgetMode),
+    typeof lastUserContextText === 'string' ? lastUserContextText : typeof prompt === 'string' ? prompt : '');
+  const effectiveWidgetMode = !generator && intent !== 'title' && (
     Boolean(widgetMode) || looksLikeWidgetRequest(prompt) || looksLikeWidgetRequest(lastUserContextText)
   );
 
@@ -80,12 +84,13 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Unsupported model' }, { status: 400 });
     }
 
-    // Build the system prompt. Widget mode takes priority over the caller's prompt.
-    let finalSystemPrompt = effectiveWidgetMode
+    const finalSystemPrompt = effectiveWidgetMode
       ? WIDGET_GENERATION_SYSTEM_PROMPT
-      : (typeof systemPrompt === 'string' && systemPrompt.trim()) || DEFAULT_SYSTEM_PROMPT;
+      : generator?.instructions || (typeof systemPrompt === 'string' && systemPrompt.trim()) || DEFAULT_SYSTEM_PROMPT;
 
     const messages: ChatContextMessage[] = [];
+    const artifactFailure = (errorCode: 'artifactIncomplete' | 'artifactInvalidOutput') =>
+      NextResponse.json({errorCode, artifactType: generator?.type}, {status: 422, headers: {'Cache-Control': 'private, no-store'}});
     const widgetFailure = (code: 'widgetIncomplete' | 'widgetInvalidOutput', provider: string) => {
       console.warn('[widget-generation]', {code, provider});
       return NextResponse.json({errorCode: code}, {status: 422, headers: {'Cache-Control': 'private, no-store'}});
@@ -111,6 +116,8 @@ export async function POST(request: Request) {
     // with long histories the model tends to ignore the first system message
     if (effectiveWidgetMode) {
       messages.push({ role: 'system', text: WIDGET_GENERATION_REMINDER });
+    } else if (generator) {
+      messages.push({role: 'system', text: 'Return the complete ' + generator.type + ' JSON object only. No commentary.'});
     }
 
     // Ensure we have at least one non-system message
@@ -124,6 +131,7 @@ export async function POST(request: Request) {
     }
 
     let generatedText: string;
+    let artifact: ChatArtifact | null = null;
     let usage;
     let provider: 'openai' | 'deepseek' = 'deepseek';
     let actualModel = chatModel;
@@ -143,20 +151,28 @@ export async function POST(request: Request) {
         if (!chosenModel) throw new OpenAiChatError('openaiModelSelectionRequired', 422);
       }
       const payload = await prepareChatMessages(messages, user.id, Boolean(personalKey) || chatModel === 'deepseek-flash');
+      const structured = Boolean(effectiveWidgetMode || generator);
+      const maxTokens = structured ? 16384 : 4096;
       const completion = personalKey && chosenModel
-        ? await createPersonalOpenAiCompletion(personalKey, payload, request.signal, chosenModel,
-          effectiveWidgetMode ? 16384 : 4096)
+        ? await createPersonalOpenAiCompletion(personalKey, payload, request.signal, chosenModel, maxTokens)
         : await createDeepSeekCompletion({
           model: chatModel,
           messages: payload,
-          temperature: effectiveWidgetMode ? 0.3 : 0.6,
-          maxTokens: effectiveWidgetMode ? 16384 : 4096,
+          temperature: structured ? 0.3 : 0.6,
+          maxTokens,
         });
       if (personalKey) {
         provider = 'openai';
         if ('model' in completion && typeof completion.model === 'string') actualModel = completion.model;
       }
-      if (effectiveWidgetMode) {
+      if (generator) {
+        if (completion.finishReason === 'length') return artifactFailure('artifactIncomplete');
+        artifact = readGeneratedArtifact(generator.type, completion.text);
+        if (!artifact || (completion.finishReason && completion.finishReason !== 'stop')) {
+          return artifactFailure('artifactInvalidOutput');
+        }
+        generatedText = artifact.title;
+      } else if (effectiveWidgetMode) {
         if (completion.finishReason === 'length') return widgetFailure('widgetIncomplete', provider);
         const output = normalizeGeneratedWidget(completion.text);
         if (!output || (completion.finishReason && completion.finishReason !== 'stop')) {
@@ -172,11 +188,13 @@ export async function POST(request: Request) {
         return NextResponse.json({errorCode: error.code}, {status: 422, headers: {'Cache-Control': 'private, no-store'}});
       }
       if (error instanceof OpenAiChatError) {
+        if (generator && error.code === 'openaiEmptyResponse') return artifactFailure('artifactInvalidOutput');
         if (effectiveWidgetMode && error.code === 'openaiEmptyResponse') return widgetFailure('widgetInvalidOutput', 'openai');
         return NextResponse.json({errorCode: error.code}, {status: error.status,
           headers: {'Cache-Control': 'private, no-store'}});
       }
       if (error instanceof DeepSeekError) {
+        if (generator && error.message === 'Empty model response') return artifactFailure('artifactInvalidOutput');
         if (effectiveWidgetMode && error.message === 'Empty model response') return widgetFailure('widgetInvalidOutput', 'deepseek');
         return NextResponse.json({ error: error.message }, { status: error.status });
       }
@@ -185,7 +203,7 @@ export async function POST(request: Request) {
 
     return NextResponse.json({
       text: generatedText,
-      metadata: {provider, model: actualModel},
+      metadata: {provider, model: actualModel, ...(artifact && {artifacts: [artifact]})},
       usage: usage
         ? { ...usage, reasoningTokens: 0 }
         : undefined,
