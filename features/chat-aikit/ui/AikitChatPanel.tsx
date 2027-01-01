@@ -20,6 +20,7 @@ import { useOpenAiCredential } from "@/features/api-keys/model/useOpenAiCredenti
 import { fileKind, MAX_CHAT_FILES, MAX_CHAT_FILE_BYTES } from "@/lib/chat-attachments";
 import { requestsPresentation } from "@/lib/artifacts/presentationIntent";
 import { getModelContextLength } from "@/lib/chatModels";
+import { useChatViewport } from "../model/useChatViewport";
 import { useOpenAiChatCatalog } from "../model/useOpenAiChatCatalog";
 import { useOpenAiChatModel } from "../model/useOpenAiChatModel";
 import { toAikitMessages, toAikitChats, toChatStatus } from "../model/adapters";
@@ -36,6 +37,7 @@ export function AikitChatPanel({ chatId }: { chatId: string }) {
   const panelRef = useRef<HTMLDivElement>(null);
   const presentationScrollTop = useRef<number | null>(null);
   const isMobile = useIsMobile();
+  useChatViewport();
   const { t } = useI18n();
   const { user } = useAuth();
 
@@ -104,11 +106,12 @@ export function AikitChatPanel({ chatId }: { chatId: string }) {
     messages.at(-2)?.id === sendMessage.data.userMessage.id &&
     latest?.metadata?.artifacts?.some(item => item.type === 'presentation'));
 
-  // The page scrolls, while AIKit's own list has no scrollbar. Follow the new
-  // prompt and its result unless the reader scrolled back during generation.
+  // AIKit follows new messages inside its own scrollable list on touch screens.
+  // Only the desktop page needs to follow a newly generated presentation.
   useEffect(() => {
     const panel = panelRef.current;
     if (!panel || (!creatingPresentation && !newPresentation)) return;
+    if (isMobile || window.matchMedia('(pointer: coarse)').matches) return;
     const frame = requestAnimationFrame(() => {
       const previousTop = presentationScrollTop.current;
       if (!creatingPresentation && (previousTop === null || panel.getBoundingClientRect().top > previousTop + 24)) return;
@@ -118,7 +121,7 @@ export function AikitChatPanel({ chatId }: { chatId: string }) {
       presentationScrollTop.current = creatingPresentation ? panel.getBoundingClientRect().top : null;
     });
     return () => cancelAnimationFrame(frame);
-  }, [creatingPresentation, newPresentation, latest?.id]);
+  }, [creatingPresentation, newPresentation, latest?.id, isMobile]);
 
   const contextUsage = getContextUsage(messages);
   const contextMaxTokens = usingOpenAi
