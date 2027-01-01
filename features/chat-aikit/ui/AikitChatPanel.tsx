@@ -62,6 +62,7 @@ export function AikitChatPanel({ chatId }: { chatId: string }) {
     id: TOOL_SOURCE,
     title: t('chatTools.title'),
     trigger: '@',
+    buttonLabel: '@',
     getItems: async query => matchingTools(query).map(tool => ({
       id: tool.id,
       title: t(tool.title),
