@@ -1,7 +1,7 @@
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {act, renderHook, waitFor} from '@testing-library/react';
 import type {ReactNode} from 'react';
-import {type Message, useChat, WidgetGenerationRetry} from '../useChat';
+import {type Message, useChat, GenerationRetry} from '../useChat';
 
 const mockGenerateText = jest.fn();
 const mockGenerateTitle = jest.fn();
@@ -31,7 +31,7 @@ it('retries an incomplete widget without duplicating the user message or asking 
   });
   mockUpdate.mockReturnValue({eq:async()=>({error:null})});
   mockRpc.mockResolvedValue({error:null});
-  mockGenerateText.mockResolvedValueOnce({text:'',error:'Incomplete',errorCode:'widgetIncomplete'})
+  mockGenerateText.mockResolvedValueOnce({text:'',error:'Incomplete',retryMode:'widget'})
     .mockResolvedValueOnce({text:[
       '```widget',
       '<!--widget-manifest {"title":"Counter","permissions":[]}-->',
@@ -47,16 +47,17 @@ it('retries an incomplete widget without duplicating the user message or asking 
     try { await result.current.sendMessage.mutateAsync({content:'Build a widget',useWidgetMode:true,openAiModel:'gpt-6-luna'}); }
     catch (cause) { error = cause; }
   });
-  expect(error).toBeInstanceOf(WidgetGenerationRetry);
+  expect(error).toBeInstanceOf(GenerationRetry);
+  expect((error as GenerationRetry).mode).toBe('widget');
   expect(mockMessages.map(message=>message.role)).toEqual(['user']);
   await waitFor(() => expect(result.current.messages).toHaveLength(1));
   await act(async () => {
     await result.current.sendMessage.mutateAsync({content:'Build a widget',useWidgetMode:true,
-      openAiModel:'gpt-6-luna',retryMessage:(error as WidgetGenerationRetry).userMessage});
+      openAiModel:'gpt-6-luna',retryMessage:(error as GenerationRetry).userMessage});
   });
   expect(mockMessages.map(message=>message.role)).toEqual(['user','assistant']);
   expect(mockGenerateText.mock.calls[1][2]).toEqual([{role:'user',text:'Build a widget'}]);
-  expect(mockGenerateText.mock.calls[1].slice(3)).toEqual([true,'gpt-6-luna']);
+  expect(mockGenerateText.mock.calls[1].slice(3)).toEqual(['widget','gpt-6-luna']);
   expect(mockGenerateTitle).not.toHaveBeenCalled();
   await waitFor(() => expect(mockUpdate).toHaveBeenCalledWith({title:'Counter'}));
   unmount();client.clear();

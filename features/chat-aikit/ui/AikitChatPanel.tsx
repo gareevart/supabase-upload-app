@@ -7,8 +7,9 @@ import type { ChatType, TChatMessage, TSubmitData } from "@gravity-ui/aikit";
 import { ActionTooltip, Button, Dialog, Icon, Select, Text, TextArea } from "@gravity-ui/uikit";
 import { DropdownMenu } from "@gravity-ui/uikit/legacy";
 import { PageActionBar } from "@/shared/ui/PageActionBar";
-import { Circles3Plus, ClockArrowRotateLeft, Ellipsis, Plus, Sliders, TrashBin } from "@gravity-ui/icons";
-import { useChat, WidgetGenerationRetry } from "@/hooks/useChat";
+import { Circles3Plus, ClockArrowRotateLeft, Display, Ellipsis, Plus, Sliders, TrashBin } from "@gravity-ui/icons";
+import { useChat, GenerationRetry } from "@/hooks/useChat";
+import type {GenerationMode} from '@/hooks/useChatCompletion';
 import { useChats } from "@/hooks/useChats";
 import { useModelSelection } from "@/app/contexts/ModelSelectionContext";
 import { useI18n } from "@/app/contexts/I18nContext";
@@ -23,7 +24,7 @@ import { useOpenAiChatCatalog } from "../model/useOpenAiChatCatalog";
 import { useOpenAiChatModel } from "../model/useOpenAiChatModel";
 import { toAikitMessages, toAikitChats, toChatStatus } from "../model/adapters";
 import { getContextUsage } from "../model/contextUsage";
-import { widgetMessageRegistry } from "./WidgetMessagePart";
+import { chatMessageRegistry } from "./ArtifactMessagePart";
 import "./AikitChatPanel.css";
 
 export function AikitChatPanel({ chatId }: { chatId: string }) {
@@ -49,8 +50,10 @@ export function AikitChatPanel({ chatId }: { chatId: string }) {
 
   const [uploading, setUploading] = useState(false);
   const [attachedFiles, setAttachedFiles] = useState<FileAttachment[]>([]);
-  const [useWidgetMode, setUseWidgetMode] = useState(false);
-  const [widgetFailure, setWidgetFailure] = useState<WidgetGenerationRetry | null>(null);
+  const [mode, setMode] = useState<GenerationMode>();
+  const useWidgetMode = mode === 'widget';
+  const presentationMode = mode === 'presentation';
+  const [failure, setFailure] = useState<GenerationRetry | null>(null);
   const {credential: personalOpenAi} = useOpenAiCredential();
   const {catalog, failed: catalogFailed, retry: retryCatalog} = useOpenAiChatCatalog(user?.id, personalOpenAi?.updatedAt);
   const {model: savedOpenAiModel, loaded: openAiModelLoaded, saveModel: saveOpenAiModel} = useOpenAiChatModel(user?.id, chatId, personalOpenAi?.model);
@@ -89,21 +92,22 @@ export function AikitChatPanel({ chatId }: { chatId: string }) {
   const handleSendMessage = useCallback(
     async (data: TSubmitData): Promise<void | false> => {
       if (uploading || needsVision) return false;
-      setWidgetFailure(null);
+      setFailure(null);
       try {
         await sendMessage.mutateAsync({
           content: data.content,
           attachments: attachedFiles.length > 0 ? attachedFiles : undefined,
-          useWidgetMode,
+          mode,
           openAiModel,
         });
         setAttachedFiles([]);
+        if (mode === 'presentation') setMode(undefined);
       } catch (error) {
-        if (error instanceof WidgetGenerationRetry) setWidgetFailure(error);
+        if (error instanceof GenerationRetry) setFailure(error);
         else return false;
       }
     },
-    [sendMessage, attachedFiles, useWidgetMode, openAiModel, uploading, needsVision],
+    [sendMessage, attachedFiles, mode, openAiModel, uploading, needsVision],
   );
 
   useEffect(() => {
@@ -154,24 +158,25 @@ export function AikitChatPanel({ chatId }: { chatId: string }) {
     setSettingsOpen(true);
   };
 
-  const retryWidget = async () => {
-    if (!widgetFailure || sendMessage.isPending) return;
-    const {userMessage} = widgetFailure;
+  const retryGeneration = async () => {
+    if (!failure || sendMessage.isPending) return;
+    const {userMessage} = failure;
     try {
       await sendMessage.mutateAsync({
         content: userMessage.content,
         attachments: userMessage.attachments,
-        useWidgetMode: true,
+        mode: failure.mode,
         openAiModel,
         retryMessage: userMessage,
       });
-      setWidgetFailure(null);
+      setFailure(null);
+      if (failure.mode === 'presentation') setMode(undefined);
       setAttachedFiles(current => {
         const used = userMessage.attachments ?? [];
         return current.length === used.length && current.every((file, index) => file.url === used[index]?.url) ? [] : current;
       });
     } catch (error) {
-      if (error instanceof WidgetGenerationRetry) setWidgetFailure(error);
+      if (error instanceof GenerationRetry) setFailure(error);
     }
   };
 
@@ -191,12 +196,25 @@ export function AikitChatPanel({ chatId }: { chatId: string }) {
       <ActionButton
         size="m"
         view={useWidgetMode ? "action" : "flat"}
-        onClick={() => setUseWidgetMode((v) => !v)}
-        aria-pressed={useWidgetMode}
+        disabled={isMessageSending}
+        onClick={() => setMode(useWidgetMode ? undefined : 'widget')}
+        selected={useWidgetMode}
         aria-label={useWidgetMode ? t('chatForm.widgetModeOn') : t('chatForm.widgetModeOff')}
         tooltipTitle={useWidgetMode ? t('chatForm.widgetModeOn') : t('chatForm.widgetModeOff')}
       >
         <Icon data={Circles3Plus} size={16} />
+      </ActionButton>
+      <ActionButton
+        size="m"
+        view={presentationMode ? "action" : "flat"}
+        disabled={isMessageSending}
+        onClick={() => setMode(presentationMode ? undefined : 'presentation')}
+        selected={presentationMode}
+        aria-label={t('slides.mode')}
+        tooltipTitle={t(presentationMode ? 'slides.turnOff' : 'slides.turnOn')}
+      >
+        {!isMobile && <Icon data={Display} size={16} />}
+        {t(isMobile ? 'slides.shortMode' : 'slides.mode')}
       </ActionButton>
       <ActionButton
         size="m"
@@ -321,7 +339,7 @@ export function AikitChatPanel({ chatId }: { chatId: string }) {
         chats={aikitChats}
         activeChat={activeChat}
         // ChatContainer is not generic over custom message content; the
-        // 'widget' parts are handled by widgetMessageRegistry at render time
+        // Custom widget and artifact parts are handled by chatMessageRegistry.
         messages={aikitMessages as unknown as TChatMessage[]}
         status={status}
         onSendMessage={handleSendMessage}
@@ -333,7 +351,7 @@ export function AikitChatPanel({ chatId }: { chatId: string }) {
         headerProps={{ showTitle: false }}
         shouldParseIncompleteMarkdown
         showActionsOnHover
-        messageListConfig={{ messageRendererRegistry: widgetMessageRegistry }}
+        messageListConfig={{ messageRendererRegistry: chatMessageRegistry }}
         promptInputProps={{
           view: "full",
           disabled: uploading || needsVision,
@@ -353,20 +371,20 @@ export function AikitChatPanel({ chatId }: { chatId: string }) {
                 }
               : { isOpen: false },
           footerProps: {
-            bottomContent: <>
+            bottomContent: <div className="aikit-chat-panel__footer-content">
               {uploading && <Text role="status" variant="caption-2">{t('chatView.uploading')}</Text>}
               {needsVision && <Text role="alert" variant="caption-2">{t('chatView.attachmentNeedsVision')}</Text>}
-              {widgetFailure && <div role="alert">
-                <Text variant="body-2">{widgetFailure.message}</Text>{' '}
-                <Button size="m" view="flat" disabled={sendMessage.isPending} onClick={() => void retryWidget()}>
-                  {t('chatView.retryWidget')}
+              {failure && <div role="alert">
+                <Text variant="body-1" color="danger">{failure.message}</Text>{' '}
+                <Button size="m" view="flat" disabled={sendMessage.isPending} onClick={() => void retryGeneration()}>
+                  {t('chatView.retryGeneration')}
                 </Button>
               </div>}
               {footerTools}
-            </>,
+            </div>,
           },
           bodyProps: {
-            placeholder: t('chatView.messagePlaceholder'),
+            placeholder: t(presentationMode ? 'slides.placeholder' : 'chatView.messagePlaceholder'),
             minRows: 1,
             maxRows: 8,
           },

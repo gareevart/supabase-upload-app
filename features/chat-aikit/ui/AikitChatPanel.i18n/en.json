@@ -54,5 +54,20 @@
   "chatView.openaiRetryModels": "Reload models",
   "chatView.widgetIncomplete": "Generation was cut short. Retry or ask for a simpler widget.",
   "chatView.widgetInvalidOutput": "The model did not return a complete widget. You can retry.",
-  "chatView.retryWidget": "Retry"
+  "chatView.retryGeneration": "Retry",
+  "chatView.artifactInvalidOutput": "Could not build a presentation from the model response. Please retry.",
+  "chatView.artifactIncomplete": "Generation stopped early. Retry or request fewer slides.",
+  "slides.mode": "Presentation",
+  "slides.shortMode": "PPTX",
+  "slides.zoomIn": "Zoom in",
+  "slides.zoomOut": "Fit slide",
+  "slides.turnOn": "Create a PowerPoint presentation",
+  "slides.turnOff": "Turn off presentation mode",
+  "slides.placeholder": "Describe the topic, audience and number of slides",
+  "slides.previous": "Previous slide",
+  "slides.next": "Next slide",
+  "slides.expand": "Expand presentation",
+  "slides.close": "Close preview",
+  "slides.download": "Download PPTX",
+  "slides.downloadError": "Could not create the file. Try downloading it again."
 }

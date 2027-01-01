@@ -1,0 +1,104 @@
+.presentation-card {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--g-color-line-generic);
+  border-radius: var(--g-border-radius-xl);
+  background: var(--g-color-base-background);
+  color: var(--g-color-text-primary);
+  container-type: inline-size;
+}
+
+.presentation-card:focus-visible {
+  outline: 2px solid var(--g-color-line-focus);
+  outline-offset: var(--g-spacing-1);
+}
+
+.presentation-card__slide {
+  touch-action: pan-y pinch-zoom;
+}
+
+.presentation-card__slide[data-zoomed="true"] {
+  overflow: auto;
+  max-height: calc(100dvh - 112px);
+  touch-action: auto;
+}
+
+.presentation-card__slide[data-zoomed="true"] .presentation-card__page {
+  min-width: 960px;
+}
+
+@container (min-width: 960px) {
+  .presentation-card__zoom {
+    display: none;
+  }
+}
+
+.presentation-card__page {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+}
+
+.presentation-card__toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--g-spacing-1);
+  padding: var(--g-spacing-2);
+}
+
+.presentation-card__counter {
+  text-align: center;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.presentation-card__download {
+  margin-inline-start: auto;
+}
+
+.presentation-card__error {
+  display: block;
+  padding: 0 var(--g-spacing-3) var(--g-spacing-3);
+}
+
+.presentation-viewer {
+  --g-modal-width: min(96vw, calc((100dvh - 112px) * 16 / 9));
+  --g-modal-margin: var(--g-spacing-2);
+}
+
+.presentation-viewer .presentation-card {
+  border: none;
+  border-radius: 0;
+}
+
+@container (max-width: 330px) {
+  .presentation-card__toolbar {
+    gap: 0;
+    padding: var(--g-spacing-1);
+  }
+}
+
+@container (max-width: 350px) {
+  .presentation-viewer .presentation-card__toolbar {
+    justify-content: center;
+    row-gap: var(--g-spacing-1);
+  }
+
+  .presentation-viewer .presentation-card__download {
+    width: 100%;
+  }
+}
+
+@container (max-width: 294px) {
+  .presentation-card__toolbar {
+    justify-content: center;
+    row-gap: var(--g-spacing-1);
+  }
+
+  .presentation-card__download {
+    width: 100%;
+  }
+}
