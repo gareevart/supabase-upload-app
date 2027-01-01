@@ -452,15 +452,17 @@ body.navigation-position-left .main-content:has(.aikit-chat-page) {
  padding: var(--g-spacing-2);
 }
 
-/* Mobile: bottom nav is hidden on chat pages unless navigation is bottom-positioned */
-@media (max-width: 767px) {
-  .main-content:has(.aikit-chat-page) {
-    margin-bottom: 0;
-    overflow: visible;
+/* On touch screens the message list owns scrolling. The chat reserves its
+   own space for the navigation bar, including on a phone in landscape. */
+@media (max-width: 767px), (pointer: coarse) {
+  html:has(.aikit-chat-page),
+  body:has(.aikit-chat-page) {
+    overflow: hidden;
+    overscroll-behavior: none;
   }
 
   body.navigation-position-bottom .main-content:has(.aikit-chat-page) {
-    margin-bottom: var(--app-bottom-navigation-offset);
+    margin: 0;
   }
 }
 
