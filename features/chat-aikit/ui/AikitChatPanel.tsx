@@ -1,15 +1,14 @@
 "use client";
 
-import { useState, useCallback, useEffect, useId, useRef } from "react";
+import { useState, useCallback, useEffect, useId, useMemo, useRef } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ChatContainer, ActionButton, ContextIndicator } from "@gravity-ui/aikit";
-import type { ChatType, TChatMessage, TSubmitData } from "@gravity-ui/aikit";
+import type { ChatType, PromptCommandSource, PromptDraftSelection, TChatMessage, TSubmitData } from "@gravity-ui/aikit";
 import { ActionTooltip, Button, Dialog, Icon, Select, Text, TextArea } from "@gravity-ui/uikit";
 import { DropdownMenu } from "@gravity-ui/uikit/legacy";
 import { PageActionBar } from "@/shared/ui/PageActionBar";
 import { Circles3Plus, ClockArrowRotateLeft, Display, Ellipsis, Plus, Sliders, TrashBin } from "@gravity-ui/icons";
 import { useChat, GenerationRetry } from "@/hooks/useChat";
-import type {GenerationMode} from '@/hooks/useChatCompletion';
 import { useChats } from "@/hooks/useChats";
 import { useModelSelection } from "@/app/contexts/ModelSelectionContext";
 import { useI18n } from "@/app/contexts/I18nContext";
@@ -24,6 +23,7 @@ import { useOpenAiChatCatalog } from "../model/useOpenAiChatCatalog";
 import { useOpenAiChatModel } from "../model/useOpenAiChatModel";
 import { toAikitMessages, toAikitChats, toChatStatus } from "../model/adapters";
 import { getContextUsage } from "../model/contextUsage";
+import { promptTools, resolveToolRequest, selectedTool, TOOL_SOURCE } from "../model/promptTools";
 import { chatMessageRegistry } from "./ArtifactMessagePart";
 import "./AikitChatPanel.css";
 
@@ -50,9 +50,19 @@ export function AikitChatPanel({ chatId }: { chatId: string }) {
 
   const [uploading, setUploading] = useState(false);
   const [attachedFiles, setAttachedFiles] = useState<FileAttachment[]>([]);
-  const [mode, setMode] = useState<GenerationMode>();
-  const useWidgetMode = mode === 'widget';
-  const presentationMode = mode === 'presentation';
+  const [selections, setSelections] = useState<PromptDraftSelection[]>([]);
+  const toolSource = useMemo<PromptCommandSource>(() => ({
+    id: TOOL_SOURCE,
+    title: t('chatTools.title'),
+    trigger: '@',
+    items: promptTools.map(tool => ({
+      id: tool.id,
+      title: t(tool.title),
+      description: t(tool.description),
+      keywords: tool.aliases,
+      icon: <Icon data={tool.id === 'presentation' ? Display : Circles3Plus} size={16} />,
+    })),
+  }), [t]);
   const [failure, setFailure] = useState<GenerationRetry | null>(null);
   const {credential: personalOpenAi} = useOpenAiCredential();
   const {catalog, failed: catalogFailed, retry: retryCatalog} = useOpenAiChatCatalog(user?.id, personalOpenAi?.updatedAt);
@@ -95,19 +105,17 @@ export function AikitChatPanel({ chatId }: { chatId: string }) {
       setFailure(null);
       try {
         await sendMessage.mutateAsync({
-          content: data.content,
+          ...resolveToolRequest(data),
           attachments: attachedFiles.length > 0 ? attachedFiles : undefined,
-          mode,
           openAiModel,
         });
         setAttachedFiles([]);
-        if (mode === 'presentation') setMode(undefined);
       } catch (error) {
         if (error instanceof GenerationRetry) setFailure(error);
         else return false;
       }
     },
-    [sendMessage, attachedFiles, mode, openAiModel, uploading, needsVision],
+    [sendMessage, attachedFiles, openAiModel, uploading, needsVision],
   );
 
   useEffect(() => {
@@ -170,7 +178,6 @@ export function AikitChatPanel({ chatId }: { chatId: string }) {
         retryMessage: userMessage,
       });
       setFailure(null);
-      if (failure.mode === 'presentation') setMode(undefined);
       setAttachedFiles(current => {
         const used = userMessage.attachments ?? [];
         return current.length === used.length && current.every((file, index) => file.url === used[index]?.url) ? [] : current;
@@ -193,29 +200,6 @@ export function AikitChatPanel({ chatId }: { chatId: string }) {
         maxFiles={MAX_CHAT_FILES}
         maxFileSize={MAX_CHAT_FILE_BYTES}
       />
-      <ActionButton
-        size="m"
-        view={useWidgetMode ? "action" : "flat"}
-        disabled={isMessageSending}
-        onClick={() => setMode(useWidgetMode ? undefined : 'widget')}
-        selected={useWidgetMode}
-        aria-label={useWidgetMode ? t('chatForm.widgetModeOn') : t('chatForm.widgetModeOff')}
-        tooltipTitle={useWidgetMode ? t('chatForm.widgetModeOn') : t('chatForm.widgetModeOff')}
-      >
-        <Icon data={Circles3Plus} size={16} />
-      </ActionButton>
-      <ActionButton
-        size="m"
-        view={presentationMode ? "action" : "flat"}
-        disabled={isMessageSending}
-        onClick={() => setMode(presentationMode ? undefined : 'presentation')}
-        selected={presentationMode}
-        aria-label={t('slides.mode')}
-        tooltipTitle={t(presentationMode ? 'slides.turnOff' : 'slides.turnOn')}
-      >
-        {!isMobile && <Icon data={Display} size={16} />}
-        {t(isMobile ? 'slides.shortMode' : 'slides.mode')}
-      </ActionButton>
       <ActionButton
         size="m"
         view="flat"
@@ -355,6 +339,11 @@ export function AikitChatPanel({ chatId }: { chatId: string }) {
         promptInputProps={{
           view: "full",
           disabled: uploading || needsVision,
+          commands: {
+            sources: [toolSource],
+            selections,
+            onSelectionsChange: next => setSelections(next.slice(-1)),
+          },
           topPanel:
             attachedFiles.length > 0
               ? {
@@ -384,7 +373,7 @@ export function AikitChatPanel({ chatId }: { chatId: string }) {
             </div>,
           },
           bodyProps: {
-            placeholder: t(presentationMode ? 'slides.placeholder' : 'chatView.messagePlaceholder'),
+            placeholder: t(selectedTool(selections)?.placeholder ?? 'chatView.messagePlaceholder'),
             minRows: 1,
             maxRows: 8,
           },
