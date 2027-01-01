@@ -85,7 +85,7 @@ body.navigation-position-bottom .aikit-chat-panel {
 
 @media (max-width: 767px) {
   .aikit-chat-panel {
-    --aikit-chat-mobile-footer-offset: 148px;
+    --aikit-chat-mobile-footer-offset: 172px;
   }
 
   .aikit-chat-panel__body-shell {

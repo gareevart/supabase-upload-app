@@ -33,6 +33,8 @@ export function AikitChatPanel({ chatId }: { chatId: string }) {
   const searchParams = useSearchParams();
   const initialPrompt = searchParams.get("prompt")?.trim();
   const initialPromptHandledRef = useRef(false);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const presentationScrollTop = useRef<number | null>(null);
   const isMobile = useIsMobile();
   const { t } = useI18n();
   const { user } = useAuth();
@@ -96,6 +98,27 @@ export function AikitChatPanel({ chatId }: { chatId: string }) {
   const creatingPresentation = pending && (pending.mode
     ? pending.mode === 'presentation'
     : requestsPresentation(pending.content));
+  const latest = messages.at(-1);
+  const newPresentation = Boolean(sendMessage.data?.userMessage.id &&
+    messages.at(-2)?.id === sendMessage.data.userMessage.id &&
+    latest?.metadata?.artifacts?.some(item => item.type === 'presentation'));
+
+  // The page scrolls, while AIKit's own list has no scrollbar. Follow the new
+  // prompt and its result unless the reader scrolled back during generation.
+  useEffect(() => {
+    const panel = panelRef.current;
+    if (!panel || (!creatingPresentation && !newPresentation)) return;
+    const frame = requestAnimationFrame(() => {
+      const previousTop = presentationScrollTop.current;
+      if (!creatingPresentation && (previousTop === null || panel.getBoundingClientRect().top > previousTop + 24)) return;
+      if (panel.getBoundingClientRect().bottom > window.innerHeight) {
+        panel.scrollIntoView({block: 'end', behavior: 'instant'});
+      }
+      presentationScrollTop.current = creatingPresentation ? panel.getBoundingClientRect().top : null;
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [creatingPresentation, newPresentation, latest?.id]);
+
   const contextUsage = getContextUsage(messages);
   const contextMaxTokens = usingOpenAi
     ? (!openAiModel || openAiModel === personalOpenAi.model ? personalOpenAi.contextTokens : null)
@@ -326,7 +349,7 @@ export function AikitChatPanel({ chatId }: { chatId: string }) {
         }
       />
 
-      <div className="aikit-chat-panel__body-shell">
+      <div ref={panelRef} className="aikit-chat-panel__body-shell">
       <ChatContainer
         chats={aikitChats}
         activeChat={activeChat}
