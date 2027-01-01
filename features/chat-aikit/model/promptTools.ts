@@ -19,6 +19,11 @@ export const promptTools = [
   },
 ] satisfies {id: GenerationMode; title: string; description: string; placeholder: string; aliases: string[]}[];
 
+export function matchingTools(query: string) {
+  const prefix = query.toLowerCase();
+  return promptTools.filter(tool => tool.aliases.some(alias => alias.startsWith(prefix)));
+}
+
 export function selectedTool(selections?: readonly PromptSelection[]) {
   const selection = selections?.find(item => item.sourceId === TOOL_SOURCE);
   return promptTools.find(tool => tool.id === selection?.id);

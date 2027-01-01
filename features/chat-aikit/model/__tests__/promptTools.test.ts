@@ -1,4 +1,15 @@
-import {promptTools, resolveToolRequest, selectedTool, TOOL_SOURCE} from '../promptTools';
+import {matchingTools, promptTools, resolveToolRequest, selectedTool, TOOL_SOURCE} from '../promptTools';
+
+it('filters by tool name and alias prefixes in either language', () => {
+  expect(matchingTools('')).toEqual(promptTools);
+  for (const prefix of ['w', 'Wi', 'в', 'Вид']) {
+    expect(matchingTools(prefix).map(tool => tool.id)).toEqual(['widget']);
+  }
+  for (const prefix of ['пр', 'Слай', 'PPT', 'power', 'Pre']) {
+    expect(matchingTools(prefix).map(tool => tool.id)).toEqual(['presentation']);
+  }
+  expect(matchingTools('unknown')).toEqual([]);
+});
 
 it.each(promptTools)('submits the selected $id with the original prompt', tool => {
   const selections = [{sourceId: TOOL_SOURCE, id: tool.id, title: tool.title}];

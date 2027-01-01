@@ -23,7 +23,7 @@ import { useOpenAiChatCatalog } from "../model/useOpenAiChatCatalog";
 import { useOpenAiChatModel } from "../model/useOpenAiChatModel";
 import { toAikitMessages, toAikitChats, toChatStatus } from "../model/adapters";
 import { getContextUsage } from "../model/contextUsage";
-import { promptTools, resolveToolRequest, selectedTool, TOOL_SOURCE } from "../model/promptTools";
+import { matchingTools, resolveToolRequest, selectedTool, TOOL_SOURCE } from "../model/promptTools";
 import { chatMessageRegistry } from "./ArtifactMessagePart";
 import "./AikitChatPanel.css";
 
@@ -55,11 +55,10 @@ export function AikitChatPanel({ chatId }: { chatId: string }) {
     id: TOOL_SOURCE,
     title: t('chatTools.title'),
     trigger: '@',
-    items: promptTools.map(tool => ({
+    getItems: async query => matchingTools(query).map(tool => ({
       id: tool.id,
       title: t(tool.title),
       description: t(tool.description),
-      keywords: tool.aliases,
       icon: <Icon data={tool.id === 'presentation' ? Display : Circles3Plus} size={16} />,
     })),
   }), [t]);
